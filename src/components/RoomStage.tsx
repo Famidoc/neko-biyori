@@ -1,13 +1,20 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Brush,
+  ChevronDown,
+  ChevronUp,
   CircleDot,
+  Droplets,
+  Gamepad2,
   Hand,
   Megaphone,
   Pause,
   Play,
+  ShoppingBag,
   Sparkles,
   Utensils,
+  X,
 } from 'lucide-react';
 import { CAT_ANCHORS } from '../data/catAnchors';
 import {
@@ -59,6 +66,14 @@ interface YarnBallState {
 
 type InteractionTool = 'pet' | 'ball' | 'brush' | 'treat';
 
+interface MobileDockActions {
+  onQuickFeed: () => void;
+  onOpenCare: () => void;
+  onOpenMinigame: () => void;
+  onOpenShop: () => void;
+  onOpenDiary: () => void;
+}
+
 interface RoomStageProps {
   cat: CatRecord | null;
   displayState: CatDisplayState | null;
@@ -66,6 +81,8 @@ interface RoomStageProps {
   lampOn: boolean;
   placedFurniture: string[];
   sound: typeof soundEngine;
+  sidebarOpen?: boolean;
+  mobileDockActions?: MobileDockActions;
   onPetZone: (zone: PetZone) => {
     feedbackText: string;
     zoneOutcome: 'purr' | 'relax' | 'airplane-ears' | 'belly-trust';
@@ -92,6 +109,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   lampOn,
   placedFurniture,
   sound,
+  sidebarOpen = true,
+  mobileDockActions,
   onPetZone,
   onInteractivePlay,
   onOpenAdopt,
@@ -100,6 +119,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const [ripples, setRipples] = useState<PawRipple[]>([]);
   const [petFeedback, setPetFeedback] = useState<string | null>(null);
   const [particlesPaused, setParticlesPaused] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Live stage geometry for room-image perspective projection
   const [stageSize, setStageSize] = useState({ width: 920, height: 800, viewportW: 1280 });
@@ -623,6 +643,10 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   );
 
   const handleStageBackgroundClick = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (mobileMenuOpen) {
+      setMobileMenuOpen(false);
+      return;
+    }
     if (!cat || !displayState || displayState.isHidingInBox) return;
     // Ignore clicks originating on interactive buttons
     if ((e.target as HTMLElement).closest('button')) return;
@@ -1287,10 +1311,12 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         </div>
       )}
 
-      {/* Quick Owner-Cat Interactive Toolbar */}
+      {/* Desktop Quick Owner-Cat Interactive Toolbar (>= lg) */}
       {cat && (
         <div
-          className="pointer-events-auto absolute bottom-[82px] left-1/2 z-30 flex w-max max-w-[calc(100%-12px)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/92 px-1.5 py-1 shadow-lg backdrop-blur-md sm:gap-1 sm:px-2.5 sm:py-1.5 lg:bottom-4"
+          className={`pointer-events-auto absolute left-1/2 z-30 hidden w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center justify-center gap-1 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/92 px-2.5 py-1.5 shadow-lg backdrop-blur-md lg:flex ${
+            sidebarOpen ? 'lg:bottom-4' : 'lg:bottom-8'
+          }`}
           onPointerDown={(e) => e.stopPropagation()}
         >
           <button
@@ -1301,13 +1327,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               setBall((b) => ({ ...b, active: false }));
               sound.playPop();
             }}
-            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-3 sm:text-xs ${
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold transition ${
               tool === 'pet'
                 ? 'bg-[#D97B34] text-white shadow-xs'
                 : 'text-[#5C4433] hover:bg-[#F3E7D8]'
             }`}
           >
-            <Hand className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <Hand className="h-3.5 w-3.5" />
             <span>摸摸</span>
           </button>
 
@@ -1322,13 +1348,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               });
               setToolProgress(0);
             }}
-            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-3 sm:text-xs ${
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold transition ${
               tool === 'ball'
                 ? 'bg-[#D97B34] text-white shadow-xs'
                 : 'text-[#5C4433] hover:bg-[#F3E7D8]'
             }`}
           >
-            <CircleDot className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <CircleDot className="h-3.5 w-3.5" />
             <span>丟球</span>
           </button>
 
@@ -1341,13 +1367,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               sound.playPop();
               setPetFeedback('「在貓咪身上來回滑動幫忙梳毛吧 ✨」');
             }}
-            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-3 sm:text-xs ${
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold transition ${
               tool === 'brush'
                 ? 'bg-[#5E9AC7] text-white shadow-xs'
                 : 'text-[#5C4433] hover:bg-[#F3E7D8]'
             }`}
           >
-            <Brush className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <Brush className="h-3.5 w-3.5" />
             <span>梳毛</span>
           </button>
 
@@ -1360,37 +1386,293 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               sound.playPop();
               setPetFeedback('「把肉泥移到貓咪嘴邊親手餵牠吃！」');
             }}
-            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-3 sm:text-xs ${
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold transition ${
               tool === 'treat'
                 ? 'bg-[#D95B43] text-white shadow-xs'
                 : 'text-[#5C4433] hover:bg-[#F3E7D8]'
             }`}
           >
-            <Utensils className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <Utensils className="h-3.5 w-3.5" />
             <span>餵泥</span>
           </button>
 
           <button
             type="button"
             onClick={handleCallCat}
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F3E7D8] sm:px-3 sm:text-xs"
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold text-[#5C4433] transition hover:bg-[#F3E7D8]"
           >
-            <Megaphone className="h-3 w-3 text-[#D97B34] sm:h-3.5 sm:w-3.5" />
+            <Megaphone className="h-3.5 w-3.5 text-[#D97B34]" />
             <span>叫過來</span>
           </button>
 
           <button
             type="button"
             onClick={handleStartHighFive}
-            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-3 sm:text-xs ${
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold transition ${
               highFiveReady
                 ? 'bg-[#E5A93B] text-white shadow-xs'
                 : 'text-[#5C4433] hover:bg-[#F3E7D8]'
             }`}
           >
-            <Sparkles className="h-3 w-3 text-[#C56E18] sm:h-3.5 sm:w-3.5" />
+            <Sparkles className="h-3.5 w-3.5 text-[#C56E18]" />
             <span>擊掌</span>
           </button>
+        </div>
+      )}
+
+      {/* Mobile Collapsible Unified Trigger Pill & Expandable Drawer (< lg) */}
+      {(cat || mobileDockActions) && !mobileMenuOpen && (
+        <div
+          className="pointer-events-auto absolute right-3 z-30 flex items-center gap-1.5 lg:hidden"
+          style={{ bottom: 'calc(1.9rem + env(safe-area-inset-bottom))' }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {cat && tool !== 'pet' && (
+            <button
+              type="button"
+              onClick={() => {
+                setTool('pet');
+                setToolProgress(0);
+                setBall((b) => ({ ...b, active: false }));
+                sound.playPop();
+              }}
+              aria-label="結束目前互動工具並回到摸摸模式"
+              className={`flex items-center gap-1 rounded-full border px-2.5 py-2 text-[11px] font-bold text-white shadow-md transition active:scale-95 ${
+                tool === 'brush'
+                  ? 'border-[#4D86B3] bg-[#5E9AC7]'
+                  : tool === 'treat'
+                    ? 'border-[#C14C36] bg-[#D95B43]'
+                    : 'border-[#C56A26] bg-[#D97B34]'
+              }`}
+            >
+              <span>{tool === 'ball' ? '丟球中' : tool === 'brush' ? '梳毛中' : '餵泥中'}</span>
+              <X className="h-3 w-3" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            aria-expanded={false}
+            aria-label="展開互動工具與小屋選單"
+            onClick={() => {
+              sound.playPop();
+              setMobileMenuOpen(true);
+            }}
+            className="flex items-center gap-1.5 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/94 px-3.5 py-2 text-xs font-bold text-[#4A3728] shadow-lg backdrop-blur-md transition hover:bg-[#FDF9F2] active:scale-95"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#D97B34]" />
+            <span>互動・選單</span>
+            <ChevronUp className="h-3.5 w-3.5 text-[#8A705C]" />
+          </button>
+        </div>
+      )}
+
+      {(cat || mobileDockActions) && mobileMenuOpen && (
+        <div
+          role="region"
+          aria-label="互動工具與小屋選單"
+          className="pointer-events-auto absolute inset-x-3 z-30 mx-auto max-w-md rounded-3xl border border-[#E5D3BD] bg-[#FDF9F2]/95 p-3 shadow-2xl backdrop-blur-md lg:hidden"
+          style={{ bottom: 'calc(1.9rem + env(safe-area-inset-bottom))' }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="text-[11px] font-bold tracking-wide text-[#8A705C]">
+              互動工具與小屋選單
+            </span>
+            <button
+              type="button"
+              aria-expanded={true}
+              aria-label="收合互動工具與小屋選單"
+              onClick={() => {
+                sound.playPop();
+                setMobileMenuOpen(false);
+              }}
+              className="flex items-center gap-1 rounded-full bg-[#F3E7D8] px-2.5 py-1 text-[11px] font-bold text-[#5C4433] transition active:scale-95"
+            >
+              <span>收合</span>
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {cat && (
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setTool('pet');
+                  setToolProgress(0);
+                  setBall((b) => ({ ...b, active: false }));
+                  sound.playPop();
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition active:scale-95 ${
+                  tool === 'pet'
+                    ? 'bg-[#D97B34] text-white shadow-xs'
+                    : 'bg-[#FAF2E7] text-[#5C4433]'
+                }`}
+              >
+                <Hand className="h-3.5 w-3.5" />
+                <span>摸摸</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTool((t) => {
+                    const next = t === 'ball' ? 'pet' : 'ball';
+                    if (next === 'ball') launchBall(68, 42);
+                    else setBall((b) => ({ ...b, active: false }));
+                    return next;
+                  });
+                  setToolProgress(0);
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition active:scale-95 ${
+                  tool === 'ball'
+                    ? 'bg-[#D97B34] text-white shadow-xs'
+                    : 'bg-[#FAF2E7] text-[#5C4433]'
+                }`}
+              >
+                <CircleDot className="h-3.5 w-3.5" />
+                <span>丟球</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setBall((b) => ({ ...b, active: false }));
+                  setTool((t) => (t === 'brush' ? 'pet' : 'brush'));
+                  setToolProgress(0);
+                  sound.playPop();
+                  setPetFeedback('「在貓咪身上來回滑動幫忙梳毛吧 ✨」');
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition active:scale-95 ${
+                  tool === 'brush'
+                    ? 'bg-[#5E9AC7] text-white shadow-xs'
+                    : 'bg-[#FAF2E7] text-[#5C4433]'
+                }`}
+              >
+                <Brush className="h-3.5 w-3.5" />
+                <span>梳毛</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setBall((b) => ({ ...b, active: false }));
+                  setTool((t) => (t === 'treat' ? 'pet' : 'treat'));
+                  setToolProgress(0);
+                  sound.playPop();
+                  setPetFeedback('「把肉泥移到貓咪嘴邊親手餵牠吃！」');
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition active:scale-95 ${
+                  tool === 'treat'
+                    ? 'bg-[#D95B43] text-white shadow-xs'
+                    : 'bg-[#FAF2E7] text-[#5C4433]'
+                }`}
+              >
+                <Utensils className="h-3.5 w-3.5" />
+                <span>餵泥</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  handleCallCat();
+                  setMobileMenuOpen(false);
+                }}
+                className="flex items-center justify-center gap-1 rounded-2xl bg-[#FAF2E7] py-2 text-xs font-bold text-[#5C4433] transition active:scale-95"
+              >
+                <Megaphone className="h-3.5 w-3.5 text-[#D97B34]" />
+                <span>叫過來</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  handleStartHighFive();
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition active:scale-95 ${
+                  highFiveReady
+                    ? 'bg-[#E5A93B] text-white shadow-xs'
+                    : 'bg-[#FAF2E7] text-[#5C4433]'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#C56E18]" />
+                <span>擊掌</span>
+              </button>
+            </div>
+          )}
+
+          {mobileDockActions && (
+            <div
+              className={`grid grid-cols-5 gap-1 ${
+                cat ? 'mt-2.5 border-t border-[#EFE3D3] pt-2.5' : ''
+              }`}
+            >
+              <button
+                type="button"
+                disabled={!cat}
+                onClick={() => {
+                  mobileDockActions.onQuickFeed();
+                  setMobileMenuOpen(false);
+                }}
+                className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E7D6] active:scale-95 disabled:opacity-45"
+              >
+                <Utensils className="h-4.5 w-4.5 text-[#D97B34]" />
+                <span>餵乾乾</span>
+              </button>
+              <button
+                type="button"
+                disabled={!cat}
+                onClick={() => {
+                  mobileDockActions.onOpenCare();
+                  setMobileMenuOpen(false);
+                }}
+                className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E7D6] active:scale-95 disabled:opacity-45"
+              >
+                <Droplets className="h-4.5 w-4.5 text-[#5E9AC7]" />
+                <span>日常照護</span>
+              </button>
+              <button
+                type="button"
+                disabled={!cat}
+                onClick={() => {
+                  mobileDockActions.onOpenMinigame();
+                  setMobileMenuOpen(false);
+                }}
+                className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E7D6] active:scale-95 disabled:opacity-45"
+              >
+                <Gamepad2 className="h-4.5 w-4.5 text-[#E06B7D]" />
+                <span>逗貓玩</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  mobileDockActions.onOpenShop();
+                  setMobileMenuOpen(false);
+                }}
+                className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E7D6] active:scale-95"
+              >
+                <ShoppingBag className="h-4.5 w-4.5 text-[#B86A22]" />
+                <span>商店</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  mobileDockActions.onOpenDiary();
+                  setMobileMenuOpen(false);
+                }}
+                className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E7D6] active:scale-95"
+              >
+                <BookOpen className="h-4.5 w-4.5 text-[#7A9B76]" />
+                <span>手札相簿</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

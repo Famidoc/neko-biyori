@@ -156,6 +156,14 @@ export function App() {
           lampOn={store.save.lampOn}
           placedFurniture={store.save.placedFurniture}
           sound={sound}
+          sidebarOpen={sidebarOpen}
+          mobileDockActions={{
+            onQuickFeed: handleQuickFeed,
+            onOpenCare: () => setModal('care'),
+            onOpenMinigame: () => setModal('minigame'),
+            onOpenShop: () => setModal('shop'),
+            onOpenDiary: () => setModal('diary'),
+          }}
           onPetZone={handlePetZone}
           onInteractivePlay={store.handleInteractivePlay}
           onOpenAdopt={() => setModal('adopt')}
@@ -319,67 +327,27 @@ export function App() {
           )}
         </div>
 
-        {/* Toast Feedback (positioned cleanly above interactive toolbar) */}
+        {/* Toast Feedback (positioned cleanly above bottom controls) */}
         {store.toast && (
-          <div className="pointer-events-none fixed bottom-[136px] left-1/2 z-40 w-max max-w-[90vw] -translate-x-1/2 lg:bottom-20">
+          <div className="pointer-events-none fixed bottom-20 left-1/2 z-40 w-max max-w-[90vw] -translate-x-1/2">
             <div className="rounded-full border border-[#E5D3BD] bg-[#4A3728]/92 px-4 py-2 text-center text-xs font-bold text-[#FDF9F2] shadow-lg backdrop-blur-sm sm:text-sm">
               {store.toast}
             </div>
           </div>
         )}
 
-        {/* Mobile Bottom Glass Dock (< lg) */}
-        <nav
-          aria-label="日常照護操作列"
-          className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-3 lg:hidden"
-          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+        {/* Customary Footer on Mobile & Collapsed-Sidebar Desktop */}
+        <footer
+          aria-label="版權與製作資訊"
+          className={`pointer-events-none absolute inset-x-0 bottom-1 z-20 flex justify-center ${
+            sidebarOpen ? 'lg:hidden' : ''
+          }`}
+          style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
-          <div className="grid w-full max-w-md grid-cols-5 gap-1.5 rounded-3xl border border-[#E5D3BD] bg-[#FDF9F2]/92 p-2 shadow-xl backdrop-blur-md">
-            <button
-              type="button"
-              disabled={!store.activeCat}
-              onClick={handleQuickFeed}
-              className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition active:scale-95 hover:bg-[#F5E7D6] disabled:opacity-45"
-            >
-              <Utensils className="h-5 w-5 text-[#D97B34]" />
-              <span>餵乾乾</span>
-            </button>
-            <button
-              type="button"
-              disabled={!store.activeCat}
-              onClick={() => setModal('care')}
-              className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition active:scale-95 hover:bg-[#F5E7D6] disabled:opacity-45"
-            >
-              <Droplets className="h-5 w-5 text-[#5E9AC7]" />
-              <span>日常照護</span>
-            </button>
-            <button
-              type="button"
-              disabled={!store.activeCat}
-              onClick={() => setModal('minigame')}
-              className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition active:scale-95 hover:bg-[#F5E7D6] disabled:opacity-45"
-            >
-              <Gamepad2 className="h-5 w-5 text-[#E06B7D]" />
-              <span>逗貓玩</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setModal('shop')}
-              className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition active:scale-95 hover:bg-[#F5E7D6]"
-            >
-              <ShoppingBag className="h-5 w-5 text-[#B86A22]" />
-              <span>商店</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setModal('diary')}
-              className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition active:scale-95 hover:bg-[#F5E7D6]"
-            >
-              <BookOpen className="h-5 w-5 text-[#7A9B76]" />
-              <span>手札相簿</span>
-            </button>
-          </div>
-        </nav>
+          <span className="rounded-full bg-[#FDF9F2]/75 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-[#6B5340]/90 backdrop-blur-[2px]">
+            @2026 by Famidoc Chang &amp; Antigravity
+          </span>
+        </footer>
       </main>
 
       {/* Desktop Companion Sidebar (>= lg) */}
@@ -572,6 +540,13 @@ export function App() {
               </div>
             )}
           </div>
+
+          <footer
+            aria-label="版權與製作資訊"
+            className="mt-3 shrink-0 border-t border-[#EFE3D3] pt-2.5 text-center text-[11px] font-medium tracking-wider text-[#9A816C]"
+          >
+            @2026 by Famidoc Chang &amp; Antigravity
+          </footer>
         </aside>
       )}
 
