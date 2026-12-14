@@ -16,6 +16,7 @@ import {
   Music,
   PanelRightClose,
   PanelRightOpen,
+  QrCode,
   RefreshCw,
   ShoppingBag,
   Sparkles,
@@ -51,6 +52,9 @@ const AdoptionModal = lazy(() =>
 const DiaryModal = lazy(() =>
   import('./components/DiaryModal').then((m) => ({ default: m.DiaryModal })),
 );
+const QrShareModal = lazy(() =>
+  import('./components/QrShareModal').then((m) => ({ default: m.QrShareModal })),
+);
 const ShopModal = lazy(() =>
   import('./components/ShopModal').then((m) => ({ default: m.ShopModal })),
 );
@@ -69,6 +73,7 @@ type ActiveModal =
   | 'album'
   | 'minigame'
   | 'sync'
+  | 'qr'
   | 'care'
   | 'goals';
 
@@ -463,6 +468,19 @@ export function App() {
                     store.syncStatus === 'synced' ? 'text-[#5A8F5E]' : 'text-[#5C4433]'
                   }`}
                 />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setModal('qr');
+                }}
+                aria-label="顯示網址 QR Code"
+                title="網址連結 QR Code（手機掃碼／分享）"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:h-9 sm:w-9"
+              >
+                <QrCode className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </button>
 
               <button
@@ -1052,6 +1070,8 @@ export function App() {
           onForceSync={store.handleForceSync}
           onImportSave={store.handleImportSave}
         />
+
+        <QrShareModal open={modal === 'qr'} onClose={() => setModal(null)} />
       </Suspense>
     </div>
   );
