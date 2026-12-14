@@ -77,7 +77,12 @@ export function usePetStore(timeOfDay: TimeOfDay) {
         let changed = false;
         const newDiaryEntries = [...prev.diary];
         const nextCats = prev.cats.map((cat, idx) => {
-          const { cat: simulated, elapsedHours } = simulateElapsedTime(cat, now, timeOfDay);
+          const { cat: simulated, elapsedHours } = simulateElapsedTime(
+            cat,
+            now,
+            timeOfDay,
+            prev.lampOn,
+          );
           if (simulated !== cat) {
             changed = true;
           }
@@ -272,12 +277,25 @@ export function usePetStore(timeOfDay: TimeOfDay) {
 
   const handleToggleLamp = useCallback(() => {
     const now = Date.now();
+    const nextLampOn = !saveRef.current.lampOn;
+    const active = getActiveCat(saveRef.current);
+    setNowMs(now);
+    setTransient(null);
     commitSave((prev) => ({
       ...prev,
-      lampOn: !prev.lampOn,
+      lampOn: nextLampOn,
       lastUpdatedAt: now,
     }));
-  }, [commitSave]);
+    if (!nextLampOn) {
+      if (active?.breed === 'black' && timeOfDay === 'night') {
+        showToast('已關燈睡覺 ✨ 純黑貓露出夜光大眼陪你入眠！');
+      } else {
+        showToast('已關燈休息，貓咪開始安穩打盹（元氣加速恢復 💤）');
+      }
+    } else {
+      showToast('已打開房間燈光，貓咪醒來陪你玩囉 ☀️');
+    }
+  }, [commitSave, timeOfDay, showToast]);
 
   const handleBuyAccessory = useCallback(
     (id: string) => {

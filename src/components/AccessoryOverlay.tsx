@@ -656,10 +656,10 @@ export const AccessoryOverlay: React.FC<AccessoryOverlayProps> = ({
     angleDeg: (Math.atan2(dy, dx) * 180) / Math.PI,
   };
 
-  // Match subtle pose offsets from asset pipeline
+  // Match subtle pose offsets from asset pipeline (768 - round(768 * 0.91) = 69px)
   const poseTransform =
     pose === 'sleeping'
-      ? 'translate(0, 34) scale(1, 0.91)'
+      ? 'translate(0, 69) scale(1, 0.91)'
       : pose === 'eating'
         ? 'rotate(3.2, 384, 700)'
         : pose === 'playful'

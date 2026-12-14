@@ -113,44 +113,6 @@ function drawWatercolorPaw(
   ctx.restore();
 }
 
-function drawExtraWaggingTail(
-  ctx: CanvasRenderingContext2D,
-  breed: CatBreedId,
-  baseX: number,
-  baseY: number,
-  angleRad: number,
-) {
-  const pal = CAT_ANCHORS[breed].pawPalette;
-  ctx.save();
-  ctx.translate(baseX, baseY);
-  ctx.rotate(angleRad);
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  // Curved expressive tail sweeping up-right from behind the hip
-  ctx.fillStyle = pal.fur;
-  ctx.strokeStyle = '#4E342E';
-  ctx.lineWidth = 4.2;
-  ctx.beginPath();
-  ctx.moveTo(-8, 12);
-  ctx.bezierCurveTo(38, 8, 66, -24, 58, -62);
-  ctx.bezierCurveTo(54, -82, 28, -82, 28, -60);
-  ctx.bezierCurveTo(32, -32, 14, -12, -10, -8);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Subtle stripe / tip detail
-  ctx.fillStyle = pal.stripe;
-  ctx.globalAlpha = 0.65;
-  ctx.beginPath();
-  ctx.ellipse(44, -64, 11, 14, 0.25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-
-  ctx.restore();
-}
-
 export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   breed,
   pose,
@@ -261,32 +223,9 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
           drawEarHalf(true);
           drawEarHalf(false);
 
-          // 2. EXTRA BEHIND-HIP WAGGING TAIL (for curled-tail breeds when excited / happy / playful)
-          const showExtraTail =
-            anchor.tailSide === 'right' &&
-            !st.isSleeping &&
-            (st.tailExcited ||
-              st.pose === 'happy' ||
-              st.pose === 'playful' ||
-              st.microAction === 'nuzzle' ||
-              st.microAction === 'highfive' ||
-              st.microAction === 'knead');
-
-          if (showExtraTail) {
-            const wagSpeed = st.tailExcited ? 11.5 : 5.2;
-            const wagAmp = st.tailExcited ? 0.28 : 0.14;
-            drawExtraWaggingTail(
-              ctx,
-              st.breed,
-              anchor.tailRootX + 76,
-              628,
-              Math.sin(tSec * wagSpeed) * wagAmp,
-            );
-          }
-
-          // 3. MAIN UPPER BODY & HEAD (y: earSplitY..605, excluding outer tail x beyond tailRootX in y > 445)
+          // 2. MAIN UPPER BODY & HEAD (y: earSplitY..605, excluding outer tail area)
           const lowerSplitY = 605;
-          const tailTopY = 445;
+          const tailTopY = anchor.tailSide === 'left' ? 445 : 535;
 
           // Head & torso above tailTopY
           ctx.drawImage(
@@ -316,30 +255,30 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
             lowerSplitY - tailTopY,
           );
 
-          // 4. SEAMLESS ANIMATED TAIL STRIPS (y: tailTopY..S)
+          // 3. SEAMLESS ANIMATED REAL WATERCOLOR TAIL
           const tailFreq = st.tailExcited
-            ? 12.0
+            ? 11.5
             : st.pose === 'playful' || st.microAction === 'walking'
-              ? 6.8
+              ? 6.4
               : st.isSleeping
                 ? 1.4
-                : 2.9;
+                : 3.1;
           const tailAmp = st.tailExcited
             ? 24
             : st.pose === 'playful' || st.pose === 'happy'
-              ? 13
+              ? 14
               : st.isSleeping
                 ? 4
-                : 8;
+                : 9;
 
-          const strips = 16;
           if (anchor.tailSide === 'left') {
+            const strips = 16;
             const xStart = 64;
             const totalW = anchor.tailRootX - xStart;
             const sw = totalW / strips;
             for (let i = 0; i < strips; i++) {
               const sx = xStart + i * sw;
-              const t = (anchor.tailRootX - (sx + sw * 0.5)) / totalW; // 0 at root, 1 at tip
+              const t = (anchor.tailRootX - (sx + sw * 0.5)) / totalW;
               const wave = Math.sin(tSec * tailFreq - t * 2.3) * tailAmp * Math.pow(t, 1.3);
               const swayX = Math.cos(tSec * tailFreq - t * 2.0) * (tailAmp * 0.25) * t;
               ctx.drawImage(
@@ -355,24 +294,35 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
               );
             }
           } else {
+            // 2D bilinear grid over the real curled tail (u=0 at inner paw edge, v=0 at y=535) -> zero seams & zero extra shadows
+            const cols = 10;
+            const rows = 6;
             const xEnd = 700;
             const totalW = xEnd - anchor.tailRootX;
-            const sw = totalW / strips;
-            for (let i = 0; i < strips; i++) {
-              const sx = anchor.tailRootX + i * sw;
-              const t = (sx + sw * 0.5 - anchor.tailRootX) / totalW;
-              const wave = Math.sin(tSec * tailFreq - t * 2.1) * (tailAmp * 0.72) * Math.pow(t, 1.25);
-              ctx.drawImage(
-                img,
-                sx,
-                tailTopY,
-                sw + 0.8,
-                S - tailTopY,
-                sx,
-                tailTopY + wave,
-                sw + 0.8,
-                S - tailTopY,
-              );
+            const totalH = S - tailTopY;
+            const cw = totalW / cols;
+            const ch = totalH / rows;
+            for (let r = 0; r < rows; r++) {
+              const sy = tailTopY + r * ch;
+              const v = (r + 0.5) / rows;
+              for (let c = 0; c < cols; c++) {
+                const sx = anchor.tailRootX + c * cw;
+                const u = (c + 0.5) / cols;
+                const weight = Math.pow(u, 1.1) * Math.pow(v, 0.85);
+                const dy = Math.sin(tSec * tailFreq - u * 1.9) * (tailAmp * 0.72) * weight;
+                const dx = Math.cos(tSec * tailFreq - v * 1.4) * (tailAmp * 0.65) * weight;
+                ctx.drawImage(
+                  img,
+                  sx,
+                  sy,
+                  cw + 0.8,
+                  ch + 0.8,
+                  sx + dx,
+                  sy + dy,
+                  cw + 0.8,
+                  ch + 0.8,
+                );
+              }
             }
           }
 

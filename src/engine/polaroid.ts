@@ -335,8 +335,9 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
   const roomImg = await loadImage(`./assets/rooms/${timeOfDay}.webp`);
   drawCover(ctx, roomImg, px, py, pw, ph);
 
-  if (timeOfDay === 'night' && !lampOn) {
-    ctx.fillStyle = 'rgba(12, 16, 36, 0.45)';
+  if (!lampOn) {
+    ctx.fillStyle =
+      timeOfDay === 'night' ? 'rgba(12, 16, 36, 0.45)' : 'rgba(43, 31, 22, 0.30)';
     ctx.fillRect(px, py, pw, ph);
   }
 

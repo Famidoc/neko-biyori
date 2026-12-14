@@ -209,4 +209,23 @@ describe('Neko Biyori Core Engine', () => {
     expect(clampFloorBottomPct(75, 28)).toBeLessThanOrEqual(16);
     expect(clampFloorBottomPct(30, 3)).toBe(8);
   });
+
+  it('puts cat to sleep and accelerates energy recovery whenever lamp is turned off', () => {
+    const t0 = 1_700_000_000_000;
+    const { cat } = adoptCat(createInitialSave(t0), 'black', '煤球', 'afternoon', t0);
+    const tiredCat = { ...cat, stats: { ...cat.stats, energy: 50 } };
+
+    // Daytime lamp off -> cat naps & recovers energy faster
+    const dayNap = resolveCatDisplayState(tiredCat, 'afternoon', false, null, t0 + 1000, false);
+    expect(dayNap.pose).toBe('sleeping');
+    expect(dayNap.hasNightEyes).toBe(false);
+
+    const { cat: rested } = simulateElapsedTime(tiredCat, t0 + 2 * 3600_000, 'afternoon', false);
+    expect(rested.stats.energy).toBeCloseTo(67, 0); // 50 + 8.5 * 2
+
+    // Nighttime lamp off -> black cat glowing eyes egg
+    const nightNap = resolveCatDisplayState(tiredCat, 'night', false, null, t0 + 1000, false);
+    expect(nightNap.pose).toBe('sleeping');
+    expect(nightNap.hasNightEyes).toBe(true);
+  });
 });

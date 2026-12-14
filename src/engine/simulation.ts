@@ -22,6 +22,7 @@ export function simulateElapsedTime(
   cat: CatRecord,
   nowMs: number,
   timeOfDay: TimeOfDay,
+  lampOn = true,
 ): { cat: CatRecord; elapsedHours: number } {
   const prevMs = cat.lastSimulatedAt || cat.updatedAt || nowMs;
   const elapsedMs = Math.max(0, nowMs - prevMs);
@@ -36,9 +37,10 @@ export function simulateElapsedTime(
   const cleanDecay = elapsedHours * 1.7;
   const moodDecay = elapsedHours * 2.0;
 
-  // Cats rest peacefully when you're away or at night, so energy recovers
-  const energyDelta =
-    timeOfDay === 'night' || elapsedHours >= 2
+  // Cats rest peacefully when lamp is off, when you're away, or at night, so energy recovers
+  const energyDelta = !lampOn
+    ? elapsedHours * 8.5
+    : timeOfDay === 'night' || elapsedHours >= 2
       ? elapsedHours * 5.5
       : -elapsedHours * 1.4;
 
@@ -145,14 +147,19 @@ export function resolveCatDisplayState(
     moodStatus = 'hungry';
     statusLabel = '肚子咕嚕叫討吃中';
     quote = breed.hungryQuotes[0];
-  } else if (
-    (timeOfDay === 'night' && !lampOn) ||
-    cat.stats.energy <= 28
-  ) {
+  } else if (!lampOn || cat.stats.energy <= 28) {
     pose = 'sleeping';
     moodStatus = 'sleepy';
-    statusLabel = timeOfDay === 'night' && !lampOn ? '熄燈安穩睡覺中' : '捲成毛球打盹中';
-    quote = '「Zzz⋯⋯呼嚕⋯⋯好夢進行中⋯⋯」';
+    statusLabel = !lampOn
+      ? timeOfDay === 'night'
+        ? '熄燈安穩睡覺中'
+        : '拉簾午休打盹中'
+      : '捲成毛球打盹中';
+    quote = !lampOn
+      ? timeOfDay === 'night'
+        ? '「Zzz⋯⋯呼嚕⋯⋯晚安好夢進行中⋯⋯」'
+        : '「拉上窗簾陪你一起午睡一下⋯⋯Zzz」'
+      : '「Zzz⋯⋯呼嚕⋯⋯好夢進行中⋯⋯」';
   } else if (cat.stats.mood >= 85 && cat.stats.hunger >= 70) {
     pose = 'happy';
     moodStatus = 'happy';

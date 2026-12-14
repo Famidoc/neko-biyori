@@ -128,6 +128,14 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const ballRef = useRef(ball);
   ballRef.current = ball;
 
+  // Clear transient micro-action & stale feedback when lamp state changes
+  useEffect(() => {
+    setMicroAction('none');
+    setPetFeedback(null);
+    setHighFiveReady(false);
+    setBall((b) => ({ ...b, active: false }));
+  }, [lampOn]);
+
   // Clear feedback bubble after timeout
   useEffect(() => {
     if (!petFeedback) return;
@@ -663,10 +671,12 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         className="pointer-events-none h-full w-full object-cover object-center transition-opacity duration-700"
       />
 
-      {/* Night lamp-off cozy darkness */}
-      {timeOfDay === 'night' && !lampOn && (
+      {/* Lamp-off cozy resting atmosphere (deep night indigo at night, soft drawn-curtain nap shade by day) */}
+      {!lampOn && (
         <div
-          className="pointer-events-none absolute inset-0 bg-[#0B1024]/45 transition-opacity duration-500"
+          className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${
+            timeOfDay === 'night' ? 'bg-[#0B1024]/48' : 'bg-[#2B1F16]/34'
+          }`}
           aria-hidden="true"
         />
       )}

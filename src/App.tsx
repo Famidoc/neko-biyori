@@ -222,8 +222,12 @@ export function App() {
                   store.handleToggleLamp();
                   sound.playPop();
                 }}
-                aria-label={store.save.lampOn ? '關閉小夜燈' : '打開小夜燈'}
-                title={store.save.lampOn ? '關燈睡覺' : '開燈'}
+                aria-label={store.save.lampOn ? '關燈睡覺' : '打開房間燈光'}
+                title={
+                  store.save.lampOn
+                    ? '關燈讓貓咪休息補元氣（深夜關燈還有黑貓夜眼彩蛋！）'
+                    : '開燈叫醒貓咪'
+                }
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition sm:h-9 sm:w-9 ${
                   store.save.lampOn
                     ? 'border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#D97B34] hover:bg-[#FDF9F2]'
