@@ -54,7 +54,8 @@ export type CatMicroAction =
   | 'chomp'
   | 'highfive'
   | 'scratch-post'
-  | 'call-wave';
+  | 'call-wave'
+  | 'sniff';
 
 export interface MicroActionMeta {
   durationMs: number;
@@ -115,12 +116,17 @@ export const MICRO_ACTION_META: Record<Exclude<CatMicroAction, 'none'>, MicroAct
   },
   'scratch-post': {
     durationMs: 2400,
-    badge: '🪵',
+    badge: '🐾',
     quote: '「沙沙沙——伸出前掌抓抓柱子大解放！」',
   },
   'call-wave': {
     durationMs: 1400,
     badge: '👋',
     quote: '「喵！揮揮小手手跟主人打招呼♪」',
+  },
+  sniff: {
+    durationMs: 2800,
+    badge: '🌿',
+    quote: '「嗅嗅⋯⋯窗台的多肉植物長得胖嘟嘟的！」',
   },
 };

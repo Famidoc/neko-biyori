@@ -205,6 +205,8 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
             if (st.isAirplaneEars) {
               rot = leftHalf ? -0.14 : 0.14;
               scaleY = 0.88;
+            } else if (st.microAction === 'sniff') {
+              rot = leftHalf ? 0.05 : -0.05;
             } else if (
               isTwitching &&
               ((leftHalf && twitchSchedule.side === 'left') ||
@@ -223,8 +225,9 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
           drawEarHalf(true);
           drawEarHalf(false);
 
-          // 2. MAIN UPPER BODY & HEAD (y: earSplitY..605, excluding outer tail area)
-          const lowerSplitY = 605;
+          // 2. MAIN UPPER BODY & HEAD (y: earSplitY..pawTopY, excluding outer tail area)
+          const isScratching = st.microAction === 'scratch-post';
+          const pawTopY = isScratching ? 555 : 605;
           const tailTopY = anchor.tailSide === 'left' ? 445 : 535;
 
           // Head & torso above tailTopY
@@ -240,7 +243,7 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
             tailTopY - earSplitY,
           );
 
-          // Middle torso (y: tailTopY..lowerSplitY) excluding outer tail side
+          // Middle torso (y: tailTopY..pawTopY) excluding outer tail side
           const bodyX0 = anchor.tailSide === 'left' ? anchor.tailRootX : 0;
           const bodyX1 = anchor.tailSide === 'left' ? S : anchor.tailRootX;
           ctx.drawImage(
@@ -248,28 +251,32 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
             bodyX0,
             tailTopY,
             bodyX1 - bodyX0,
-            lowerSplitY - tailTopY,
+            pawTopY - tailTopY,
             bodyX0,
             tailTopY,
             bodyX1 - bodyX0,
-            lowerSplitY - tailTopY,
+            pawTopY - tailTopY,
           );
 
           // 3. SEAMLESS ANIMATED REAL WATERCOLOR TAIL
           const tailFreq = st.tailExcited
             ? 11.5
-            : st.pose === 'playful' || st.microAction === 'walking'
+            : st.pose === 'playful' || st.microAction === 'walking' || isScratching
               ? 6.4
-              : st.isSleeping
-                ? 1.4
-                : 3.1;
+              : st.microAction === 'sniff'
+                ? 4.5
+                : st.isSleeping
+                  ? 1.4
+                  : 3.1;
           const tailAmp = st.tailExcited
             ? 24
-            : st.pose === 'playful' || st.pose === 'happy'
+            : st.pose === 'playful' || st.pose === 'happy' || isScratching
               ? 14
-              : st.isSleeping
-                ? 4
-                : 9;
+              : st.microAction === 'sniff'
+                ? 11
+                : st.isSleeping
+                  ? 4
+                  : 9;
 
           if (anchor.tailSide === 'left') {
             const strips = 16;
@@ -326,66 +333,67 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
             }
           }
 
-          // 5. ALTERNATING FRONT PAWS (y: lowerSplitY..S) during walking or kneading
+          // 5. ALTERNATING REAL FRONT PAWS (y: pawTopY..S) during walking, kneading, or scratching post
           const pawX0 = anchor.tailSide === 'left' ? anchor.tailRootX : 0;
           const pawX1 = anchor.tailSide === 'left' ? S : anchor.tailRootX;
-          const isStepping = st.microAction === 'walking' || st.microAction === 'knead';
+          const isStepping = st.microAction === 'walking' || st.microAction === 'knead' || isScratching;
 
           if (!isStepping) {
             ctx.drawImage(
               img,
               pawX0,
-              lowerSplitY,
+              pawTopY,
               pawX1 - pawX0,
-              S - lowerSplitY,
+              S - pawTopY,
               pawX0,
-              lowerSplitY,
+              pawTopY,
               pawX1 - pawX0,
-              S - lowerSplitY,
+              S - pawTopY,
             );
           } else {
-            const stepSpeed = st.microAction === 'walking' ? 14 : 7.5;
-            const stepAmp = st.microAction === 'walking' ? 20 : 14;
+            const stepSpeed = isScratching ? 15 : st.microAction === 'walking' ? 14 : 7.5;
+            const stepAmp = isScratching ? 30 : st.microAction === 'walking' ? 20 : 14;
             const liftL = Math.max(0, Math.sin(tSec * stepSpeed)) * stepAmp;
             const liftR = Math.max(0, -Math.sin(tSec * stepSpeed)) * stepAmp;
+            const reachL = isScratching ? liftL * 0.42 : 0;
+            const reachR = isScratching ? liftR * 0.42 : 0;
             const split = anchor.pawSplitX;
 
             // Left paw side
             ctx.save();
-            ctx.translate(0, -liftL);
+            ctx.translate(-reachL, -liftL);
             ctx.drawImage(
               img,
               pawX0,
-              lowerSplitY,
+              pawTopY,
               split - pawX0,
-              S - lowerSplitY,
+              S - pawTopY,
               pawX0,
-              lowerSplitY,
+              pawTopY,
               split - pawX0,
-              S - lowerSplitY,
+              S - pawTopY,
             );
             ctx.restore();
 
             // Right paw side
             ctx.save();
-            ctx.translate(0, -liftR);
+            ctx.translate(-reachR, -liftR);
             ctx.drawImage(
               img,
               split,
-              lowerSplitY,
+              pawTopY,
               pawX1 - split,
-              S - lowerSplitY,
+              S - pawTopY,
               split,
-              lowerSplitY,
+              pawTopY,
               pawX1 - split,
-              S - lowerSplitY,
+              S - pawTopY,
             );
             ctx.restore();
           }
 
-          // 6. ARTICULATED RAISED WATERCOLOR PAWS FOR INTERACTIVE ACTIONS
+          // 6. ARTICULATED RAISED WATERCOLOR PAWS & ACTION ACCENTS
           const [lpx, lpy] = anchor.leftPawPos;
-          const [rpx, rpy] = anchor.rightPawPos;
 
           if (st.highFiveReady) {
             // Left paw raised high waving toe beans toward owner!
@@ -434,23 +442,58 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
               anchor.pawPalette,
               false,
             );
-          } else if (st.microAction === 'scratch-post') {
-            // Alternating left & right clawing paws!
-            const dyL = Math.sin(tSec * 16) * 24;
-            const dyR = -Math.sin(tSec * 16) * 24;
-            drawWatercolorPaw(ctx, lpx - 18, lpy - 56 + dyL, 0.25, 0.92, anchor.pawPalette, false);
-            drawWatercolorPaw(ctx, rpx + 12, rpy - 52 + dyR, 0.22, 0.92, anchor.pawPalette, false);
-          } else if (st.pose === 'playful' && st.microAction === 'jumping') {
-            // Playful swatting paw during pounce
-            drawWatercolorPaw(
-              ctx,
-              lpx - 46,
-              lpy - 72,
-              -0.55 + Math.sin(tSec * 14) * 0.2,
-              0.98,
-              anchor.pawPalette,
-              true,
-            );
+          } else if (isScratching) {
+            // Delicate sisal claw streaks & specs in front of reaching real paws (no floating extra paw stubs)
+            const swipe = Math.abs(Math.sin(tSec * 15));
+            const arcX = lpx - 86;
+            const arcY = lpy + 28;
+            ctx.save();
+            ctx.globalAlpha = 0.45 + 0.45 * swipe;
+            ctx.strokeStyle = '#FFF5DE';
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            for (let i = -1; i <= 1; i++) {
+              const offsetY = i * 18 + (swipe - 0.5) * 14;
+              ctx.beginPath();
+              ctx.moveTo(arcX + 10, arcY + offsetY - 12);
+              ctx.quadraticCurveTo(arcX - 18, arcY + offsetY + 4, arcX - 2, arcY + offsetY + 26);
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#E8B872';
+            ctx.beginPath();
+            ctx.arc(arcX - 22, arcY - 20 + swipe * 10, 4, 0, Math.PI * 2);
+            ctx.arc(arcX - 16, arcY + 34 - swipe * 8, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else if (st.microAction === 'sniff') {
+            // Delicate pulsing scent/breath wisps in front of nose toward succulent pot
+            const noseX = anchor.leftEye[0] - 26;
+            const noseY = anchor.leftEye[1] + 44;
+            const pulse = 0.5 + 0.5 * Math.sin(tSec * 7.2);
+            ctx.save();
+            ctx.globalAlpha = 0.4 + 0.48 * pulse;
+            ctx.strokeStyle = '#7AA86E';
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            for (let i = 0; i < 3; i++) {
+              const dy = (i - 1) * 18;
+              const drift = pulse * 14 + i * 4;
+              ctx.beginPath();
+              ctx.moveTo(noseX - drift * 0.4, noseY + dy);
+              ctx.quadraticCurveTo(
+                noseX - 18 - drift,
+                noseY + dy - 10,
+                noseX - 32 - drift,
+                noseY + dy - 2,
+              );
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#A8D08D';
+            ctx.beginPath();
+            ctx.arc(noseX - 42 - pulse * 12, noseY - 22, 4, 0, Math.PI * 2);
+            ctx.arc(noseX - 36 - pulse * 10, noseY + 20, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
           }
         }
       }

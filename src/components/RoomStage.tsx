@@ -335,10 +335,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       arrivalAction: CatMicroAction = 'none',
       jump = false,
       quoteOverride?: string,
+      facingRightOverride?: boolean,
     ) => {
-      const clampedX = Math.max(20, Math.min(80, target.xPct));
+      const clampedX = Math.max(20, Math.min(82, target.xPct));
       const dx = clampedX - catPosRef.current.xPct;
-      if (Math.abs(dx) > 3) {
+      if (facingRightOverride !== undefined) {
+        setFacingRight(facingRightOverride);
+      } else if (Math.abs(dx) > 3) {
         setFacingRight(dx > 0);
       }
       setCatPos((prev) => ({
@@ -355,6 +358,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       if (arrivalAction !== 'none') {
         const delay = jump ? 680 : 880;
         window.setTimeout(() => {
+          if (facingRightOverride !== undefined) {
+            setFacingRight(facingRightOverride);
+          }
           triggerMicroAction(arrivalAction, quoteOverride);
         }, delay);
       }
@@ -367,6 +373,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       targetImgX: number,
       arrivalAction: CatMicroAction = 'none',
       quoteOverride?: string,
+      facingRightOverride?: boolean,
     ) => {
       const sillScale = 0.72;
       const clampedImgX = clampWindowsillImgX(targetImgX, stageSize.width, stageSize.height, 20);
@@ -379,7 +386,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         kind: 'cat',
       });
       const dx = placed.xPct - catPosRef.current.xPct;
-      if (Math.abs(dx) > 3) {
+      if (facingRightOverride !== undefined) {
+        setFacingRight(facingRightOverride);
+      } else if (Math.abs(dx) > 3) {
         setFacingRight(dx > 0);
       }
       setCatPos({
@@ -393,6 +402,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       triggerMicroAction('jumping', quoteOverride);
       if (arrivalAction !== 'none') {
         window.setTimeout(() => {
+          if (facingRightOverride !== undefined) {
+            setFacingRight(facingRightOverride);
+          }
           triggerMicroAction(arrivalAction, quoteOverride);
         }, 680);
       }
@@ -435,7 +447,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         } else if (placedFurniture.includes('plush-cushion') && roll < 0.92) {
           moveCatTo(ROOM_SPOTS.cushion, 'knead', false);
         } else if (placedFurniture.includes('scratch-post')) {
-          moveCatTo(ROOM_SPOTS['scratch-post'], 'scratch-post', false);
+          moveCatTo(
+            { xPct: stageSize.width < 640 ? 74 : 74.5, bottomPct: 14, scale: 0.88 },
+            'scratch-post',
+            false,
+            undefined,
+            true,
+          );
           sound.playScratch();
         } else {
           triggerMicroAction('knead');
@@ -454,6 +472,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     placedFurniture,
     moveCatTo,
     moveCatToWindowsill,
+    stageSize.width,
     triggerMicroAction,
     sound,
     actionNonce,
@@ -733,6 +752,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   // Resolve effective pose & body animation class
   const effectivePose: CatPose = useMemo(() => {
     if (!displayState) return 'idle';
+    if (microAction === 'sniff') return 'idle';
     if (microAction === 'jumping' || microAction === 'highfive' || microAction === 'scratch-post') {
       return 'playful';
     }
@@ -766,6 +786,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         return 'nb-cat-yawn';
       case 'nuzzle':
         return 'nb-cat-nuzzle';
+      case 'sniff':
+        return 'nb-cat-sniff';
       case 'startle':
         return 'nb-cat-startle';
       case 'chomp':
@@ -920,9 +942,10 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             if (!cat) return;
             sound.playBounce();
             moveCatToWindowsill(
-              DEFAULT_CAT_SILL_IMG_X,
-              'nuzzle',
+              SUCCULENT_POT_IMG_X + 115,
+              'sniff',
               '「嗅嗅⋯⋯窗台的多肉植物長得胖嘟嘟的！」',
+              false,
             );
             onInteractivePlay('furniture');
           }}
@@ -932,7 +955,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             width: `${potSizePx}px`,
             height: `${potSizePx}px`,
           }}
-          className="absolute z-10 -translate-x-1/2 cursor-pointer transition-transform hover:scale-105 active:scale-95"
+          className="absolute z-10 -translate-x-1/2 cursor-pointer rounded-2xl transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] active:scale-95"
         >
           <span
             aria-hidden="true"
@@ -942,7 +965,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             src="./assets/items/succulent-pot.webp"
             alt="窗台多肉盆栽"
             draggable={false}
-            className="relative h-full w-full drop-shadow-sm"
+            className={`relative h-full w-full drop-shadow-sm ${
+              microAction === 'sniff' && !particlesPaused ? 'nb-pot-rustle' : ''
+            }`}
           />
         </button>
       )}
@@ -956,16 +981,24 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             e.stopPropagation();
             if (!cat) return;
             sound.playScratch();
-            moveCatTo(ROOM_SPOTS['scratch-post'], 'scratch-post', false);
+            moveCatTo(
+              { xPct: stageSize.width < 640 ? 74 : 74.5, bottomPct: 14, scale: 0.88 },
+              'scratch-post',
+              false,
+              undefined,
+              true,
+            );
             onInteractivePlay('furniture');
           }}
-          className="absolute right-[1%] bottom-[14%] z-10 w-[21%] max-w-[175px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:right-[6%] sm:bottom-[15%] sm:w-[18%]"
+          className="absolute right-[1%] bottom-[14%] z-10 w-[21%] max-w-[175px] cursor-pointer rounded-2xl transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] active:scale-95 sm:right-[3.5%] sm:bottom-[15%] sm:w-[17%]"
         >
           <img
             src="./assets/items/scratch-post.webp"
             alt="原木麻繩貓抓柱"
             draggable={false}
-            className="h-full w-full drop-shadow-md"
+            className={`h-full w-full drop-shadow-md ${
+              microAction === 'scratch-post' && !particlesPaused ? 'nb-post-shake' : ''
+            }`}
           />
         </button>
       )}
@@ -981,7 +1014,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             setTool('ball');
             launchBall(22, 24);
           }}
-          className="absolute bottom-[13%] left-[2%] z-10 w-[21%] max-w-[156px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:bottom-[10%] sm:left-[9%] sm:w-[17%]"
+          className="absolute bottom-[13%] left-[2%] z-10 w-[21%] max-w-[156px] cursor-pointer rounded-2xl transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] active:scale-95 sm:bottom-[10%] sm:left-[9%] sm:w-[17%]"
         >
           <img
             src="./assets/items/yarn-basket.webp"
@@ -1009,10 +1042,10 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             );
             onInteractivePlay('furniture');
           }}
-          className={`absolute z-10 cursor-pointer transition-all duration-500 hover:scale-105 active:scale-95 ${
+          className={`absolute z-10 cursor-pointer rounded-2xl transition-all duration-500 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] active:scale-95 ${
             displayState?.isHidingInBox
               ? 'bottom-[19%] left-1/2 w-[48%] max-w-[260px] -translate-x-1/2 sm:bottom-[14%]'
-              : 'right-[22%] bottom-[19%] w-[19%] max-w-[175px] sm:right-[23%] sm:bottom-[15%] sm:w-[17%]'
+              : 'right-[22%] bottom-[19%] w-[19%] max-w-[175px] sm:right-[28%] sm:bottom-[15%] sm:w-[15%]'
           }`}
         >
           <img
@@ -1036,7 +1069,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             moveCatTo(ROOM_SPOTS.cushion, 'knead', false);
             onInteractivePlay('furniture');
           }}
-          className="absolute bottom-[6%] left-1/2 z-10 w-[44%] max-w-[290px] -translate-x-1/2 cursor-pointer transition-transform hover:scale-[1.03] sm:bottom-[6%] sm:w-[34%]"
+          className="absolute bottom-[6%] left-1/2 z-10 w-[44%] max-w-[290px] -translate-x-1/2 cursor-pointer rounded-2xl transition-transform hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] sm:bottom-[6%] sm:w-[34%]"
         >
           <img
             src="./assets/items/plush-cushion.webp"
@@ -1069,7 +1102,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       {/* Active Cat Stage */}
       {cat && displayState ? (
         <div
-          className="absolute z-20 -translate-x-1/2"
+          className="pointer-events-none absolute z-20 -translate-x-1/2"
           style={{
             left: `${renderCatPos.xPct}%`,
             bottom: `${renderCatPos.bottomPct}%`,
@@ -1130,7 +1163,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 }%`,
                 top: `${(CAT_ANCHORS[cat.breed].leftPawPos[1] - 122) / 7.68}%`,
               }}
-              className="absolute z-40 flex h-13 w-13 -translate-x-1/2 -translate-y-1/2 animate-bounce cursor-pointer items-center justify-center rounded-full border-2 border-[#D97B34] bg-[#FFF4E0]/90 text-xl shadow-xl ring-4 ring-[#D97B34]/30 transition hover:scale-110 active:scale-90"
+              className="pointer-events-auto absolute z-40 flex h-13 w-13 -translate-x-1/2 -translate-y-1/2 animate-bounce cursor-pointer items-center justify-center rounded-full border-2 border-[#D97B34] bg-[#FFF4E0]/90 text-xl shadow-xl ring-4 ring-[#D97B34]/30 transition hover:scale-110 active:scale-90"
               aria-label="點擊貓咪肉球完成擊掌"
               title="啪！點擊高舉的貓掌擊掌"
             >
@@ -1197,7 +1230,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               <button
                 type="button"
                 aria-label="摸摸貓咪頭頂與下巴"
-                className="absolute top-[12%] left-[24%] h-[28%] w-[44%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
+                className="pointer-events-auto absolute top-[12%] left-[24%] h-[28%] w-[44%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   isPointerDownRef.current = true;
@@ -1219,7 +1252,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               <button
                 type="button"
                 aria-label="輕撫貓咪背部"
-                className="absolute top-[38%] left-[44%] h-[34%] w-[36%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
+                className="pointer-events-auto absolute top-[38%] left-[44%] h-[34%] w-[36%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   isPointerDownRef.current = true;
@@ -1241,7 +1274,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               <button
                 type="button"
                 aria-label="摸摸貓咪肚子"
-                className="absolute top-[46%] left-[24%] h-[30%] w-[26%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
+                className="pointer-events-auto absolute top-[46%] left-[24%] h-[30%] w-[26%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   isPointerDownRef.current = true;
@@ -1264,7 +1297,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               <button
                 type="button"
                 aria-label="摸摸貓咪尾巴"
-                className={`absolute bottom-[10%] h-[28%] w-[24%] cursor-pointer rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] ${
+                className={`pointer-events-auto absolute bottom-[10%] h-[28%] w-[24%] cursor-pointer rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] ${
                   CAT_ANCHORS[cat.breed].tailSide === 'left' ? 'left-[10%]' : 'right-[10%]'
                 }`}
                 onPointerDown={(e) => {
