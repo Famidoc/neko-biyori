@@ -1,4 +1,4 @@
-import type { CatRecord, DiaryEntry, GiftRecord, SaveData } from '../data/types';
+import type { CatRecord, DailyGoalId, DiaryEntry, GiftRecord, SaveData } from '../data/types';
 
 function mergeGifts(a: GiftRecord[], b: GiftRecord[]): GiftRecord[] {
   const map = new Map<string, GiftRecord>();
@@ -79,6 +79,24 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
       ? newerSave.placedFurniture
       : unionStrings(local.placedFurniture, remote.placedFurniture),
     furnitureLayout: newerSave.furnitureLayout ?? local.furnitureLayout ?? remote.furnitureLayout,
+    showCompanions: newerSave.showCompanions ?? local.showCompanions ?? remote.showCompanions ?? true,
+    weather: newerSave.weather ?? local.weather ?? remote.weather ?? 'clear',
+    companionDays: Math.max(1, local.companionDays ?? 1, remote.companionDays ?? 1),
+    lastVisitDateKey: newerSave.lastVisitDateKey ?? local.lastVisitDateKey ?? remote.lastVisitDateKey,
+    dailyProgress: (() => {
+      const lp = local.dailyProgress;
+      const rp = remote.dailyProgress;
+      if (!lp) return rp;
+      if (!rp) return lp;
+      if (lp.dateKey === rp.dateKey) {
+        return {
+          dateKey: lp.dateKey,
+          completedIds: unionStrings(lp.completedIds, rp.completedIds) as DailyGoalId[],
+          claimedIds: unionStrings(lp.claimedIds, rp.claimedIds) as DailyGoalId[],
+        };
+      }
+      return rp.dateKey > lp.dateKey ? rp : lp;
+    })(),
     diary: mergeDiary(local.diary, remote.diary),
     lampOn: newerSave.lampOn,
     lastUpdatedAt: Math.max(local.lastUpdatedAt, remote.lastUpdatedAt),

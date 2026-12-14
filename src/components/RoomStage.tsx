@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   BookOpen,
   Brush,
   Check,
@@ -29,8 +30,11 @@ import type {
   CatPose,
   CatRecord,
   FurniturePlacement,
+  LiveCatSnapshot,
+  LiveSceneSnapshot,
   PetZone,
   TimeOfDay,
+  WeatherMode,
 } from '../data/types';
 import type { InteractivePlayKind } from '../engine/actions';
 import {
@@ -49,6 +53,8 @@ import type { CatDisplayState } from '../engine/simulation';
 import type { soundEngine } from '../engine/sound';
 import { AccessoryOverlay } from './AccessoryOverlay';
 import { AnimatedCat } from './AnimatedCat';
+import { BoxPeekOverlay } from './BoxPeekOverlay';
+import { WindowWeatherOverlay } from './WindowWeatherOverlay';
 
 interface FloatingParticle {
   id: number;
@@ -86,14 +92,20 @@ interface MobileDockActions {
 
 interface RoomStageProps {
   cat: CatRecord | null;
+  companionCats?: CatRecord[];
   displayState: CatDisplayState | null;
   timeOfDay: TimeOfDay;
+  weather?: WeatherMode;
   lampOn: boolean;
   placedFurniture: string[];
   furnitureLayout?: Record<string, FurniturePlacement>;
   sound: typeof soundEngine;
   sidebarOpen?: boolean;
   mobileDockActions?: MobileDockActions;
+  unclaimedGoalsCount?: number;
+  onOpenGoals?: () => void;
+  onSwitchCat?: (catId: string) => void;
+  sceneSnapshotRef?: React.MutableRefObject<(() => LiveSceneSnapshot) | null>;
   onMoveFurniture?: (itemId: string, placement: FurniturePlacement) => void;
   onResetFurnitureLayout?: () => void;
   onPetZone: (zone: PetZone) => {
@@ -157,14 +169,20 @@ const DUST_SPECKS = [
 
 export const RoomStage: React.FC<RoomStageProps> = ({
   cat,
+  companionCats = [],
   displayState,
   timeOfDay,
+  weather = 'clear',
   lampOn,
   placedFurniture,
   furnitureLayout,
   sound,
   sidebarOpen = true,
   mobileDockActions,
+  unclaimedGoalsCount = 0,
+  onOpenGoals,
+  onSwitchCat,
+  sceneSnapshotRef,
   onMoveFurniture,
   onResetFurnitureLayout,
   onPetZone,
@@ -177,6 +195,19 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const [particlesPaused, setParticlesPaused] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [arrangeMode, setArrangeMode] = useState(false);
+  const [companionStates, setCompanionStates] = useState<
+    Record<
+      string,
+      {
+        surface: 'floor' | 'windowsill';
+        xPct: number;
+        bottomPct: number;
+        sillImgX: number;
+        facingRight: boolean;
+        pose: CatPose;
+      }
+    >
+  >({});
   const [draggingItem, setDraggingItem] = useState<{
     id: string;
     pointerId: number;
@@ -233,6 +264,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const lastToolTickRef = useRef(0);
   const lastBallCatchRef = useRef(0);
   const lastDragEndAtRef = useRef(0);
+  const lastMutualNuzzleRef = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
 
   const resolvedCatWidthPx = useMemo(
@@ -330,14 +362,90 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       setCatPos({
         surface: 'floor',
         xPct: 50,
-        bottomPct: 19,
-        scale: 0.92,
+        bottomPct: stageSize.width < 640 ? 22.5 : 17.5,
+        scale: 0.78,
         sillImgX: DEFAULT_CAT_SILL_IMG_X,
       });
       setFacingRight(false);
       setMicroAction('none');
     }
-  }, [displayState?.isHidingInBox]);
+  }, [displayState?.isHidingInBox, stageSize.width]);
+
+  // Initialize and gently animate companion cats (up to 2 room buddies)
+  useEffect(() => {
+    setCompanionStates((prev) => {
+      const next: typeof prev = {};
+      companionCats.slice(0, 2).forEach((comp, idx) => {
+        if (prev[comp.id]) {
+          next[comp.id] = prev[comp.id];
+        } else if (idx === 0) {
+          next[comp.id] = {
+            surface: 'windowsill',
+            xPct: 72,
+            bottomPct: 36,
+            sillImgX: 840,
+            facingRight: false,
+            pose: lampOn ? 'idle' : 'sleeping',
+          };
+        } else {
+          next[comp.id] = {
+            surface: 'floor',
+            xPct: 76,
+            bottomPct: 10,
+            sillImgX: 830,
+            facingRight: false,
+            pose: lampOn ? 'idle' : 'sleeping',
+          };
+        }
+      });
+      return next;
+    });
+  }, [companionCats, lampOn]);
+
+  useEffect(() => {
+    if (companionCats.length === 0 || particlesPaused || !lampOn) return;
+    const id = window.setInterval(() => {
+      const visible = companionCats.slice(0, 2);
+      const picked = visible[Math.floor(Math.random() * visible.length)];
+      if (!picked) return;
+      setCompanionStates((prev) => {
+        const cur = prev[picked.id];
+        if (!cur) return prev;
+        const roll = Math.random();
+        if (roll < 0.45) {
+          const poses: CatPose[] = ['idle', 'happy', 'sleeping'];
+          return {
+            ...prev,
+            [picked.id]: { ...cur, pose: poses[Math.floor(Math.random() * poses.length)] },
+          };
+        }
+        if (cur.surface === 'windowsill') {
+          const nextImgX = 760 + Math.round(Math.random() * 120);
+          return {
+            ...prev,
+            [picked.id]: {
+              ...cur,
+              sillImgX: nextImgX,
+              facingRight: nextImgX > cur.sillImgX,
+              pose: 'idle',
+            },
+          };
+        }
+        const nextX = 20 + Math.round(Math.random() * 58);
+        return {
+          ...prev,
+          [picked.id]: {
+            ...cur,
+            xPct: nextX,
+            bottomPct: 9 + Math.round(Math.random() * 4),
+            facingRight: nextX > cur.xPct,
+            pose: 'idle',
+          },
+        };
+      });
+    }, 11500);
+    return () => window.clearInterval(id);
+  }, [companionCats, particlesPaused, lampOn]);
 
   // High-five timeout if owner doesn't tap within 4.5s
   useEffect(() => {
@@ -822,8 +930,15 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   };
 
   // Resolve effective pose & body animation class
+  const isInsideBox = Boolean(
+    displayState &&
+      (displayState.isHidingInBox || microAction === 'box-peek') &&
+      placedFurniture.includes('cardboard-box'),
+  );
+
   const effectivePose: CatPose = useMemo(() => {
     if (!displayState) return 'idle';
+    if (microAction === 'box-peek') return 'idle';
     if (microAction === 'sniff') return 'idle';
     if (microAction === 'jumping' || microAction === 'highfive' || microAction === 'scratch-post') {
       return 'playful';
@@ -844,6 +959,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const catAnimClass = useMemo(() => {
     if (particlesPaused || !displayState) return '';
     switch (microAction) {
+      case 'box-peek':
+        return 'nb-cat-box-peek';
       case 'walking':
         return 'nb-cat-walk-bob';
       case 'jumping':
@@ -878,6 +995,80 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             : 'nb-cat-breathe-idle';
     }
   }, [particlesPaused, displayState, microAction]);
+
+  const resolvedCompanions = useMemo(() => {
+    return companionCats.slice(0, 2).map((comp, idx) => {
+      const st = companionStates[comp.id] ?? {
+        surface: idx === 0 ? 'windowsill' : 'floor',
+        xPct: idx === 0 ? 72 : 76,
+        bottomPct: idx === 0 ? 36 : 10,
+        sillImgX: idx === 0 ? 840 : 830,
+        facingRight: false,
+        pose: lampOn ? 'idle' : 'sleeping',
+      };
+      const scale = st.surface === 'windowsill' ? 0.64 : 0.86;
+      const widthPx = getCatWidthPx(stageSize.viewportW, scale);
+      let xPct = st.xPct;
+      let bottomPct = st.bottomPct;
+      if (st.surface === 'windowsill') {
+        const clampedX = clampWindowsillImgX(st.sillImgX, stageSize.width, stageSize.height, 14);
+        const placed = getWindowsillSpritePlacement({
+          imgX: clampedX,
+          stageW: stageSize.width,
+          stageH: stageSize.height,
+          spriteHeightPx: widthPx,
+          kind: 'cat',
+        });
+        xPct = placed.xPct;
+        bottomPct = placed.bottomPct;
+      }
+      const effectiveCompPose: CatPose = !lampOn ? 'sleeping' : st.pose;
+      return {
+        cat: comp,
+        surface: st.surface,
+        xPct,
+        bottomPct,
+        scale,
+        widthPx,
+        facingRight: st.facingRight,
+        pose: effectiveCompPose,
+        hasNightEyes: comp.breed === 'black' && timeOfDay === 'night' && !lampOn,
+      };
+    });
+  }, [companionCats, companionStates, stageSize.width, stageSize.height, stageSize.viewportW, lampOn, timeOfDay]);
+
+  // Mutual nuzzle heart spark when active cat approaches a companion on the same surface
+  useEffect(() => {
+    if (!cat || !displayState || !lampOn || displayState.pose === 'sleeping' || isInsideBox) return;
+    const now = Date.now();
+    if (now - lastMutualNuzzleRef.current < 14_000) return;
+    const nearby = resolvedCompanions.find(
+      (c) =>
+        c.surface === catPos.surface && Math.abs(c.xPct - renderCatPos.xPct) < 13,
+    );
+    if (nearby) {
+      lastMutualNuzzleRef.current = now;
+      sound.playPurr();
+      spawnParticleAtStagePct(
+        (nearby.xPct + renderCatPos.xPct) / 2,
+        renderCatPos.bottomPct + 12,
+        '💕 互蹭打招呼',
+        'rose',
+      );
+      setPetFeedback(`「${cat.name}和 ${nearby.cat.name} 輕輕碰鼻子打招呼💕」`);
+    }
+  }, [
+    cat,
+    displayState,
+    lampOn,
+    isInsideBox,
+    resolvedCompanions,
+    catPos.surface,
+    renderCatPos.xPct,
+    renderCatPos.bottomPct,
+    sound,
+    spawnParticleAtStagePct,
+  ]);
 
   const moodBadge = useMemo(() => {
     if (microAction !== 'none') return MICRO_ACTION_META[microAction].badge;
@@ -1066,6 +1257,77 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const boxPos = getFloorPlacement('cardboard-box');
   const cushionPos = getFloorPlacement('plush-cushion');
 
+  const activeBoxSizePx = displayState?.isHidingInBox
+    ? Math.min(260, stageSize.width * 0.48)
+    : getFloorItemSizePx('cardboard-box');
+  const activeBoxLeftPct = displayState?.isHidingInBox ? 50 : boxPos.x;
+  const activeBoxBottomPct = displayState?.isHidingInBox
+    ? stageSize.width < 640
+      ? 19
+      : 14
+    : boxPos.y;
+  const peekCatWidthPx = Math.round(activeBoxSizePx * 1.15);
+  const peekCatBottomPct =
+    activeBoxBottomPct +
+    ((activeBoxSizePx * 0.44 - peekCatWidthPx * 0.44) / Math.max(1, stageSize.height)) * 100;
+
+  // Keep live scene snapshot updated for accurate Polaroid capture
+  useEffect(() => {
+    if (!sceneSnapshotRef) return;
+    const baseCatWidthPx = Math.max(1, getCatWidthPx(stageSize.viewportW, 1));
+    sceneSnapshotRef.current = () => ({
+      stageWidth: stageSize.width,
+      stageHeight: stageSize.height,
+      viewportWidth: stageSize.viewportW,
+      weather,
+      active:
+        cat && displayState
+          ? {
+              cat,
+              pose: effectivePose,
+              xPct: isInsideBox ? activeBoxLeftPct : renderCatPos.xPct,
+              bottomPct: isInsideBox ? peekCatBottomPct : renderCatPos.bottomPct,
+              scale: isInsideBox ? peekCatWidthPx / baseCatWidthPx : renderCatPos.scale,
+              facingRight,
+              isInsideBox,
+              hasSunlitAura: displayState.hasSunlitAura,
+              isChubbyOrange: displayState.isChubbyOrange,
+              hasNightEyes: displayState.hasNightEyes,
+            }
+          : null,
+      companions: resolvedCompanions.map((c): LiveCatSnapshot => ({
+        cat: c.cat,
+        pose: c.pose,
+        xPct: c.xPct,
+        bottomPct: c.bottomPct,
+        scale: c.scale,
+        facingRight: c.facingRight,
+        isInsideBox: false,
+        hasSunlitAura: false,
+        isChubbyOrange: false,
+        hasNightEyes: c.hasNightEyes,
+      })),
+    });
+  }, [
+    sceneSnapshotRef,
+    stageSize.width,
+    stageSize.height,
+    stageSize.viewportW,
+    weather,
+    cat,
+    displayState,
+    effectivePose,
+    renderCatPos.xPct,
+    renderCatPos.bottomPct,
+    renderCatPos.scale,
+    activeBoxLeftPct,
+    peekCatBottomPct,
+    peekCatWidthPx,
+    facingRight,
+    isInsideBox,
+    resolvedCompanions,
+  ]);
+
   return (
     <div
       ref={stageRef}
@@ -1111,6 +1373,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         draggable={false}
         className="pointer-events-none h-full w-full object-cover object-center transition-opacity duration-700"
       />
+
+      {/* Micro-weather particles (rain, sakura, fireflies) */}
+      <WindowWeatherOverlay weather={weather} paused={particlesPaused} />
 
       {/* Lamp-off cozy resting atmosphere (deep night indigo at night, soft drawn-curtain nap shade by day) */}
       {!lampOn && (
@@ -1366,14 +1631,14 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             sound.playPop();
             moveCatTo(
               {
-                xPct: boxPos.x > 25 ? boxPos.x - 5 : boxPos.x + 5,
-                bottomPct: Math.max(8, Math.min(18, boxPos.y)),
-                scale: 0.88,
+                xPct: boxPos.x,
+                bottomPct: Math.max(8, Math.min(22, boxPos.y + 3.5)),
+                scale: 0.78,
               },
-              'nuzzle',
+              'box-peek',
+              true,
+              '「咻！鑽進秘密紙箱探頭偷看主人♪」',
               false,
-              '「紙箱的味道讓人好安心，想鑽進去！」',
-              boxPos.x > catPosRef.current.xPct,
             );
             onInteractivePlay('furniture');
           }}
@@ -1425,14 +1690,69 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         </div>
       )}
 
+      {/* Companion Cats Coexistence Layer (z-[16]) */}
+      {resolvedCompanions.map((comp) => (
+        <div
+          key={comp.cat.id}
+          style={{
+            left: `${comp.xPct}%`,
+            bottom: `${comp.bottomPct}%`,
+            width: `${comp.widthPx}px`,
+            transition: 'left 1100ms ease, bottom 900ms ease',
+          }}
+          className="group pointer-events-none absolute z-[16] -translate-x-1/2"
+        >
+          <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#E5D3BD] bg-[#FFFDF9]/90 px-2 py-0.5 text-[10px] font-bold text-[#6B5340] opacity-85 shadow-xs transition group-hover:scale-105 group-hover:opacity-100">
+            {comp.cat.name}
+          </span>
+          <div
+            className="relative aspect-square w-full"
+            style={{
+              transform: comp.facingRight ? 'scaleX(-1)' : 'scaleX(1)',
+              filter: 'drop-shadow(0 4px 6px rgba(58, 38, 22, 0.16))',
+            }}
+          >
+            <AnimatedCat
+              breed={comp.cat.breed}
+              pose={comp.pose}
+              alt={comp.cat.name}
+              microAction="none"
+              highFiveReady={false}
+              tailExcited={false}
+              isAirplaneEars={false}
+              isSleeping={comp.pose === 'sleeping'}
+              paused={particlesPaused}
+            />
+            <AccessoryOverlay
+              breed={comp.cat.breed}
+              pose={comp.pose}
+              equipped={comp.cat.equippedAccessories}
+              hasNightEyes={comp.hasNightEyes}
+            />
+            <button
+              type="button"
+              title={`點擊切換照顧 ${comp.cat.name}`}
+              aria-label={`房間夥伴 ${comp.cat.name}，點擊設為主角`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!onSwitchCat) return;
+                sound.playMeow(1.08);
+                onSwitchCat(comp.cat.id);
+              }}
+              className="pointer-events-auto absolute inset-[16%] z-30 cursor-pointer rounded-full bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34]"
+            />
+          </div>
+        </div>
+      ))}
+
       {/* Active Cat Stage */}
       {cat && displayState ? (
         <div
           className="pointer-events-none absolute z-20 -translate-x-1/2"
           style={{
-            left: `${renderCatPos.xPct}%`,
-            bottom: `${renderCatPos.bottomPct}%`,
-            width: displayState.isHidingInBox ? 'min(44%, 235px)' : `${resolvedCatWidthPx}px`,
+            left: `${isInsideBox ? activeBoxLeftPct : renderCatPos.xPct}%`,
+            bottom: `${isInsideBox ? peekCatBottomPct : renderCatPos.bottomPct}%`,
+            width: `${isInsideBox ? peekCatWidthPx : resolvedCatWidthPx}px`,
             transition:
               'left 880ms cubic-bezier(0.32, 0.9, 0.42, 1), bottom 680ms cubic-bezier(0.25, 0.85, 0.4, 1), width 500ms ease',
           }}
@@ -1497,8 +1817,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             </button>
           )}
 
-          {/* Ground Contact Shadow under cat's paws (eliminates floating look on sill & floor) */}
-          {!displayState.isHidingInBox && (
+          {/* Ground Contact Shadow under cat's paws (hidden while tucked inside cardboard box) */}
+          {!isInsideBox && (
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute bottom-[5.2%] left-1/2 -z-10 -translate-x-1/2 rounded-full bg-[#3A2414]/35 blur-[4px] transition-all duration-300 ${
@@ -1509,13 +1829,14 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             />
           )}
 
-          {/* Cat Sprite Container with facing flip + physics micro-action + cursor lean */}
+          {/* Cat Sprite Container with facing flip + physics micro-action + box-peek clip */}
           <div
             key={`${microAction}-${actionNonce}`}
             className={`relative aspect-square w-full touch-none ${catAnimClass}`}
             style={
               {
                 '--nb-dir': facingRight ? -1 : 1,
+                clipPath: isInsideBox ? 'inset(0 0 43% 0)' : undefined,
                 filter: displayState.hasSunlitAura
                   ? 'drop-shadow(0 0 22px rgba(255, 248, 212, 0.92))'
                   : 'drop-shadow(0 6px 8px rgba(58, 38, 22, 0.18))',
@@ -1660,6 +1981,16 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             </button>
           </div>
         </div>
+      )}
+
+      {/* Cardboard Box Front Flap + Paws Overlay when cat peeks from inside */}
+      {cat && displayState && isInsideBox && (
+        <BoxPeekOverlay
+          breed={cat.breed}
+          boxLeftPct={displayState.isHidingInBox ? 50 : boxPos.x}
+          boxBottomPct={displayState.isHidingInBox ? (stageSize.width < 640 ? 19 : 14) : boxPos.y}
+          isHidingWidth={displayState.isHidingInBox}
+        />
       )}
 
       {/* Floating Custom Brush / Puree Cursor */}
@@ -1874,11 +2205,19 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               sound.playPop();
               setMobileMenuOpen(true);
             }}
-            className="flex items-center gap-1.5 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/94 px-3.5 py-2 text-xs font-bold text-[#4A3728] shadow-lg backdrop-blur-md transition hover:bg-[#FDF9F2] active:scale-95"
+            className="relative flex items-center gap-1.5 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/94 px-3.5 py-2 text-xs font-bold text-[#4A3728] shadow-lg backdrop-blur-md transition hover:bg-[#FDF9F2] active:scale-95"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#D97B34]" />
             <span>互動・選單</span>
             <ChevronUp className="h-3.5 w-3.5 text-[#8A705C]" />
+            {unclaimedGoalsCount > 0 && (
+              <span
+                aria-label="有可領取的今日小目標獎勵"
+                className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#D95B43] px-1 text-[10px] font-bold text-white shadow-xs"
+              >
+                {unclaimedGoalsCount}
+              </span>
+            )}
           </button>
         </div>
       )}
@@ -2090,8 +2429,26 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             </div>
           )}
 
-          {placedFurniture.length > 0 && (
-            <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#EFE3D3] pt-2">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#EFE3D3] pt-2">
+            {onOpenGoals && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenGoals();
+                  setMobileMenuOpen(false);
+                }}
+                className="relative flex flex-1 items-center justify-center gap-1 rounded-2xl bg-[#FFF3DC] px-2.5 py-1.5 text-xs font-bold text-[#9C5722] transition active:scale-95"
+              >
+                <Award className="h-3.5 w-3.5" />
+                <span>今日目標</span>
+                {unclaimedGoalsCount > 0 && (
+                  <span className="rounded-full bg-[#D95B43] px-1.5 text-[10px] text-white">
+                    {unclaimedGoalsCount}
+                  </span>
+                )}
+              </button>
+            )}
+            {placedFurniture.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
@@ -2101,31 +2458,31 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                   setMobileMenuOpen(false);
                   sound.playPop();
                 }}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-1.5 text-xs font-bold transition active:scale-95 ${
+                className={`flex flex-1 items-center justify-center gap-1 rounded-2xl px-2.5 py-1.5 text-xs font-bold transition active:scale-95 ${
                   arrangeMode
                     ? 'bg-[#6F8F6B] text-white'
                     : 'bg-[#FAF2E7] text-[#5C4433]'
                 }`}
               >
                 <Move className="h-3.5 w-3.5" />
-                <span>{arrangeMode ? '結束傢俱佈置' : '移動擺設傢俱'}</span>
+                <span>{arrangeMode ? '結束佈置' : '移動傢俱'}</span>
               </button>
-              {furnitureLayout && Object.keys(furnitureLayout).length > 0 && onResetFurnitureLayout && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResetFurnitureLayout();
-                    sound.playPop();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="flex items-center gap-1 rounded-2xl bg-[#FAF2E7] px-3 py-1.5 text-xs font-bold text-[#9C5722] transition active:scale-95"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>恢復預設</span>
-                </button>
-              )}
-            </div>
-          )}
+            )}
+            {furnitureLayout && Object.keys(furnitureLayout).length > 0 && onResetFurnitureLayout && (
+              <button
+                type="button"
+                onClick={() => {
+                  onResetFurnitureLayout();
+                  sound.playPop();
+                  setMobileMenuOpen(false);
+                }}
+                className="flex items-center gap-1 rounded-2xl bg-[#FAF2E7] px-2.5 py-1.5 text-xs font-bold text-[#9C5722] transition active:scale-95"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>預設</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 

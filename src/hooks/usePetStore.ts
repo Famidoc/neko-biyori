@@ -3,12 +3,14 @@ import type { User } from 'firebase/auth';
 import type {
   CareActionType,
   CatBreedId,
+  DailyGoalId,
   FurniturePlacement,
   GiftRecord,
   PetZone,
   SaveData,
   TimeOfDay,
   TransientAction,
+  WeatherMode,
 } from '../data/types';
 import {
   adoptCat,
@@ -27,6 +29,11 @@ import {
   updateFurniturePosition,
   type InteractivePlayKind,
 } from '../engine/actions';
+import {
+  claimDailyGoalReward,
+  ensureDailyVisit,
+  markDailyGoalCompleted,
+} from '../engine/dailyGoals';
 import { generateOfflineDiary } from '../engine/diary';
 import { mergeSaveData } from '../engine/saveMerge';
 import { resolveCatDisplayState, simulateElapsedTime } from '../engine/simulation';
@@ -44,7 +51,7 @@ import {
 export type SyncStatus = 'offline-only' | 'idle' | 'syncing' | 'synced' | 'error';
 
 export function usePetStore(timeOfDay: TimeOfDay) {
-  const [save, setSave] = useState<SaveData>(() => loadLocalSave());
+  const [save, setSave] = useState<SaveData>(() => ensureDailyVisit(loadLocalSave()));
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [transient, setTransient] = useState<TransientAction | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -237,7 +244,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       setNowMs(now);
       const res = petCat(saveRef.current, zone, timeOfDay, now);
       if (!res) return null;
-      commitSave(() => res.save);
+      commitSave(() => markDailyGoalCompleted(res.save, 'interact', now));
       setTransient(res.transient);
       if (res.unlockedGift) {
         setUnlockedGiftPopup(res.unlockedGift);
@@ -256,7 +263,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
         showToast('小魚乾不夠囉，快來玩逗貓棒賺取吧！');
         return false;
       }
-      commitSave(() => res.save);
+      commitSave(() => markDailyGoalCompleted(res.save, 'care', now));
       setTransient(res.transient);
       showToast(res.feedbackText);
       return true;
@@ -270,7 +277,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       setNowMs(now);
       const res = performCare(saveRef.current, action, timeOfDay, now);
       if (!res) return false;
-      commitSave(() => res.save);
+      commitSave(() => markDailyGoalCompleted(res.save, 'care', now));
       setTransient(res.transient);
       showToast(`${res.feedbackText} (+${res.fishReward} 🐟)`);
       return true;
@@ -355,7 +362,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       const now = Date.now();
       setNowMs(now);
       const res = completeMinigame(saveRef.current, hits, maxCombo, toyMode, timeOfDay, now);
-      commitSave(() => res.save);
+      commitSave(() => markDailyGoalCompleted(res.save, 'interact', now));
       setTransient(res.transient);
       showToast(`逗貓大成功！獲得 ${res.fishEarned} 條小魚乾 🐟`);
       return res;
@@ -369,7 +376,8 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       setNowMs(now);
       const res = rewardInteractivePlay(saveRef.current, kind, timeOfDay, now);
       if (!res) return null;
-      commitSave(() => res.save);
+      const goal: DailyGoalId = kind === 'hand-feed' || kind === 'hand-brush' ? 'care' : 'interact';
+      commitSave(() => markDailyGoalCompleted(res.save, goal, now));
       setTransient(res.transient);
       if (kind !== 'call' && kind !== 'furniture') {
         showToast(res.feedbackText);
@@ -378,6 +386,50 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     },
     [commitSave, timeOfDay, showToast],
   );
+
+  const handleRecordPhotoGoal = useCallback(() => {
+    const now = Date.now();
+    commitSave((prev) => markDailyGoalCompleted(prev, 'photo', now));
+  }, [commitSave]);
+
+  const handleClaimDailyGoal = useCallback(
+    (goalId: DailyGoalId) => {
+      const now = Date.now();
+      const res = claimDailyGoalReward(saveRef.current, goalId, now);
+      if (!res) return false;
+      commitSave(() => res.save);
+      showToast(`領取暖心小目標獎勵 +${res.rewardFish} 🐟`);
+      return true;
+    },
+    [commitSave, showToast],
+  );
+
+  const handleToggleShowCompanions = useCallback(() => {
+    commitSave((prev) => ({
+      ...prev,
+      showCompanions: !(prev.showCompanions ?? true),
+      lastUpdatedAt: Date.now(),
+    }));
+  }, [commitSave]);
+
+  const handleCycleWeather = useCallback(() => {
+    const order: WeatherMode[] = ['clear', 'rain', 'sakura', 'fireflies'];
+    const labels: Record<WeatherMode, string> = {
+      clear: '晴朗微風 ☀️',
+      rain: '窗邊細雨 🌧️',
+      sakura: '春日落櫻 🌸',
+      fireflies: '仲夏流螢 ✨',
+    };
+    const cur = saveRef.current.weather ?? 'clear';
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    commitSave((prev) => ({
+      ...prev,
+      weather: next,
+      lastUpdatedAt: Date.now(),
+    }));
+    showToast(`窗外氛圍切換為：${labels[next]}`);
+    return next;
+  }, [commitSave, showToast]);
 
   const handleImportSave = useCallback(
     (imported: SaveData) => {
@@ -461,6 +513,10 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     handleResetFurnitureLayout,
     handleCompleteMinigame,
     handleInteractivePlay,
+    handleRecordPhotoGoal,
+    handleClaimDailyGoal,
+    handleToggleShowCompanions,
+    handleCycleWeather,
     handleImportSave,
     handleGoogleLogin,
     handleGoogleLogout,

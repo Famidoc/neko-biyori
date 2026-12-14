@@ -1,15 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   BookOpen,
   Camera,
   Cat,
+  CheckCircle2,
   Cloud,
+  CloudRain,
   Droplets,
   Fish,
+  Flower2,
   Gamepad2,
   Lamp,
+  Music,
   PanelRightClose,
   PanelRightOpen,
+  RefreshCw,
   ShoppingBag,
   Sparkles,
   Sun,
@@ -17,22 +23,41 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { useRegisterSW } from 'virtual:pwa-register/react';
 import { BREEDS } from './data/breeds';
 import { getIntimacyInfo } from './data/intimacy';
-import type { PetZone, TimeOverride } from './data/types';
+import type {
+  AmbientAudioMode,
+  LiveSceneSnapshot,
+  PetZone,
+  TimeOverride,
+  WeatherMode,
+} from './data/types';
+import { countUnclaimedGoals, DAILY_GOALS } from './engine/dailyGoals';
 import { renderPolaroidBlob } from './engine/polaroid';
 import { TIME_LABELS } from './engine/timeOfDay';
 import { useAudio } from './hooks/useAudio';
 import { usePetStore } from './hooks/usePetStore';
 import { useTimeOfDay } from './hooks/useTimeOfDay';
 import { savePolaroid } from './services/photoDb';
-import { AdoptionModal } from './components/AdoptionModal';
-import { DiaryModal } from './components/DiaryModal';
 import { ModalDialog } from './components/ModalDialog';
 import { RoomStage } from './components/RoomStage';
-import { ShopModal } from './components/ShopModal';
-import { SyncModal } from './components/SyncModal';
-import { ToyMinigame } from './components/ToyMinigame';
+
+const AdoptionModal = lazy(() =>
+  import('./components/AdoptionModal').then((m) => ({ default: m.AdoptionModal })),
+);
+const DiaryModal = lazy(() =>
+  import('./components/DiaryModal').then((m) => ({ default: m.DiaryModal })),
+);
+const ShopModal = lazy(() =>
+  import('./components/ShopModal').then((m) => ({ default: m.ShopModal })),
+);
+const SyncModal = lazy(() =>
+  import('./components/SyncModal').then((m) => ({ default: m.SyncModal })),
+);
+const ToyMinigame = lazy(() =>
+  import('./components/ToyMinigame').then((m) => ({ default: m.ToyMinigame })),
+);
 
 type ActiveModal =
   | null
@@ -42,7 +67,22 @@ type ActiveModal =
   | 'album'
   | 'minigame'
   | 'sync'
-  | 'care';
+  | 'care'
+  | 'goals';
+
+const WEATHER_META: Record<WeatherMode, { label: string }> = {
+  clear: { label: '晴朗' },
+  rain: { label: '細雨' },
+  sakura: { label: '落櫻' },
+  fireflies: { label: '流螢' },
+};
+
+const AMBIENT_LABELS: Record<AmbientAudioMode, string> = {
+  off: '環境白噪音：關閉',
+  musicbox: '背景音樂：日式八音盒 ♪',
+  rain: '背景白噪音：窗邊細雨 🌧️',
+  both: '八音盒＋窗邊細雨 ♪',
+};
 
 const STAT_META = [
   { key: 'hunger', label: '飽足感', color: '#E28A42', emoji: '🍖' },
@@ -53,13 +93,18 @@ const STAT_META = [
 
 export function App() {
   const { timeOfDay, override, setOverride } = useTimeOfDay();
-  const { muted, toggleMute, sound } = useAudio();
+  const { muted, ambientMode, toggleMute, cycleAmbientMode, sound } = useAudio();
   const store = usePetStore(timeOfDay);
+  const {
+    needRefresh: [needRefresh],
+    updateServiceWorker,
+  } = useRegisterSW();
 
   const [modal, setModal] = useState<ActiveModal>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [photoRefreshKey, setPhotoRefreshKey] = useState(0);
   const [shutterFlash, setShutterFlash] = useState(false);
+  const sceneSnapshotRef = useRef<(() => LiveSceneSnapshot) | null>(null);
 
   // Prompt first-time adoption gently if no cat yet
   useEffect(() => {
@@ -109,12 +154,16 @@ export function App() {
 
     try {
       const now = Date.now();
+      const liveScene = sceneSnapshotRef.current?.() ?? null;
+      const weather = store.save.weather ?? 'clear';
       const { blob, caption } = await renderPolaroidBlob({
         cat: store.activeCat,
-        pose: store.displayState.pose,
+        pose: liveScene?.active?.pose ?? store.displayState.pose,
         timeOfDay,
         placedFurniture: store.save.placedFurniture,
         furnitureLayout: store.save.furnitureLayout,
+        liveScene,
+        weather,
         lampOn: store.save.lampOn,
         isChubbyOrange: store.displayState.isChubbyOrange,
         hasNightEyes: store.displayState.hasNightEyes,
@@ -131,17 +180,36 @@ export function App() {
         blob,
       });
       setPhotoRefreshKey((k) => k + 1);
-      store.showToast('咔嚓！已將拍立得收進相簿 📸');
+      store.handleRecordPhotoGoal();
+      store.showToast('咔嚓！已捕捉此刻實景收進相簿 📸');
     } catch {
       store.showToast('拍照失敗，請稍後再試');
     }
   }, [store, timeOfDay, sound]);
+
+  const companionCats = useMemo(() => {
+    if (!(store.save.showCompanions ?? true)) return [];
+    return store.save.cats.filter((c) => c.id !== store.activeCat?.id).slice(0, 2);
+  }, [store.save.showCompanions, store.save.cats, store.activeCat?.id]);
+
+  const weather: WeatherMode = store.save.weather ?? 'clear';
+  const companionDays = Math.max(1, store.save.companionDays ?? 1);
+  const unclaimedGoalsCount = useMemo(() => countUnclaimedGoals(store.save), [store.save]);
 
   const cycleTimeOverride = () => {
     const order: TimeOverride[] = ['auto', 'morning', 'afternoon', 'evening', 'night'];
     const next = order[(order.indexOf(override) + 1) % order.length];
     setOverride(next);
     sound.playPop();
+  };
+
+  const handleToggleAmbient = () => {
+    if (muted && ambientMode === 'off') {
+      toggleMute();
+    }
+    const next = cycleAmbientMode();
+    sound.playPop();
+    store.showToast(AMBIENT_LABELS[next]);
   };
 
   const tInfo = TIME_LABELS[timeOfDay];
@@ -152,13 +220,19 @@ export function App() {
       <main className="relative flex-1 overflow-hidden">
         <RoomStage
           cat={store.activeCat}
+          companionCats={companionCats}
           displayState={store.displayState}
           timeOfDay={timeOfDay}
+          weather={weather}
           lampOn={store.save.lampOn}
           placedFurniture={store.save.placedFurniture}
           furnitureLayout={store.save.furnitureLayout}
           sound={sound}
           sidebarOpen={sidebarOpen}
+          unclaimedGoalsCount={unclaimedGoalsCount}
+          onOpenGoals={() => setModal('goals')}
+          onSwitchCat={(id) => store.handleSwitchCat(id)}
+          sceneSnapshotRef={sceneSnapshotRef}
           mobileDockActions={{
             onQuickFeed: handleQuickFeed,
             onOpenCare: () => setModal('care'),
@@ -172,6 +246,18 @@ export function App() {
           onInteractivePlay={store.handleInteractivePlay}
           onOpenAdopt={() => setModal('adopt')}
         />
+
+        {/* Gentle PWA Update Prompt */}
+        {needRefresh && (
+          <button
+            type="button"
+            onClick={() => void updateServiceWorker(true)}
+            className="fixed top-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#D97B34] bg-[#4A3728]/95 px-4 py-1.5 text-xs font-bold text-[#FFFDF9] shadow-xl backdrop-blur-md transition hover:scale-105 lg:top-4"
+          >
+            <RefreshCw className="h-3.5 w-3.5 text-[#FFD27D]" />
+            <span>小屋有新裝飾與更新，點此立即套用 ✨</span>
+          </button>
+        )}
 
         {/* Shutter Flash Overlay */}
         {shutterFlash && (
@@ -213,19 +299,44 @@ export function App() {
               </button>
             </div>
 
-            {/* Right Pill Controls: Time Preview, Lamp, Polaroid, Sound, Sync, Desktop Sidebar */}
-            <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+            {/* Right Pill Controls: Time, Weather, Lamp, Polaroid, Sound, Ambient, Sync, Sidebar */}
+            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
               <button
                 type="button"
                 onClick={cycleTimeOverride}
                 title="切換真實時間／預覽時段光影"
-                className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 px-2.5 py-1 text-[11px] font-bold text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:px-3 sm:py-1.5 sm:text-xs"
+                className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 px-2 py-1 text-[11px] font-bold text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:px-3 sm:py-1.5 sm:text-xs"
               >
                 <Sun className="h-3.5 w-3.5 shrink-0 text-[#D97B34]" />
                 <span className="sm:hidden">{tInfo.label}</span>
                 <span className="hidden sm:inline">
                   {override === 'auto' ? `同步·${tInfo.label}` : `預覽·${tInfo.label}`}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  store.handleCycleWeather();
+                  sound.playPop();
+                }}
+                aria-label={`切換窗外微天氣（目前：${WEATHER_META[weather].label}）`}
+                title={`窗外天氣：${WEATHER_META[weather].label}（點擊切換）`}
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition sm:h-9 sm:w-9 ${
+                  weather === 'clear'
+                    ? 'border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] hover:bg-[#FDF9F2]'
+                    : 'border-[#B6C7D8] bg-[#EEF5FC]/95 text-[#3B6B94]'
+                }`}
+              >
+                {weather === 'rain' ? (
+                  <CloudRain className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                ) : weather === 'sakura' ? (
+                  <Flower2 className="h-3.5 w-3.5 text-[#D26787] sm:h-4 sm:w-4" />
+                ) : weather === 'fireflies' ? (
+                  <Sparkles className="h-3.5 w-3.5 text-[#C58C18] sm:h-4 sm:w-4" />
+                ) : (
+                  <Sun className="h-3.5 w-3.5 text-[#D97B34] sm:h-4 sm:w-4" />
+                )}
               </button>
 
               <button
@@ -240,7 +351,7 @@ export function App() {
                     ? '關燈讓貓咪休息補元氣（深夜關燈還有黑貓夜眼彩蛋！）'
                     : '開燈叫醒貓咪'
                 }
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition sm:h-9 sm:w-9 ${
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition sm:h-9 sm:w-9 ${
                   store.save.lampOn
                     ? 'border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#D97B34] hover:bg-[#FDF9F2]'
                     : 'border-[#576285] bg-[#242B42]/90 text-[#FFE066]'
@@ -254,10 +365,24 @@ export function App() {
                 onClick={() => void handleTakePolaroid()}
                 disabled={!store.activeCat}
                 aria-label="拍一張拍立得"
-                title="一鍵拍立得拍照"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] disabled:opacity-45 sm:h-9 sm:w-9"
+                title="實景拍立得拍照"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] disabled:opacity-45 sm:h-9 sm:w-9"
               >
                 <Camera className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleAmbient}
+                aria-label="切換背景療癒音樂與雨聲白噪音"
+                title={AMBIENT_LABELS[ambientMode]}
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition sm:h-9 sm:w-9 ${
+                  ambientMode === 'off'
+                    ? 'border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] hover:bg-[#FDF9F2]'
+                    : 'border-[#D97B34]/60 bg-[#FFF3DF]/95 text-[#B85E18]'
+                }`}
+              >
+                <Music className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </button>
 
               <button
@@ -265,7 +390,7 @@ export function App() {
                 onClick={toggleMute}
                 aria-label={muted ? '開啟音效' : '靜音'}
                 title={muted ? '開啟療癒音效' : '靜音'}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:h-9 sm:w-9"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:h-9 sm:w-9"
               >
                 {muted ? (
                   <VolumeX className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -279,7 +404,7 @@ export function App() {
                 onClick={() => setModal('sync')}
                 aria-label="雲端同步與備份"
                 title="跨裝置同步"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:h-9 sm:w-9"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:h-9 sm:w-9"
               >
                 <Cloud
                   className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${
@@ -519,6 +644,63 @@ export function App() {
                   </button>
                 </div>
 
+                {/* Daily Cozy Goals & Companion Days Card */}
+                <div className="rounded-2xl border border-[#EADBC8] bg-white/85 p-3.5 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#9C5722]">
+                      <Award className="h-3.5 w-3.5 text-[#D97B34]" />
+                      <span>今日暖心小目標</span>
+                    </span>
+                    <span className="rounded-full bg-[#FFF3DC] px-2 py-0.5 text-[10px] font-bold text-[#9C5722]">
+                      相伴第 {companionDays} 天
+                    </span>
+                  </div>
+                  <div className="mt-2.5 space-y-1.5">
+                    {DAILY_GOALS.map((goal) => {
+                      const done = Boolean(store.save.dailyProgress?.completedIds.includes(goal.id));
+                      const claimed = Boolean(store.save.dailyProgress?.claimedIds.includes(goal.id));
+                      return (
+                        <div
+                          key={goal.id}
+                          className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF2E7]/85 px-2.5 py-1.5 text-xs"
+                        >
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <CheckCircle2
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                done ? 'text-[#6F8F6B]' : 'text-[#CCB9A3]'
+                              }`}
+                            />
+                            <span
+                              className={`truncate font-medium ${
+                                claimed ? 'text-[#9A816C] line-through' : 'text-[#4A3728]'
+                              }`}
+                            >
+                              {goal.label}
+                            </span>
+                          </div>
+                          {claimed ? (
+                            <span className="shrink-0 text-[10px] font-bold text-[#6F8F6B]">已領取</span>
+                          ) : done ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (store.handleClaimDailyGoal(goal.id)) sound.playCoin();
+                              }}
+                              className="shrink-0 rounded-full bg-[#D97B34] px-2 py-0.5 text-[10px] font-bold text-white shadow-xs transition hover:bg-[#C36823]"
+                            >
+                              領取 +{goal.rewardFish}🐟
+                            </button>
+                          ) : (
+                            <span className="shrink-0 text-[10px] font-bold text-[#B86A22]">
+                              +{goal.rewardFish}🐟
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Latest Diary Preview */}
                 {store.save.diary[0] && (
                   <div className="rounded-2xl border border-[#EADBC8] bg-[#FAF2E7]/80 p-3.5">
@@ -640,80 +822,136 @@ export function App() {
         )}
       </ModalDialog>
 
-      <AdoptionModal
-        open={modal === 'adopt'}
+      {/* Mobile Daily Cozy Goals Modal */}
+      <ModalDialog
+        open={modal === 'goals'}
         onClose={() => setModal(null)}
-        cats={store.save.cats}
-        activeCatId={store.save.activeCatId}
-        onAdopt={(breed, name) => {
-          store.handleAdopt(breed, name);
-          sound.playMeow();
-        }}
-        onSwitchCat={(id) => {
-          store.handleSwitchCat(id);
-          sound.playPop();
-        }}
-      />
+        title="今日暖心小目標"
+        subtitle={`已經與貓咪相伴度過第 ${companionDays} 天（零壓力純累積，未完成也不扣分）`}
+      >
+        <div className="space-y-2.5">
+          {DAILY_GOALS.map((goal) => {
+            const done = Boolean(store.save.dailyProgress?.completedIds.includes(goal.id));
+            const claimed = Boolean(store.save.dailyProgress?.claimedIds.includes(goal.id));
+            return (
+              <div
+                key={goal.id}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[#EADBC8] bg-white/90 p-3.5"
+              >
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2
+                    className={`mt-0.5 h-5 w-5 shrink-0 ${
+                      done ? 'text-[#6F8F6B]' : 'text-[#CCB9A3]'
+                    }`}
+                  />
+                  <div>
+                    <div className="text-sm font-bold text-[#4A3728]">{goal.label}</div>
+                    <div className="text-xs text-[#8A705C]">{goal.hint}</div>
+                  </div>
+                </div>
+                {claimed ? (
+                  <span className="shrink-0 rounded-full bg-[#EEF5ED] px-3 py-1 text-xs font-bold text-[#5E7D5A]">
+                    已領取 ✓
+                  </span>
+                ) : done ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (store.handleClaimDailyGoal(goal.id)) sound.playCoin();
+                    }}
+                    className="shrink-0 rounded-full bg-[#D97B34] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
+                  >
+                    領取 +{goal.rewardFish} 🐟
+                  </button>
+                ) : (
+                  <span className="shrink-0 rounded-full bg-[#FFF3DC] px-3 py-1 text-xs font-bold text-[#9C5722]">
+                    +{goal.rewardFish} 🐟
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </ModalDialog>
 
-      <ShopModal
-        open={modal === 'shop'}
-        onClose={() => setModal(null)}
-        save={store.save}
-        activeCat={store.activeCat}
-        onFeedSnack={handleFeedSnack}
-        onBuyAccessory={(id) => {
-          const ok = store.handleBuyAccessory(id);
-          if (ok) sound.playCoin();
-          return ok;
-        }}
-        onToggleAccessory={(id) => {
-          store.handleToggleAccessory(id);
-          sound.playPop();
-        }}
-        onBuyFurniture={(id) => {
-          const ok = store.handleBuyFurniture(id);
-          if (ok) sound.playCoin();
-          return ok;
-        }}
-        onToggleFurniture={(id) => {
-          store.handleToggleFurniture(id);
-          sound.playPop();
-        }}
-      />
+      <Suspense fallback={null}>
+        <AdoptionModal
+          open={modal === 'adopt'}
+          onClose={() => setModal(null)}
+          cats={store.save.cats}
+          activeCatId={store.save.activeCatId}
+          showCompanions={store.save.showCompanions ?? true}
+          onToggleShowCompanions={store.handleToggleShowCompanions}
+          onAdopt={(breed, name) => {
+            store.handleAdopt(breed, name);
+            sound.playMeow();
+          }}
+          onSwitchCat={(id) => {
+            store.handleSwitchCat(id);
+            sound.playPop();
+          }}
+        />
 
-      <ToyMinigame
-        open={modal === 'minigame'}
-        cat={store.activeCat}
-        onClose={() => setModal(null)}
-        onComplete={(hits, maxCombo, toyMode) => {
-          sound.playCoin();
-          return store.handleCompleteMinigame(hits, maxCombo, toyMode);
-        }}
-        onPlayHitSound={() => sound.playMeow(1.2)}
-      />
+        <ShopModal
+          open={modal === 'shop'}
+          onClose={() => setModal(null)}
+          save={store.save}
+          activeCat={store.activeCat}
+          onFeedSnack={handleFeedSnack}
+          onBuyAccessory={(id) => {
+            const ok = store.handleBuyAccessory(id);
+            if (ok) sound.playCoin();
+            return ok;
+          }}
+          onToggleAccessory={(id) => {
+            store.handleToggleAccessory(id);
+            sound.playPop();
+          }}
+          onBuyFurniture={(id) => {
+            const ok = store.handleBuyFurniture(id);
+            if (ok) sound.playCoin();
+            return ok;
+          }}
+          onToggleFurniture={(id) => {
+            store.handleToggleFurniture(id);
+            sound.playPop();
+          }}
+        />
 
-      <DiaryModal
-        open={modal === 'diary' || modal === 'album'}
-        initialTab={modal === 'album' ? 'album' : 'diary'}
-        onClose={() => setModal(null)}
-        activeCat={store.activeCat}
-        diary={store.save.diary}
-        photoRefreshKey={photoRefreshKey}
-      />
+        <ToyMinigame
+          open={modal === 'minigame'}
+          cat={store.activeCat}
+          onClose={() => setModal(null)}
+          onComplete={(hits, maxCombo, toyMode) => {
+            sound.playCoin();
+            return store.handleCompleteMinigame(hits, maxCombo, toyMode);
+          }}
+          onPlayHitSound={() => sound.playMeow(1.2)}
+        />
 
-      <SyncModal
-        open={modal === 'sync'}
-        onClose={() => setModal(null)}
-        save={store.save}
-        user={store.user}
-        syncStatus={store.syncStatus}
-        syncError={store.syncError}
-        isFirebaseConfigured={store.isFirebaseConfigured}
-        onGoogleLogin={store.handleGoogleLogin}
-        onGoogleLogout={store.handleGoogleLogout}
-        onForceSync={store.handleForceSync}
-        onImportSave={store.handleImportSave}
-      />
+        <DiaryModal
+          open={modal === 'diary' || modal === 'album'}
+          initialTab={modal === 'album' ? 'album' : 'diary'}
+          onClose={() => setModal(null)}
+          activeCat={store.activeCat}
+          diary={store.save.diary}
+          photoRefreshKey={photoRefreshKey}
+        />
+
+        <SyncModal
+          open={modal === 'sync'}
+          onClose={() => setModal(null)}
+          save={store.save}
+          user={store.user}
+          syncStatus={store.syncStatus}
+          syncError={store.syncError}
+          isFirebaseConfigured={store.isFirebaseConfigured}
+          onGoogleLogin={store.handleGoogleLogin}
+          onGoogleLogout={store.handleGoogleLogout}
+          onForceSync={store.handleForceSync}
+          onImportSave={store.handleImportSave}
+        />
+      </Suspense>
     </div>
   );
 }

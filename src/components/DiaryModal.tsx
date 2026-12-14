@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Camera, Download, Gift, Trash2 } from 'lucide-react';
+import { BookOpen, Camera, Download, Gift, Share2, Trash2 } from 'lucide-react';
 import { BREEDS } from '../data/breeds';
 import { getIntimacyInfo } from '../data/intimacy';
 import type { CatRecord, DiaryEntry, PolaroidRecord } from '../data/types';
@@ -57,11 +57,37 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
     [activeCat],
   );
 
+  const [shareHint, setShareHint] = useState<string | null>(null);
+
   const handleDownload = (photo: PolaroidRecord & { url: string }) => {
     const a = document.createElement('a');
     a.href = photo.url;
     a.download = `neko-biyori-${photo.catName}-${photo.createdAt}.png`;
     a.click();
+  };
+
+  const handleShare = async (photo: PolaroidRecord & { url: string }) => {
+    const filename = `neko-biyori-${photo.catName}-${photo.createdAt}.png`;
+    const file = new File([photo.blob], filename, { type: 'image/png' });
+    try {
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.share &&
+        (!navigator.canShare || navigator.canShare({ files: [file] }))
+      ) {
+        await navigator.share({
+          title: `貓咪日和 · ${photo.catName}`,
+          text: photo.caption,
+          files: [file],
+        });
+        return;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+    }
+    handleDownload(photo);
+    setShareHint('已將拍立得圖卡下載至裝置，可直接傳送給親友 ✨');
+    window.setTimeout(() => setShareHint(null), 2600);
   };
 
   const handleDelete = async (id: string) => {
@@ -156,6 +182,11 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
 
         {tab === 'album' && (
           <div>
+            {shareHint && (
+              <div className="mb-3 rounded-xl border border-[#EADBC8] bg-[#FFF8EB] px-3 py-2 text-center text-xs font-bold text-[#9C5722]">
+                {shareHint}
+              </div>
+            )}
             {photos.length === 0 ? (
               <div className="rounded-2xl bg-[#FAF2E7] p-8 text-center">
                 <Camera className="mx-auto mb-2 h-8 w-8 text-[#B59B84]" />
@@ -182,8 +213,18 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
                       <div className="flex gap-1.5">
                         <button
                           type="button"
+                          onClick={() => void handleShare(photo)}
+                          aria-label="分享拍立得圖卡"
+                          title="分享圖卡"
+                          className="rounded-lg bg-[#FFF3DC] p-1.5 text-[#9C5722] hover:bg-[#FCE4BE]"
+                        >
+                          <Share2 className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleDownload(photo)}
                           aria-label="下載拍立得"
+                          title="下載圖檔"
                           className="rounded-lg bg-[#F3E7D8] p-1.5 text-[#4A3728] hover:bg-[#E7D4BE]"
                         >
                           <Download className="h-4 w-4" />

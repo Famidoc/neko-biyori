@@ -13,6 +13,13 @@ import {
   toggleFurniture,
   updateFurniturePosition,
 } from '../actions';
+import {
+  claimDailyGoalReward,
+  countUnclaimedGoals,
+  ensureDailyVisit,
+  getLocalDateKey,
+  markDailyGoalCompleted,
+} from '../dailyGoals';
 import { generateOfflineDiary } from '../diary';
 import {
   clampFloorBottomPctForStage,
@@ -359,5 +366,34 @@ describe('Neko Biyori Core Engine', () => {
       false,
     );
     expect(explicitYarn).toEqual({ x: 25, y: 9 });
+  });
+
+  it('tracks zero-stress daily cozy goals, monotonic companionDays, and merges same-day goals', () => {
+    const day1 = new Date(2026, 11, 10, 10, 0, 0).getTime();
+    const day4 = new Date(2026, 11, 13, 18, 0, 0).getTime();
+    const s0 = ensureDailyVisit(createInitialSave(day1), day1);
+    expect(s0.companionDays).toBe(1);
+    expect(s0.lastVisitDateKey).toBe(getLocalDateKey(day1));
+
+    // Complete interact goal & claim +15 fish once
+    const s1 = markDailyGoalCompleted(s0, 'interact', day1 + 1000);
+    expect(countUnclaimedGoals(s1, day1 + 1000)).toBe(1);
+    const claimed = claimDailyGoalReward(s1, 'interact', day1 + 2000)!;
+    expect(claimed.rewardFish).toBe(15);
+    expect(claimed.save.fishCoins).toBe(s0.fishCoins + 15);
+    expect(claimDailyGoalReward(claimed.save, 'interact', day1 + 3000)).toBeNull();
+
+    // Skipping days never breaks streak; increments companionDays monotonically on new visit
+    const sNext = ensureDailyVisit(claimed.save, day4);
+    expect(sNext.companionDays).toBe(2);
+    expect(sNext.dailyProgress?.completedIds).toEqual([]);
+
+    // Same-day merge unions completedIds & claimedIds across devices
+    const devA = markDailyGoalCompleted(sNext, 'care', day4 + 1000);
+    const devB = markDailyGoalCompleted(sNext, 'photo', day4 + 2000);
+    const merged = mergeSaveData(devA, devB);
+    expect(merged.dailyProgress?.completedIds).toContain('care');
+    expect(merged.dailyProgress?.completedIds).toContain('photo');
+    expect(merged.companionDays).toBe(2);
   });
 });

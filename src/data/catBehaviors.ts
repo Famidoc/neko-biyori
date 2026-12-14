@@ -55,7 +55,8 @@ export type CatMicroAction =
   | 'highfive'
   | 'scratch-post'
   | 'call-wave'
-  | 'sniff';
+  | 'sniff'
+  | 'box-peek';
 
 export interface MicroActionMeta {
   durationMs: number;
@@ -128,5 +129,10 @@ export const MICRO_ACTION_META: Record<Exclude<CatMicroAction, 'none'>, MicroAct
     durationMs: 2800,
     badge: '🌿',
     quote: '「嗅嗅⋯⋯窗台的多肉植物長得胖嘟嘟的！」',
+  },
+  'box-peek': {
+    durationMs: 4200,
+    badge: '📦',
+    quote: '「鑽進秘密紙箱探頭偷看主人♪」',
   },
 };

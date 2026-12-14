@@ -1,24 +1,6 @@
-import { initializeApp, type FirebaseApp } from 'firebase/app';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type Auth,
-  type User,
-} from 'firebase/auth';
-import {
-  doc,
-  getDoc,
-  initializeFirestore,
-  onSnapshot,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-  setDoc,
-  type Firestore,
-  type Unsubscribe,
-} from 'firebase/firestore';
+import type { FirebaseApp } from 'firebase/app';
+import type { Auth, User } from 'firebase/auth';
+import type { Firestore, Unsubscribe } from 'firebase/firestore';
 import type { SaveData } from '../data/types';
 
 export interface FirebaseConfigState {
@@ -46,55 +28,83 @@ export const isFirebaseConfigured = Boolean(
 );
 
 let cached: FirebaseConfigState | null = null;
+let initPromise: Promise<FirebaseConfigState> | null = null;
 
-export function getFirebaseServices(): FirebaseConfigState {
+export async function getFirebaseServicesAsync(): Promise<FirebaseConfigState> {
   if (cached) return cached;
   if (!isFirebaseConfigured) {
     cached = { configured: false, app: null, auth: null, db: null };
     return cached;
   }
-
-  const app = initializeApp(firebaseConfig);
-  const auth = getAuth(app);
-  const db = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager(),
-    }),
-  });
-  cached = { configured: true, app, auth, db };
-  return cached;
+  if (!initPromise) {
+    initPromise = (async () => {
+      const [{ initializeApp }, { getAuth }, firestoreMod] = await Promise.all([
+        import('firebase/app'),
+        import('firebase/auth'),
+        import('firebase/firestore'),
+      ]);
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = firestoreMod.initializeFirestore(app, {
+        localCache: firestoreMod.persistentLocalCache({
+          tabManager: firestoreMod.persistentMultipleTabManager(),
+        }),
+      });
+      cached = { configured: true, app, auth, db };
+      return cached;
+    })();
+  }
+  return initPromise;
 }
 
 export async function signInWithGoogle(): Promise<User | null> {
-  const { auth } = getFirebaseServices();
+  const { auth } = await getFirebaseServicesAsync();
   if (!auth) return null;
+  const { GoogleAuthProvider, signInWithPopup } = await import('firebase/auth');
   const provider = new GoogleAuthProvider();
   const res = await signInWithPopup(auth, provider);
   return res.user;
 }
 
 export async function signOutGoogle(): Promise<void> {
-  const { auth } = getFirebaseServices();
+  const { auth } = await getFirebaseServicesAsync();
   if (!auth) return;
+  const { signOut } = await import('firebase/auth');
   await signOut(auth);
 }
 
 export function subscribeAuth(cb: (user: User | null) => void): Unsubscribe {
-  const { auth } = getFirebaseServices();
-  if (!auth) return () => {};
-  return onAuthStateChanged(auth, cb);
+  if (!isFirebaseConfigured) return () => {};
+  let cancelled = false;
+  let innerUnsub: Unsubscribe | null = null;
+
+  void (async () => {
+    const [{ onAuthStateChanged }, { auth }] = await Promise.all([
+      import('firebase/auth'),
+      getFirebaseServicesAsync(),
+    ]);
+    if (cancelled || !auth) return;
+    innerUnsub = onAuthStateChanged(auth, cb);
+  })();
+
+  return () => {
+    cancelled = true;
+    innerUnsub?.();
+  };
 }
 
 export async function pushSaveToCloud(uid: string, save: SaveData): Promise<void> {
-  const { db } = getFirebaseServices();
+  const { db } = await getFirebaseServicesAsync();
   if (!db) return;
+  const { doc, setDoc } = await import('firebase/firestore');
   const ref = doc(db, 'users', uid, 'petSave', 'v1');
   await setDoc(ref, save, { merge: false });
 }
 
 export async function pullSaveFromCloud(uid: string): Promise<SaveData | null> {
-  const { db } = getFirebaseServices();
+  const { db } = await getFirebaseServicesAsync();
   if (!db) return null;
+  const { doc, getDoc } = await import('firebase/firestore');
   const ref = doc(db, 'users', uid, 'petSave', 'v1');
   const snap = await getDoc(ref);
   if (!snap.exists()) return null;
@@ -106,16 +116,30 @@ export function subscribeCloudSave(
   onRemoteSave: (remote: SaveData) => void,
   onError: (err: Error) => void,
 ): Unsubscribe {
-  const { db } = getFirebaseServices();
-  if (!db) return () => {};
-  const ref = doc(db, 'users', uid, 'petSave', 'v1');
-  return onSnapshot(
-    ref,
-    (snap) => {
-      if (snap.exists()) {
-        onRemoteSave(snap.data() as SaveData);
-      }
-    },
-    (err) => onError(err),
-  );
+  if (!isFirebaseConfigured) return () => {};
+  let cancelled = false;
+  let innerUnsub: Unsubscribe | null = null;
+
+  void (async () => {
+    const [{ doc, onSnapshot }, { db }] = await Promise.all([
+      import('firebase/firestore'),
+      getFirebaseServicesAsync(),
+    ]);
+    if (cancelled || !db) return;
+    const ref = doc(db, 'users', uid, 'petSave', 'v1');
+    innerUnsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (snap.exists()) {
+          onRemoteSave(snap.data() as SaveData);
+        }
+      },
+      (err) => onError(err),
+    );
+  })();
+
+  return () => {
+    cancelled = true;
+    innerUnsub?.();
+  };
 }

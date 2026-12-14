@@ -263,6 +263,26 @@ dialog.nb-dialog::backdrop {
     animation: nb-pot-rustle 0.85s ease-in-out infinite;
   }
 
+  .nb-cat-box-peek {
+    transform-origin: center bottom;
+    animation: nb-box-peek 2.6s ease-in-out infinite;
+  }
+
+  .nb-rain-streak {
+    animation: nb-rain-fall var(--dur, 1s) linear infinite;
+    animation-delay: var(--delay, 0s);
+  }
+
+  .nb-sakura-petal {
+    animation: nb-petal-drift var(--dur, 5.5s) ease-in-out infinite;
+    animation-delay: var(--delay, 0s);
+  }
+
+  .nb-firefly-orb {
+    animation: nb-firefly-float var(--dur, 4.2s) ease-in-out infinite;
+    animation-delay: var(--delay, 0s);
+  }
+
   .nb-zzz-float {
     animation: nb-zzz-float 2.4s ease-out infinite;
   }
@@ -487,5 +507,62 @@ dialog.nb-dialog::backdrop {
   100% {
     transform: translate(-50%, -50%) scale(1.35);
     opacity: 0;
+  }
+}
+
+@keyframes nb-box-peek {
+  0%,
+  100% {
+    transform: translateY(2px) scaleY(0.98);
+  }
+  45% {
+    transform: translateY(-6px) scaleY(1.02) rotate(-1.5deg);
+  }
+  75% {
+    transform: translateY(-4px) scaleY(1.01) rotate(1.5deg);
+  }
+}
+
+@keyframes nb-rain-fall {
+  0% {
+    transform: translate3d(0, -18px, 0) rotate(14deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate3d(-44px, 210px, 0) rotate(14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes nb-petal-drift {
+  0% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(110px, 260px, 0) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+@keyframes nb-firefly-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0.25;
+  }
+  45% {
+    transform: translate3d(22px, -28px, 0) scale(1.2);
+    opacity: 0.95;
+  }
+  75% {
+    transform: translate3d(-14px, -16px, 0) scale(0.95);
+    opacity: 0.55;
   }
 }

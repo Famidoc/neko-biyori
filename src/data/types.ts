@@ -13,6 +13,18 @@ export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
 
 export type TimeOverride = 'auto' | TimeOfDay;
 
+export type WeatherMode = 'clear' | 'rain' | 'sakura' | 'fireflies';
+
+export type AmbientAudioMode = 'off' | 'musicbox' | 'rain' | 'both';
+
+export type DailyGoalId = 'interact' | 'care' | 'photo';
+
+export interface DailyProgress {
+  dateKey: string;
+  completedIds: DailyGoalId[];
+  claimedIds: DailyGoalId[];
+}
+
 export type PetZone = 'head' | 'back' | 'belly';
 
 export type CareActionType = 'water' | 'litter' | 'brush';
@@ -91,6 +103,11 @@ export interface SaveData {
   unlockedFurniture: string[];
   placedFurniture: string[];
   furnitureLayout?: Record<string, FurniturePlacement>;
+  showCompanions?: boolean;
+  weather?: WeatherMode;
+  companionDays?: number;
+  lastVisitDateKey?: string;
+  dailyProgress?: DailyProgress;
   diary: DiaryEntry[];
   lampOn: boolean;
   lastUpdatedAt: number;
@@ -111,4 +128,26 @@ export interface TransientAction {
   pose: CatPose;
   until: number;
   reason?: string;
+}
+
+export interface LiveCatSnapshot {
+  cat: CatRecord;
+  pose: CatPose;
+  xPct: number;
+  bottomPct: number;
+  scale: number;
+  facingRight: boolean;
+  isInsideBox: boolean;
+  hasSunlitAura: boolean;
+  isChubbyOrange: boolean;
+  hasNightEyes: boolean;
+}
+
+export interface LiveSceneSnapshot {
+  stageWidth: number;
+  stageHeight: number;
+  viewportWidth: number;
+  weather: WeatherMode;
+  active: LiveCatSnapshot | null;
+  companions: LiveCatSnapshot[];
 }

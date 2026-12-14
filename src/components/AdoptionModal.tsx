@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, HeartHandshake, Plus } from 'lucide-react';
+import { Check, HeartHandshake, Plus, Users } from 'lucide-react';
 import { BREED_LIST, BREEDS } from '../data/breeds';
 import { getIntimacyInfo } from '../data/intimacy';
 import type { CatBreedId, CatRecord } from '../data/types';
@@ -10,6 +10,8 @@ interface AdoptionModalProps {
   onClose: () => void;
   cats: CatRecord[];
   activeCatId: string | null;
+  showCompanions?: boolean;
+  onToggleShowCompanions?: () => void;
   onAdopt: (breed: CatBreedId, name: string) => void;
   onSwitchCat: (catId: string) => void;
 }
@@ -19,6 +21,8 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
   onClose,
   cats,
   activeCatId,
+  showCompanions = true,
+  onToggleShowCompanions,
   onAdopt,
   onSwitchCat,
 }) => {
@@ -63,6 +67,28 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
                 <span>{showAdoptForm ? '收起領養清單' : '領養新夥伴'}</span>
               </button>
             </div>
+
+            {cats.length > 1 && onToggleShowCompanions && (
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#EADBC8] bg-[#FAF2E7] px-3.5 py-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#5C4433]">
+                  <Users className="h-4 w-4 text-[#D97B34]" />
+                  <span>多貓同框模式（讓夥伴一起在房間裡自由走動、互蹭）</span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showCompanions}
+                  onClick={onToggleShowCompanions}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                    showCompanions
+                      ? 'bg-[#6F8F6B] text-white'
+                      : 'bg-[#E5D3BD] text-[#5C4433]'
+                  }`}
+                >
+                  {showCompanions ? '已開啟' : '僅顯示主角'}
+                </button>
+              </div>
+            )}
 
             <div className="grid gap-2.5 sm:grid-cols-2">
               {cats.map((cat) => {

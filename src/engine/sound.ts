@@ -1,16 +1,37 @@
+import type { AmbientAudioMode } from '../data/types';
+
 const MUTE_KEY = 'neko-biyori:muted';
 const VIBRATE_KEY = 'neko-biyori:vibrate';
+const AMBIENT_KEY = 'neko-biyori:ambient';
+
+// Gentle Japanese pentatonic healing sequence (C5, D5, E5, G5, A5, C6, A5, G5, E5, D5)
+const MUSICBOX_NOTES = [
+  523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 880.0, 783.99, 659.25, 587.33,
+];
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
   private vibrateEnabled = true;
+  private ambientMode: AmbientAudioMode = 'off';
+  private rainNodes: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private musicBoxTimer: number | null = null;
+  private musicBoxStep = 0;
 
   constructor() {
     if (typeof window !== 'undefined') {
       try {
         this.muted = localStorage.getItem(MUTE_KEY) === 'true';
         this.vibrateEnabled = localStorage.getItem(VIBRATE_KEY) !== 'false';
+        const savedAmbient = localStorage.getItem(AMBIENT_KEY) as AmbientAudioMode | null;
+        if (
+          savedAmbient === 'off' ||
+          savedAmbient === 'musicbox' ||
+          savedAmbient === 'rain' ||
+          savedAmbient === 'both'
+        ) {
+          this.ambientMode = savedAmbient;
+        }
       } catch {
         // Ignore storage errors
       }
@@ -42,6 +63,151 @@ class SoundEngine {
       localStorage.setItem(MUTE_KEY, String(next));
     } catch {
       // ignore
+    }
+    this.syncAmbientPlayback();
+  }
+
+  getAmbientMode(): AmbientAudioMode {
+    return this.ambientMode;
+  }
+
+  setAmbientMode(mode: AmbientAudioMode): void {
+    this.ambientMode = mode;
+    try {
+      localStorage.setItem(AMBIENT_KEY, mode);
+    } catch {
+      // ignore
+    }
+    this.syncAmbientPlayback();
+  }
+
+  private stopRainLoop(): void {
+    if (!this.rainNodes || !this.ctx) {
+      this.rainNodes = null;
+      return;
+    }
+    const { source, gain } = this.rainNodes;
+    this.rainNodes = null;
+    try {
+      const now = this.ctx.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setTargetAtTime(0.0001, now, 0.15);
+      source.stop(now + 0.55);
+    } catch {
+      // ignore
+    }
+  }
+
+  private startRainLoop(ctx: AudioContext): void {
+    if (this.rainNodes) return;
+    const len = Math.floor(ctx.sampleRate * 3);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    // Warm pink-ish noise
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.95 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2 + white * 0.04) * 0.65;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(180, ctx.currentTime);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(860, ctx.currentTime);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0005, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.055, ctx.currentTime + 0.6);
+
+    source.connect(hp);
+    hp.connect(lp);
+    lp.connect(gain);
+    gain.connect(ctx.destination);
+    source.start(ctx.currentTime);
+
+    this.rainNodes = { source, gain };
+  }
+
+  private playMusicBoxNote(ctx: AudioContext, freq: number): void {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const overtone = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(freq * 2, now);
+
+    const overGain = ctx.createGain();
+    overGain.gain.setValueAtTime(0.18, now);
+
+    gain.gain.setValueAtTime(0.0005, now);
+    gain.gain.linearRampToValueAtTime(0.038, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 1.85);
+
+    osc.connect(gain);
+    overtone.connect(overGain);
+    overGain.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + 1.9);
+    overtone.stop(now + 1.9);
+  }
+
+  private stopMusicBoxLoop(): void {
+    if (this.musicBoxTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.musicBoxTimer);
+      this.musicBoxTimer = null;
+    }
+  }
+
+  private startMusicBoxLoop(): void {
+    if (this.musicBoxTimer !== null || typeof window === 'undefined') return;
+    const playStep = () => {
+      const ctx = this.getContext();
+      if (!ctx) return;
+      const freq = MUSICBOX_NOTES[this.musicBoxStep % MUSICBOX_NOTES.length];
+      this.musicBoxStep += 1;
+      this.playMusicBoxNote(ctx, freq);
+    };
+    playStep();
+    this.musicBoxTimer = window.setInterval(playStep, 1550);
+  }
+
+  private syncAmbientPlayback(): void {
+    if (this.muted || this.ambientMode === 'off') {
+      this.stopRainLoop();
+      this.stopMusicBoxLoop();
+      return;
+    }
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    if (this.ambientMode === 'rain' || this.ambientMode === 'both') {
+      this.startRainLoop(ctx);
+    } else {
+      this.stopRainLoop();
+    }
+
+    if (this.ambientMode === 'musicbox' || this.ambientMode === 'both') {
+      this.startMusicBoxLoop();
+    } else {
+      this.stopMusicBoxLoop();
     }
   }
 
