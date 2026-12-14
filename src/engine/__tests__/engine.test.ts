@@ -177,4 +177,27 @@ describe('Neko Biyori Core Engine', () => {
     expect(brush.fishReward).toBe(4);
     expect(brush.save.cats[0].stats.cleanliness).toBe(100);
   });
+
+  it('allows equipping head, neck, and face accessories simultaneously while replacing same-slot items', () => {
+    const t0 = 1_700_000_000_000;
+    const { save } = adoptCat(createInitialSave(t0), 'calico', '麻糬', 'afternoon', t0);
+    const rich = { ...save, fishCoins: 500, totalFishEarned: 500 };
+
+    const s1 = buyAccessory(rich, 'beret-hat', t0 + 1000)!;
+    const s2 = buyAccessory(s1, 'cape-cloak', t0 + 2000)!;
+    const s3 = buyAccessory(s2, 'round-glasses', t0 + 3000)!;
+
+    expect(s3.cats[0].equippedAccessories).toEqual([
+      'beret-hat',
+      'cape-cloak',
+      'round-glasses',
+    ]);
+
+    // Replacing head slot with crown-mini keeps neck & face intact
+    const s4 = buyAccessory(s3, 'crown-mini', t0 + 4000)!;
+    expect(s4.cats[0].equippedAccessories).toContain('crown-mini');
+    expect(s4.cats[0].equippedAccessories).toContain('cape-cloak');
+    expect(s4.cats[0].equippedAccessories).toContain('round-glasses');
+    expect(s4.cats[0].equippedAccessories).not.toContain('beret-hat');
+  });
 });

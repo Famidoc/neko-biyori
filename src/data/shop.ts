@@ -14,7 +14,7 @@ export interface AccessoryItem {
   id: string;
   name: string;
   price: number;
-  slot: 'neck' | 'head';
+  slot: 'neck' | 'head' | 'face';
   emoji: string;
   description: string;
 }
@@ -66,44 +66,100 @@ export const SNACKS: SnackItem[] = [
 
 export const ACCESSORIES: AccessoryItem[] = [
   {
-    id: 'red-bandana',
-    name: '紅格紋領巾',
-    price: 40,
-    slot: 'neck',
-    emoji: '🧣',
-    description: '經典日系手工紅白格紋小領巾，戴上瞬間散發鄰家暖心氣息。',
-  },
-  {
-    id: 'gold-bell',
-    name: '金色小鈴鐺項圈',
-    price: 55,
-    slot: 'neck',
-    emoji: '🔔',
-    description: '皮革細帶配上圓潤小金鈴，每走一步都像風鈴一樣可愛。',
-  },
-  {
-    id: 'bow-tie',
-    name: '復古蝴蝶結',
-    price: 60,
-    slot: 'neck',
-    emoji: '🎀',
-    description: '奶油藍絲帶蝴蝶結，讓日常穿搭立刻充滿儀式感。',
-  },
-  {
     id: 'straw-hat',
-    name: '夏日小草帽',
+    name: '夏日編織小草帽',
     price: 80,
     slot: 'head',
     emoji: '👒',
-    description: '迷你編織小草帽，配上一條暖棕緞帶，最適合窗邊曬太陽。',
+    description: '雙層手編麥稈草帽搭配焦糖緞帶與白色小雛菊，窗邊日光浴必備。',
+  },
+  {
+    id: 'beret-hat',
+    name: '法式焦糖貝雷帽',
+    price: 75,
+    slot: 'head',
+    emoji: '🎨',
+    description: '軟綿毛呢微斜貝雷帽，戴上瞬間散發日雜文青畫家氣質。',
+  },
+  {
+    id: 'sakura-clip',
+    name: '粉櫻雙瓣髮夾',
+    price: 50,
+    slot: 'head',
+    emoji: '🌸',
+    description: '精緻粉嫩櫻花雙朵髮飾點綴嫩綠小葉，輕輕別在耳畔溫柔加倍。',
+  },
+  {
+    id: 'flower-wreath',
+    name: '春日雛菊花環',
+    price: 85,
+    slot: 'head',
+    emoji: '🌼',
+    description: '野地小雛菊與藍莓果編織而成的森林系花冠，清新療癒。',
+  },
+  {
+    id: 'crown-mini',
+    name: '復古金燦小皇冠',
+    price: 110,
+    slot: 'head',
+    emoji: '👑',
+    description: '鑲嵌暖紅寶石與奶油珍珠的迷你金冠，獻給家裡的小小主子。',
+  },
+  {
+    id: 'red-bandana',
+    name: '日系紅格紋領巾',
+    price: 40,
+    slot: 'neck',
+    emoji: '🧣',
+    description: '雙層手工車縫紅白格紋領巾，垂墜感十足又充滿元氣。',
+  },
+  {
+    id: 'gold-bell',
+    name: '紅革金鈴項圈',
+    price: 55,
+    slot: 'neck',
+    emoji: '🔔',
+    description: '手工酒紅皮帶搭配古銅扣環與立體反光金鈴，走動時叮噹作響。',
+  },
+  {
+    id: 'bow-tie',
+    name: '英倫格紋蝴蝶結',
+    price: 60,
+    slot: 'neck',
+    emoji: '🎀',
+    description: '奶油藍英倫格紋雙層緞帶蝴蝶結，一秒化身小紳士／小淑女。',
   },
   {
     id: 'knit-scarf',
-    name: '針織小圍巾',
+    name: '燕麥麻花針織圍巾',
     price: 90,
     slot: 'neck',
     emoji: '🧶',
-    description: '柔軟毛線手織的燕麥色小圍巾，給貓咪最蓬鬆的擁抱。',
+    description: '立體麻花編織燕麥色毛線圍巾加上流蘇鬚邊，軟綿蓬鬆又保暖。',
+  },
+  {
+    id: 'cape-cloak',
+    name: '小紅帽格紋斗篷',
+    price: 120,
+    slot: 'neck',
+    emoji: '🧥',
+    description: '暖紅格紋毛呢小斗篷搭配奶油毛絨滾邊與金絲蝴蝶結，冬日最萌穿搭。',
+  },
+  {
+    id: 'round-glasses',
+    name: '文青古銅圓框眼鏡',
+    price: 70,
+    slot: 'face',
+    emoji: '👓',
+    description: '細緻古銅金屬圓框平光眼鏡，鏡片透出溫潤反光，聰明又呆萌。',
+  },
+  {
+    id: 'star-sunglasses',
+    name: '復古琥珀墨鏡',
+    price: 95,
+    slot: 'face',
+    emoji: '🕶️',
+    description: '琥珀漸層茶色墨鏡搭配奶油白框邊，擺拍立得超級有巨星架式！',
   },
 ];
 

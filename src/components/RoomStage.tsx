@@ -716,20 +716,24 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             if (!cat) return;
             sound.playBounce();
             moveCatTo(
-              { xPct: 31, bottomPct: 41, scale: 0.72 },
+              { xPct: 35, bottomPct: 39, scale: 0.72 },
               'nuzzle',
               true,
               '「嗅嗅⋯⋯窗台的多肉植物長得胖嘟嘟的！」',
             );
             onInteractivePlay('furniture');
           }}
-          className="absolute top-[41%] left-[12%] z-10 w-[16%] max-w-[118px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:left-[15%]"
+          className="absolute bottom-[37.4%] left-[21%] z-10 w-[14.5%] max-w-[106px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:bottom-[38.2%] sm:left-[25%]"
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-[5%] left-1/2 h-2.5 w-[64%] -translate-x-1/2 rounded-full bg-[#4A321F]/35 blur-[2.5px]"
+          />
           <img
             src="./assets/items/succulent-pot.webp"
             alt="窗台多肉盆栽"
             draggable={false}
-            className="h-full w-full drop-shadow-md"
+            className="relative h-full w-full drop-shadow-sm"
           />
         </button>
       )}
