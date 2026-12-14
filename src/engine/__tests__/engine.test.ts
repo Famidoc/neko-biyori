@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import {
+  adoptCat,
+  buyAccessory,
+  buyFurniture,
+  completeMinigame,
+  createInitialSave,
+  feedCat,
+  petCat,
+  toggleFurniture,
+} from '../actions';
+import { generateOfflineDiary } from '../diary';
+import { mergeSaveData } from '../saveMerge';
+import { MIN_STAT_FLOOR, resolveCatDisplayState, simulateElapsedTime } from '../simulation';
+
+describe('Neko Biyori Core Engine', () => {
+  it('maintains zero-stress floor even after 72 hours offline and calms down with premium puree', () => {
+    const t0 = 1_700_000_000_000;
+    const base = createInitialSave(t0);
+    const { save: s1, cat } = adoptCat(base, 'tabby', '小麥', 'afternoon', t0);
+
+    const t72h = t0 + 72 * 3600_000;
+    const { cat: aged, elapsedHours } = simulateElapsedTime(cat, t72h, 'afternoon');
+
+    expect(elapsedHours).toBeCloseTo(72, 1);
+    expect(aged.stats.hunger).toBeGreaterThanOrEqual(MIN_STAT_FLOOR);
+    expect(aged.stats.mood).toBeGreaterThanOrEqual(MIN_STAT_FLOOR);
+    expect(aged.stats.cleanliness).toBeGreaterThanOrEqual(MIN_STAT_FLOOR);
+    expect(aged.stats.energy).toBeGreaterThanOrEqual(15);
+
+    // With cardboard box placed & low mood, triggers cute hiding-box state (never sick or dead)
+    const display = resolveCatDisplayState(aged, 'afternoon', true, null, t72h, true);
+    expect(display.moodStatus).toBe('hiding-box');
+    expect(display.isHidingInBox).toBe(true);
+
+    // Feeding premium puree restores mood immediately
+    const agedSave = { ...s1, cats: [aged], fishCoins: 50 };
+    const fed = feedCat(agedSave, 'premium-puree', 'afternoon', t72h);
+    expect(fed).not.toBeNull();
+    expect(fed!.save.cats[0].stats.mood).toBeGreaterThanOrEqual(65);
+    expect(fed!.transient.pose).toBe('eating');
+  });
+
+  it('implements breed traits: tabby purr boost, orange chubby egg, calico Lv.3 gift, tuxedo +30% fish, white sunlit aura, black night eyes', () => {
+    const t0 = 1_700_000_000_000;
+
+    // 1. Tabby gets 1.25x pet XP compared to baseline
+    const tabbyInit = adoptCat(createInitialSave(t0), 'tabby', '茶茶', 'afternoon', t0);
+    const tabbyPet = petCat(tabbyInit.save, 'head', 'afternoon', t0 + 1000);
+    expect(tabbyPet!.save.cats[0].intimacyXp).toBe(Math.round(9 * 1.25));
+
+    // 2. Orange cat becomes chubby when fed above 85 hunger
+    const orangeInit = adoptCat(createInitialSave(t0), 'orange', '阿橘', 'afternoon', t0);
+    const orangeFed = feedCat(orangeInit.save, 'fish-can', 'afternoon', t0 + 1000);
+    const orangeState = resolveCatDisplayState(
+      orangeFed!.save.cats[0],
+      'afternoon',
+      true,
+      null,
+      t0 + 2000,
+      false,
+    );
+    expect(orangeFed!.save.cats[0].stats.hunger).toBeGreaterThanOrEqual(85);
+    expect(orangeState.isChubbyOrange).toBe(true);
+
+    // 3. Calico Lv.3+ leaves secret gift on gentle pet roll
+    const calicoInit = adoptCat(createInitialSave(t0), 'calico', '麻糬', 'afternoon', t0);
+    const lv3Save = {
+      ...calicoInit.save,
+      cats: [{ ...calicoInit.cat, intimacyXp: 300 }],
+    };
+    const giftPet = petCat(lv3Save, 'head', 'afternoon', t0 + 1000, 0.05);
+    expect(giftPet!.unlockedGift).not.toBeNull();
+    expect(giftPet!.save.cats[0].gifts.length).toBe(1);
+
+    // 4. Tuxedo gets +30% fish in toy minigame
+    const tuxInit = adoptCat(createInitialSave(t0), 'tuxedo', '賓士', 'afternoon', t0);
+    const tuxGame = completeMinigame(tuxInit.save, 10, 5, 'feather', 'afternoon', t0 + 1000);
+    // baseFish = round(10*1.4 + 5*1.2) = 20; 20 * 1.3 = 26
+    expect(tuxGame.fishEarned).toBe(26);
+
+    // 5. White cat sunlit aura during morning/afternoon when clean >= 80
+    const whiteInit = adoptCat(createInitialSave(t0), 'white', '雪球', 'morning', t0);
+    const whiteState = resolveCatDisplayState(
+      whiteInit.cat,
+      'morning',
+      true,
+      null,
+      t0 + 1000,
+      false,
+    );
+    expect(whiteState.hasSunlitAura).toBe(true);
+
+    // 6. Black cat night bonus & glowing eyes when lamp is off at night
+    const blackInit = adoptCat(createInitialSave(t0), 'black', '煤球', 'night', t0);
+    const blackPet = petCat(blackInit.save, 'head', 'night', t0 + 1000);
+    expect(blackPet!.save.cats[0].intimacyXp).toBe(Math.round(9 * 1.25));
+    const blackState = resolveCatDisplayState(
+      blackInit.cat,
+      'night',
+      false,
+      null,
+      t0 + 1000,
+      false,
+    );
+    expect(blackState.hasNightEyes).toBe(true);
+    expect(blackState.moodStatus).toBe('night-eyes');
+  });
+
+  it('enforces zoned petting: belly triggers airplane-ears before Lv.3 and belly-trust at Lv.3+', () => {
+    const t0 = 1_700_000_000_000;
+    const { save } = adoptCat(createInitialSave(t0), 'tortoiseshell', '焦糖', 'afternoon', t0);
+
+    const lv1Belly = petCat(save, 'belly', 'afternoon', t0 + 1000);
+    expect(lv1Belly!.zoneOutcome).toBe('airplane-ears');
+    expect(lv1Belly!.transient.reason).toBe('airplane-ears');
+
+    const lv3Save = {
+      ...save,
+      cats: [{ ...save.cats[0], intimacyXp: 280 }],
+    };
+    const lv3Belly = petCat(lv3Save, 'belly', 'afternoon', t0 + 2000);
+    expect(lv3Belly!.zoneOutcome).toBe('belly-trust');
+    expect(lv3Belly!.transient.reason).toBe('belly-trust');
+  });
+
+  it('generates 1-3 offline diary entries including tuxedo midnight parkour', () => {
+    const t0 = 1_700_000_000_000;
+    const { cat } = adoptCat(createInitialSave(t0), 'tuxedo', '歐reo', 'night', t0);
+
+    const entries24h = generateOfflineDiary(cat, 24, 'night', t0 + 24 * 3600_000, 0);
+    expect(entries24h.length).toBe(3);
+    expect(entries24h[0].tag).toBe('深夜客廳跑酷');
+  });
+
+  it('merges cross-device saves without losing cats, furniture, accessories, or higher intimacy XP', () => {
+    const t0 = 1_700_000_000_000;
+    const base = createInitialSave(t0);
+    const { save: shared } = adoptCat(base, 'tabby', '小麥', 'afternoon', t0);
+
+    // Device A buys straw-hat and gains XP
+    const devA1 = buyAccessory({ ...shared, fishCoins: 200, totalFishEarned: 200 }, 'straw-hat', t0 + 10_000)!;
+    const devA2 = petCat(devA1, 'head', 'afternoon', t0 + 20_000)!.save;
+
+    // Device B adopts a second cat and buys plush-cushion
+    const devB1 = adoptCat(shared, 'white', '白雲', 'evening', t0 + 15_000).save;
+    const devB2 = buyFurniture({ ...devB1, fishCoins: 150, totalFishEarned: 150 }, 'plush-cushion', t0 + 25_000)!;
+    const devB3 = toggleFurniture(devB2, 'cardboard-box', t0 + 26_000);
+
+    const merged = mergeSaveData(devA2, devB3);
+    expect(merged.cats.length).toBe(2);
+    expect(merged.unlockedAccessories).toContain('straw-hat');
+    expect(merged.unlockedFurniture).toContain('plush-cushion');
+    expect(merged.totalFishEarned).toBe(202); // 200 + 2 from petting
+    const mergedTabby = merged.cats.find((c) => c.breed === 'tabby')!;
+    expect(mergedTabby.intimacyXp).toBe(devA2.cats[0].intimacyXp);
+  });
+});

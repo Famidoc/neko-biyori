@@ -1,0 +1,195 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --nb-cream: #f7efe5;
+    --nb-paper: #fdfaf5;
+    --nb-ink: #4a3728;
+    --nb-ink-soft: #7b624f;
+    --nb-accent: #d97b34;
+    --nb-rose: #d96b6b;
+    --nb-sage: #7a9b76;
+    font-family: 'Zen Maru Gothic', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    color: var(--nb-ink);
+    background-color: var(--nb-cream);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Modern Web Guidance: Top-layer dialog animations with @starting-style, overlay & discrete display + reduced-motion respect */
+dialog.nb-dialog {
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--nb-ink);
+  max-width: min(94vw, 680px);
+  max-height: min(90dvh, 860px);
+  width: 100%;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.nb-dialog {
+    transform: translateY(12px) scale(0.96);
+  }
+}
+
+dialog.nb-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.nb-dialog::backdrop {
+  background-color: rgb(42 28 18 / 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+:is(dialog.nb-dialog[open]):where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(dialog.nb-dialog[open]):where(:not([data-closing])) {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@starting-style {
+  :is(dialog.nb-dialog[open]):where(:not([data-closing])) {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is(dialog.nb-dialog[open]):where(:not([data-closing])) {
+      transform: translateY(14px) scale(0.95);
+    }
+  }
+}
+
+:is(dialog.nb-dialog[open]):where(:not([data-closing]))::backdrop {
+  background-color: rgb(42 28 18 / 0.45);
+  backdrop-filter: blur(4px);
+}
+
+@starting-style {
+  :is(dialog.nb-dialog[open]):where(:not([data-closing]))::backdrop {
+    background-color: rgb(42 28 18 / 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.nb-dialog,
+  dialog.nb-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+/* Cat breathing & pose animations (opt-in under prefers-reduced-motion: no-preference) */
+@keyframes nb-breathe-idle {
+  0%,
+  100% {
+    transform: scaleY(1) scaleX(1) translateY(0);
+  }
+  50% {
+    transform: scaleY(1.018) scaleX(0.992) translateY(-2px);
+  }
+}
+
+@keyframes nb-breathe-sleep {
+  0%,
+  100% {
+    transform: scaleY(1) scaleX(1);
+  }
+  50% {
+    transform: scaleY(1.028) scaleX(1.012);
+  }
+}
+
+@keyframes nb-playful-bounce {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1deg);
+  }
+  45% {
+    transform: translateY(-9px) rotate(1.5deg);
+  }
+}
+
+@keyframes nb-float-dust {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.15;
+  }
+  50% {
+    transform: translate3d(16px, -22px, 0);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(-6px, -44px, 0);
+    opacity: 0.1;
+  }
+}
+
+@keyframes nb-particle-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.7);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, -14px, 0) scale(1.1);
+  }
+  100% {
+    transform: translate3d(var(--drift, 12px), -72px, 0) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nb-cat-breathe-idle {
+    transform-origin: center bottom;
+    animation: nb-breathe-idle 3.6s ease-in-out infinite;
+  }
+
+  .nb-cat-breathe-sleep {
+    transform-origin: center bottom;
+    animation: nb-breathe-sleep 4.6s ease-in-out infinite;
+  }
+
+  .nb-cat-breathe-playful {
+    transform-origin: center bottom;
+    animation: nb-playful-bounce 1.4s ease-in-out infinite;
+  }
+
+  .nb-dust-particle {
+    animation: nb-float-dust var(--dur, 9s) ease-in-out infinite;
+    animation-delay: var(--delay, 0s);
+  }
+
+  .nb-pet-particle {
+    animation: nb-particle-rise 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+}

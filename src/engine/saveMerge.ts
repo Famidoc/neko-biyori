@@ -1,0 +1,85 @@
+import type { CatRecord, DiaryEntry, GiftRecord, SaveData } from '../data/types';
+
+function mergeGifts(a: GiftRecord[], b: GiftRecord[]): GiftRecord[] {
+  const map = new Map<string, GiftRecord>();
+  for (const g of [...a, ...b]) {
+    const key = `${g.fromCatId}:${g.id}`;
+    const prev = map.get(key);
+    if (!prev || g.receivedAt < prev.receivedAt) {
+      map.set(key, g);
+    }
+  }
+  return Array.from(map.values()).sort((x, y) => y.receivedAt - x.receivedAt);
+}
+
+function mergeCatRecord(localCat: CatRecord, remoteCat: CatRecord): CatRecord {
+  // Use the fresher stats snapshot, while keeping monotonic progress (max intimacyXp, union gifts)
+  const newer = remoteCat.updatedAt > localCat.updatedAt ? remoteCat : localCat;
+  const maxXp = Math.max(localCat.intimacyXp, remoteCat.intimacyXp);
+
+  return {
+    ...newer,
+    intimacyXp: maxXp,
+    gifts: mergeGifts(localCat.gifts, remoteCat.gifts),
+    adoptedAt: Math.min(localCat.adoptedAt, remoteCat.adoptedAt),
+    updatedAt: Math.max(localCat.updatedAt, remoteCat.updatedAt),
+  };
+}
+
+function mergeDiary(a: DiaryEntry[], b: DiaryEntry[]): DiaryEntry[] {
+  const map = new Map<string, DiaryEntry>();
+  for (const entry of [...a, ...b]) {
+    map.set(entry.id, entry);
+  }
+  return Array.from(map.values())
+    .sort((x, y) => y.timestamp - x.timestamp)
+    .slice(0, 100);
+}
+
+function unionStrings(a: string[], b: string[]): string[] {
+  return Array.from(new Set([...a, ...b]));
+}
+
+/**
+ * 跨裝置溫和合併策略：
+ * - 貓咪清單取聯集，同隻貓取最高親密度與較新的即時狀態、禮物聯集
+ * - 總賺取小魚乾、已解鎖穿搭與傢俱皆採單調遞增聯集，不因離線切換裝置而倒退
+ */
+export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
+  const catMap = new Map<string, CatRecord>();
+  for (const c of local.cats) {
+    catMap.set(c.id, c);
+  }
+  for (const rc of remote.cats) {
+    const existing = catMap.get(rc.id);
+    if (existing) {
+      catMap.set(rc.id, mergeCatRecord(existing, rc));
+    } else {
+      catMap.set(rc.id, rc);
+    }
+  }
+
+  const mergedCats = Array.from(catMap.values()).sort((a, b) => a.adoptedAt - b.adoptedAt);
+  const newerSave = remote.lastUpdatedAt > local.lastUpdatedAt ? remote : local;
+
+  const activeCatExists = mergedCats.some((c) => c.id === newerSave.activeCatId);
+  const activeCatId = activeCatExists
+    ? newerSave.activeCatId
+    : mergedCats[0]?.id ?? null;
+
+  return {
+    version: 1,
+    fishCoins: Math.max(local.fishCoins, remote.fishCoins),
+    totalFishEarned: Math.max(local.totalFishEarned, remote.totalFishEarned),
+    activeCatId,
+    cats: mergedCats,
+    unlockedAccessories: unionStrings(local.unlockedAccessories, remote.unlockedAccessories),
+    unlockedFurniture: unionStrings(local.unlockedFurniture, remote.unlockedFurniture),
+    placedFurniture: newerSave.placedFurniture.length > 0
+      ? newerSave.placedFurniture
+      : unionStrings(local.placedFurniture, remote.placedFurniture),
+    diary: mergeDiary(local.diary, remote.diary),
+    lampOn: newerSave.lampOn,
+    lastUpdatedAt: Math.max(local.lastUpdatedAt, remote.lastUpdatedAt),
+  };
+}

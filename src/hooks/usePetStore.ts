@@ -1,0 +1,416 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
+import type {
+  CareActionType,
+  CatBreedId,
+  GiftRecord,
+  PetZone,
+  SaveData,
+  TimeOfDay,
+  TransientAction,
+} from '../data/types';
+import {
+  adoptCat,
+  buyAccessory,
+  buyFurniture,
+  completeMinigame,
+  feedCat,
+  getActiveCat,
+  performCare,
+  petCat,
+  switchActiveCat,
+  toggleAccessory,
+  toggleFurniture,
+} from '../engine/actions';
+import { generateOfflineDiary } from '../engine/diary';
+import { mergeSaveData } from '../engine/saveMerge';
+import { resolveCatDisplayState, simulateElapsedTime } from '../engine/simulation';
+import { loadLocalSave, saveLocalSave } from '../services/localStore';
+import {
+  isFirebaseConfigured,
+  pullSaveFromCloud,
+  pushSaveToCloud,
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeAuth,
+  subscribeCloudSave,
+} from '../services/firebaseSync';
+
+export type SyncStatus = 'offline-only' | 'idle' | 'syncing' | 'synced' | 'error';
+
+export function usePetStore(timeOfDay: TimeOfDay) {
+  const [save, setSave] = useState<SaveData>(() => loadLocalSave());
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [transient, setTransient] = useState<TransientAction | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [unlockedGiftPopup, setUnlockedGiftPopup] = useState<GiftRecord | null>(null);
+
+  const [user, setUser] = useState<User | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(
+    isFirebaseConfigured ? 'idle' : 'offline-only',
+  );
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const saveRef = useRef<SaveData>(save);
+  saveRef.current = save;
+  const lastPushedTsRef = useRef<number>(0);
+  const hasSimulatedStartupRef = useRef(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  // Periodic tick & initial offline time evolution + diary generation
+  useEffect(() => {
+    const runSimulation = (isStartup: boolean) => {
+      const now = Date.now();
+      setNowMs(now);
+      setSave((prev) => {
+        if (prev.cats.length === 0) return prev;
+        let changed = false;
+        const newDiaryEntries = [...prev.diary];
+        const nextCats = prev.cats.map((cat, idx) => {
+          const { cat: simulated, elapsedHours } = simulateElapsedTime(cat, now, timeOfDay);
+          if (simulated !== cat) {
+            changed = true;
+          }
+          if (isStartup && elapsedHours >= 0.5 && cat.id === prev.activeCatId) {
+            const entries = generateOfflineDiary(cat, elapsedHours, timeOfDay, now, idx);
+            if (entries.length > 0) {
+              newDiaryEntries.unshift(...entries);
+              changed = true;
+            }
+          }
+          return simulated;
+        });
+
+        if (!changed) return prev;
+        const next: SaveData = {
+          ...prev,
+          cats: nextCats,
+          diary: newDiaryEntries.slice(0, 100),
+          lastUpdatedAt: now,
+        };
+        saveLocalSave(next);
+        return next;
+      });
+    };
+
+    if (!hasSimulatedStartupRef.current) {
+      hasSimulatedStartupRef.current = true;
+      runSimulation(true);
+    }
+
+    const timer = window.setInterval(() => runSimulation(false), 30_000);
+    return () => window.clearInterval(timer);
+  }, [timeOfDay]);
+
+  // Expire transient poses accurately
+  useEffect(() => {
+    if (!transient) return;
+    const wait = Math.max(0, transient.until - Date.now()) + 30;
+    const id = window.setTimeout(() => {
+      setNowMs(Date.now());
+      setTransient(null);
+    }, wait);
+    return () => window.clearTimeout(id);
+  }, [transient]);
+
+  // Persist save locally whenever it changes, and push to Firestore if signed in
+  const commitSave = useCallback(
+    (updater: (prev: SaveData) => SaveData) => {
+      setSave((prev) => {
+        const next = updater(prev);
+        saveRef.current = next;
+        saveLocalSave(next);
+        if (user && isFirebaseConfigured) {
+          setSyncStatus('syncing');
+          lastPushedTsRef.current = next.lastUpdatedAt;
+          void pushSaveToCloud(user.uid, next)
+            .then(() => {
+              setSyncStatus('synced');
+              setSyncError(null);
+            })
+            .catch((err: unknown) => {
+              setSyncStatus('error');
+              setSyncError(err instanceof Error ? err.message : '雲端同步失敗');
+            });
+        }
+        return next;
+      });
+    },
+    [user],
+  );
+
+  // Firebase Auth + Realtime Firestore listener
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+    return subscribeAuth((u) => {
+      setUser(u);
+      if (!u) {
+        setSyncStatus('idle');
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!user || !isFirebaseConfigured) return;
+    setSyncStatus('syncing');
+
+    const unsub = subscribeCloudSave(
+      user.uid,
+      (remote) => {
+        if (remote.lastUpdatedAt === lastPushedTsRef.current) {
+          setSyncStatus('synced');
+          return;
+        }
+        setSave((local) => {
+          const merged = mergeSaveData(local, remote);
+          saveLocalSave(merged);
+          return merged;
+        });
+        setSyncStatus('synced');
+        setSyncError(null);
+      },
+      (err) => {
+        setSyncStatus('error');
+        setSyncError(err.message);
+      },
+    );
+
+    return unsub;
+  }, [user]);
+
+  const activeCat = useMemo(() => getActiveCat(save), [save]);
+
+  const displayState = useMemo(() => {
+    if (!activeCat) return null;
+    const hasBoxPlaced = save.placedFurniture.includes('cardboard-box');
+    return resolveCatDisplayState(
+      activeCat,
+      timeOfDay,
+      save.lampOn,
+      transient,
+      nowMs,
+      hasBoxPlaced,
+    );
+  }, [activeCat, timeOfDay, save.lampOn, save.placedFurniture, transient, nowMs]);
+
+  const handleAdopt = useCallback(
+    (breed: CatBreedId, name: string) => {
+      const now = Date.now();
+      setNowMs(now);
+      commitSave((prev) => adoptCat(prev, breed, name, timeOfDay, now).save);
+      showToast(`歡迎新夥伴回家！`);
+    },
+    [commitSave, timeOfDay, showToast],
+  );
+
+  const handleSwitchCat = useCallback(
+    (catId: string) => {
+      const now = Date.now();
+      setNowMs(now);
+      setTransient(null);
+      commitSave((prev) => switchActiveCat(prev, catId, now));
+    },
+    [commitSave],
+  );
+
+  const handlePet = useCallback(
+    (zone: PetZone) => {
+      const now = Date.now();
+      setNowMs(now);
+      const res = petCat(saveRef.current, zone, timeOfDay, now);
+      if (!res) return null;
+      commitSave(() => res.save);
+      setTransient(res.transient);
+      if (res.unlockedGift) {
+        setUnlockedGiftPopup(res.unlockedGift);
+      }
+      return res;
+    },
+    [commitSave, timeOfDay],
+  );
+
+  const handleFeed = useCallback(
+    (snackId: string) => {
+      const now = Date.now();
+      setNowMs(now);
+      const res = feedCat(saveRef.current, snackId, timeOfDay, now);
+      if (!res) {
+        showToast('小魚乾不夠囉，快來玩逗貓棒賺取吧！');
+        return false;
+      }
+      commitSave(() => res.save);
+      setTransient(res.transient);
+      showToast(res.feedbackText);
+      return true;
+    },
+    [commitSave, timeOfDay, showToast],
+  );
+
+  const handleCare = useCallback(
+    (action: CareActionType) => {
+      const now = Date.now();
+      setNowMs(now);
+      const res = performCare(saveRef.current, action, timeOfDay, now);
+      if (!res) return false;
+      commitSave(() => res.save);
+      setTransient(res.transient);
+      showToast(`${res.feedbackText} (+${res.fishReward} 🐟)`);
+      return true;
+    },
+    [commitSave, timeOfDay, showToast],
+  );
+
+  const handleToggleLamp = useCallback(() => {
+    const now = Date.now();
+    commitSave((prev) => ({
+      ...prev,
+      lampOn: !prev.lampOn,
+      lastUpdatedAt: now,
+    }));
+  }, [commitSave]);
+
+  const handleBuyAccessory = useCallback(
+    (id: string) => {
+      const now = Date.now();
+      const next = buyAccessory(saveRef.current, id, now);
+      if (!next || next === saveRef.current) return false;
+      commitSave(() => next);
+      showToast('已購入並穿戴新配件！');
+      return true;
+    },
+    [commitSave, showToast],
+  );
+
+  const handleToggleAccessory = useCallback(
+    (id: string) => {
+      commitSave((prev) => toggleAccessory(prev, id, Date.now()));
+    },
+    [commitSave],
+  );
+
+  const handleBuyFurniture = useCallback(
+    (id: string) => {
+      const now = Date.now();
+      const next = buyFurniture(saveRef.current, id, now);
+      if (!next || next === saveRef.current) return false;
+      commitSave(() => next);
+      showToast('新傢俱已擺進房間裡囉！');
+      return true;
+    },
+    [commitSave, showToast],
+  );
+
+  const handleToggleFurniture = useCallback(
+    (id: string) => {
+      commitSave((prev) => toggleFurniture(prev, id, Date.now()));
+    },
+    [commitSave],
+  );
+
+  const handleCompleteMinigame = useCallback(
+    (hits: number, maxCombo: number, toyMode: 'feather' | 'laser') => {
+      const now = Date.now();
+      setNowMs(now);
+      const res = completeMinigame(saveRef.current, hits, maxCombo, toyMode, timeOfDay, now);
+      commitSave(() => res.save);
+      setTransient(res.transient);
+      showToast(`逗貓大成功！獲得 ${res.fishEarned} 條小魚乾 🐟`);
+      return res;
+    },
+    [commitSave, timeOfDay, showToast],
+  );
+
+  const handleImportSave = useCallback(
+    (imported: SaveData) => {
+      const now = Date.now();
+      commitSave((prev) => {
+        const merged = mergeSaveData(prev, { ...imported, lastUpdatedAt: now });
+        return merged;
+      });
+      showToast('已成功匯入並合併存檔！');
+    },
+    [commitSave, showToast],
+  );
+
+  const handleGoogleLogin = useCallback(async () => {
+    try {
+      setSyncStatus('syncing');
+      const u = await signInWithGoogle();
+      if (u) {
+        const remote = await pullSaveFromCloud(u.uid);
+        if (remote) {
+          commitSave((local) => mergeSaveData(local, remote));
+        } else {
+          await pushSaveToCloud(u.uid, save);
+        }
+        setSyncStatus('synced');
+        showToast('Google 雲端同步已連線！');
+      }
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(err instanceof Error ? err.message : '登入失敗');
+    }
+  }, [commitSave, save, showToast]);
+
+  const handleGoogleLogout = useCallback(async () => {
+    await signOutGoogle();
+    setUser(null);
+    setSyncStatus('idle');
+    showToast('已登出雲端帳號，仍完整保留本機存檔');
+  }, [showToast]);
+
+  const handleForceSync = useCallback(async () => {
+    if (!user) return;
+    try {
+      setSyncStatus('syncing');
+      const remote = await pullSaveFromCloud(user.uid);
+      const merged = remote ? mergeSaveData(save, remote) : save;
+      await pushSaveToCloud(user.uid, merged);
+      setSave(merged);
+      saveLocalSave(merged);
+      setSyncStatus('synced');
+      setSyncError(null);
+      showToast('已完成跨裝置雲端雙向同步！');
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(err instanceof Error ? err.message : '同步失敗');
+    }
+  }, [user, save, showToast]);
+
+  return {
+    save,
+    activeCat,
+    displayState,
+    toast,
+    unlockedGiftPopup,
+    clearGiftPopup: () => setUnlockedGiftPopup(null),
+    user,
+    syncStatus,
+    syncError,
+    isFirebaseConfigured,
+    handleAdopt,
+    handleSwitchCat,
+    handlePet,
+    handleFeed,
+    handleCare,
+    handleToggleLamp,
+    handleBuyAccessory,
+    handleToggleAccessory,
+    handleBuyFurniture,
+    handleToggleFurniture,
+    handleCompleteMinigame,
+    handleImportSave,
+    handleGoogleLogin,
+    handleGoogleLogout,
+    handleForceSync,
+    showToast,
+  };
+}
