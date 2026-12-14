@@ -74,6 +74,13 @@ export interface DiaryEntry {
   content: string;
 }
 
+export interface FurniturePlacement {
+  /** For windowsill items (succulent-pot): room image imgX (365..895). For floor items: stage center xPct (8..92). */
+  x: number;
+  /** For floor items: stage bottomPct (5..22). Ignored for windowsill items. */
+  y: number;
+}
+
 export interface SaveData {
   version: 1;
   fishCoins: number;
@@ -83,6 +90,7 @@ export interface SaveData {
   unlockedAccessories: string[];
   unlockedFurniture: string[];
   placedFurniture: string[];
+  furnitureLayout?: Record<string, FurniturePlacement>;
   diary: DiaryEntry[];
   lampOn: boolean;
   lastUpdatedAt: number;

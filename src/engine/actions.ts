@@ -6,6 +6,7 @@ import type {
   CatBreedId,
   CatRecord,
   DiaryEntry,
+  FurniturePlacement,
   GiftRecord,
   PetZone,
   SaveData,
@@ -677,5 +678,32 @@ export function rewardInteractivePlay(
     feedbackText,
     fishReward,
     xpReward,
+  };
+}
+
+export function updateFurniturePosition(
+  save: SaveData,
+  itemId: string,
+  placement: FurniturePlacement,
+  nowMs: number = Date.now(),
+): SaveData {
+  return {
+    ...save,
+    furnitureLayout: {
+      ...(save.furnitureLayout ?? {}),
+      [itemId]: placement,
+    },
+    lastUpdatedAt: nowMs,
+  };
+}
+
+export function resetFurnitureLayout(
+  save: SaveData,
+  nowMs: number = Date.now(),
+): SaveData {
+  return {
+    ...save,
+    furnitureLayout: {},
+    lastUpdatedAt: nowMs,
   };
 }

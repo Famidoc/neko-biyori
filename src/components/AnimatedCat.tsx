@@ -160,6 +160,16 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   const src = `./assets/cats/${breed}/${pose}.webp`;
   const loadedImg = getOrLoadCatImage(src, () => setImgReadyTick((t) => t + 1));
 
+  // Eagerly preload all 5 poses for the current breed so rapid transitions never lag behind AccessoryOverlay
+  useEffect(() => {
+    const poses: CatPose[] = ['idle', 'happy', 'eating', 'sleeping', 'playful'];
+    poses.forEach((p) => {
+      getOrLoadCatImage(`./assets/cats/${breed}/${p}.webp`, () =>
+        setImgReadyTick((t) => t + 1),
+      );
+    });
+  }, [breed]);
+
   useEffect(() => {
     if (paused || reducedMotion) return;
 

@@ -656,14 +656,14 @@ export const AccessoryOverlay: React.FC<AccessoryOverlayProps> = ({
     angleDeg: (Math.atan2(dy, dx) * 180) / Math.PI,
   };
 
-  // Match subtle pose offsets from asset pipeline (768 - round(768 * 0.91) = 69px)
+  // Match exact Pillow pose transforms in SVG CW coordinates (Pillow rotates CCW, SVG rotates CW)
   const poseTransform =
     pose === 'sleeping'
       ? 'translate(0, 69) scale(1, 0.91)'
       : pose === 'eating'
-        ? 'rotate(3.2, 384, 700)'
+        ? 'rotate(-3.2, 384, 700)'
         : pose === 'playful'
-          ? 'translate(0, -14) rotate(-3.8, 384, 680)'
+          ? 'translate(0, -14) rotate(3.8, 384, 680)'
           : '';
 
   const neckIds = ['cape-cloak', 'knit-scarf', 'red-bandana', 'gold-bell', 'bow-tie'];

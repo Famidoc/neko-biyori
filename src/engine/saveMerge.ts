@@ -78,6 +78,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     placedFurniture: newerSave.placedFurniture.length > 0
       ? newerSave.placedFurniture
       : unionStrings(local.placedFurniture, remote.placedFurniture),
+    furnitureLayout: newerSave.furnitureLayout ?? local.furnitureLayout ?? remote.furnitureLayout,
     diary: mergeDiary(local.diary, remote.diary),
     lampOn: newerSave.lampOn,
     lastUpdatedAt: Math.max(local.lastUpdatedAt, remote.lastUpdatedAt),

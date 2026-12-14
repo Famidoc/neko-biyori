@@ -8,8 +8,10 @@ import {
   createInitialSave,
   feedCat,
   petCat,
+  resetFurnitureLayout,
   rewardInteractivePlay,
   toggleFurniture,
+  updateFurniturePosition,
 } from '../actions';
 import { generateOfflineDiary } from '../diary';
 import {
@@ -296,5 +298,35 @@ describe('Neko Biyori Core Engine', () => {
       getCatWidthPx(1280, 0.92),
     );
     expect(desktopMaxFloor).toBeLessThanOrEqual(20);
+  });
+
+  it('updates, merges, and resets custom draggable furniture layout cleanly', () => {
+    const t0 = 1_700_000_000_000;
+    const base = createInitialSave(t0);
+
+    const moved = updateFurniturePosition(
+      base,
+      'scratch-post',
+      { x: 42.5, y: 12.0 },
+      t0 + 5000,
+    );
+    const movedPot = updateFurniturePosition(
+      moved,
+      'succulent-pot',
+      { x: 810, y: 0 },
+      t0 + 6000,
+    );
+    expect(movedPot.furnitureLayout).toEqual({
+      'scratch-post': { x: 42.5, y: 12.0 },
+      'succulent-pot': { x: 810, y: 0 },
+    });
+
+    // Newer remote save overrides or preserves layout during cross-device merge
+    const merged = mergeSaveData(base, movedPot);
+    expect(merged.furnitureLayout?.['scratch-post']).toEqual({ x: 42.5, y: 12.0 });
+    expect(merged.furnitureLayout?.['succulent-pot']).toEqual({ x: 810, y: 0 });
+
+    const reset = resetFurnitureLayout(merged, t0 + 9000);
+    expect(reset.furnitureLayout).toEqual({});
   });
 });

@@ -114,6 +114,7 @@ export function App() {
         pose: store.displayState.pose,
         timeOfDay,
         placedFurniture: store.save.placedFurniture,
+        furnitureLayout: store.save.furnitureLayout,
         lampOn: store.save.lampOn,
         isChubbyOrange: store.displayState.isChubbyOrange,
         hasNightEyes: store.displayState.hasNightEyes,
@@ -155,6 +156,7 @@ export function App() {
           timeOfDay={timeOfDay}
           lampOn={store.save.lampOn}
           placedFurniture={store.save.placedFurniture}
+          furnitureLayout={store.save.furnitureLayout}
           sound={sound}
           sidebarOpen={sidebarOpen}
           mobileDockActions={{
@@ -164,6 +166,8 @@ export function App() {
             onOpenShop: () => setModal('shop'),
             onOpenDiary: () => setModal('diary'),
           }}
+          onMoveFurniture={store.handleMoveFurniture}
+          onResetFurnitureLayout={store.handleResetFurnitureLayout}
           onPetZone={handlePetZone}
           onInteractivePlay={store.handleInteractivePlay}
           onOpenAdopt={() => setModal('adopt')}

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   BookOpen,
   Brush,
+  Check,
   ChevronDown,
   ChevronUp,
   CircleDot,
@@ -9,8 +10,10 @@ import {
   Gamepad2,
   Hand,
   Megaphone,
+  Move,
   Pause,
   Play,
+  RotateCcw,
   ShoppingBag,
   Sparkles,
   Utensils,
@@ -22,7 +25,13 @@ import {
   ROOM_SPOTS,
   type CatMicroAction,
 } from '../data/catBehaviors';
-import type { CatPose, CatRecord, PetZone, TimeOfDay } from '../data/types';
+import type {
+  CatPose,
+  CatRecord,
+  FurniturePlacement,
+  PetZone,
+  TimeOfDay,
+} from '../data/types';
 import type { InteractivePlayKind } from '../engine/actions';
 import {
   clampFloorBottomPctForStage,
@@ -80,9 +89,12 @@ interface RoomStageProps {
   timeOfDay: TimeOfDay;
   lampOn: boolean;
   placedFurniture: string[];
+  furnitureLayout?: Record<string, FurniturePlacement>;
   sound: typeof soundEngine;
   sidebarOpen?: boolean;
   mobileDockActions?: MobileDockActions;
+  onMoveFurniture?: (itemId: string, placement: FurniturePlacement) => void;
+  onResetFurnitureLayout?: () => void;
   onPetZone: (zone: PetZone) => {
     feedbackText: string;
     zoneOutcome: 'purr' | 'relax' | 'airplane-ears' | 'belly-trust';
@@ -92,6 +104,46 @@ interface RoomStageProps {
   } | null;
   onOpenAdopt: () => void;
 }
+
+const DEFAULT_FLOOR_ITEMS: Record<
+  'yarn-basket' | 'plush-cushion' | 'cardboard-box' | 'scratch-post',
+  {
+    mobile: FurniturePlacement;
+    desktop: FurniturePlacement;
+    mobileWidthPct: number;
+    desktopWidthPct: number;
+    maxPx: number;
+  }
+> = {
+  'yarn-basket': {
+    mobile: { x: 12.5, y: 13 },
+    desktop: { x: 17.5, y: 10 },
+    mobileWidthPct: 0.21,
+    desktopWidthPct: 0.17,
+    maxPx: 156,
+  },
+  'plush-cushion': {
+    mobile: { x: 50, y: 6 },
+    desktop: { x: 50, y: 6 },
+    mobileWidthPct: 0.44,
+    desktopWidthPct: 0.34,
+    maxPx: 290,
+  },
+  'cardboard-box': {
+    mobile: { x: 68.5, y: 19 },
+    desktop: { x: 64.5, y: 15 },
+    mobileWidthPct: 0.19,
+    desktopWidthPct: 0.15,
+    maxPx: 175,
+  },
+  'scratch-post': {
+    mobile: { x: 88.5, y: 14 },
+    desktop: { x: 88, y: 15 },
+    mobileWidthPct: 0.21,
+    desktopWidthPct: 0.17,
+    maxPx: 175,
+  },
+};
 
 const DUST_SPECKS = [
   { left: '18%', top: '28%', dur: '8.5s', delay: '0s', size: 5 },
@@ -108,9 +160,12 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   timeOfDay,
   lampOn,
   placedFurniture,
+  furnitureLayout,
   sound,
   sidebarOpen = true,
   mobileDockActions,
+  onMoveFurniture,
+  onResetFurnitureLayout,
   onPetZone,
   onInteractivePlay,
   onOpenAdopt,
@@ -120,6 +175,15 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const [petFeedback, setPetFeedback] = useState<string | null>(null);
   const [particlesPaused, setParticlesPaused] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [arrangeMode, setArrangeMode] = useState(false);
+  const [draggingItem, setDraggingItem] = useState<{
+    id: string;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    moved: boolean;
+    preview: FurniturePlacement;
+  } | null>(null);
 
   // Live stage geometry for room-image perspective projection
   const [stageSize, setStageSize] = useState({ width: 920, height: 800, viewportW: 1280 });
@@ -167,6 +231,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const lastPetTickRef = useRef(0);
   const lastToolTickRef = useRef(0);
   const lastBallCatchRef = useRef(0);
+  const lastDragEndAtRef = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
 
   const resolvedCatWidthPx = useMemo(
@@ -337,7 +402,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       quoteOverride?: string,
       facingRightOverride?: boolean,
     ) => {
-      const clampedX = Math.max(20, Math.min(82, target.xPct));
+      const clampedX = Math.max(10, Math.min(90, target.xPct));
       const dx = clampedX - catPosRef.current.xPct;
       if (facingRightOverride !== undefined) {
         setFacingRight(facingRightOverride);
@@ -445,14 +510,20 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           const sillImgX = 770 + Math.round(Math.random() * 80);
           moveCatToWindowsill(sillImgX, 'none', '「跳上窗台看看外面的雲朵和樹葉♪」');
         } else if (placedFurniture.includes('plush-cushion') && roll < 0.92) {
-          moveCatTo(ROOM_SPOTS.cushion, 'knead', false);
-        } else if (placedFurniture.includes('scratch-post')) {
+          const cushionPos = getFloorPlacement('plush-cushion');
           moveCatTo(
-            { xPct: stageSize.width < 640 ? 74 : 74.5, bottomPct: 14, scale: 0.88 },
+            { xPct: cushionPos.x, bottomPct: Math.max(8, cushionPos.y + 3), scale: 1.0 },
+            'knead',
+            false,
+          );
+        } else if (placedFurniture.includes('scratch-post')) {
+          const scratchTarget = getScratchPostCatTarget();
+          moveCatTo(
+            scratchTarget,
             'scratch-post',
             false,
             undefined,
-            true,
+            scratchTarget.facingRight,
           );
           sound.playScratch();
         } else {
@@ -813,18 +884,176 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     return null;
   }, [microAction, displayState?.pose]);
 
+  // Live floor & windowsill furniture placement resolver + pixel-calibrated cat targets
+  const getFloorItemSizePx = useCallback(
+    (id: keyof typeof DEFAULT_FLOOR_ITEMS) => {
+      const spec = DEFAULT_FLOOR_ITEMS[id];
+      const pct = stageSize.width < 640 ? spec.mobileWidthPct : spec.desktopWidthPct;
+      return Math.min(spec.maxPx, stageSize.width * pct);
+    },
+    [stageSize.width],
+  );
+
+  const getFloorPlacement = useCallback(
+    (id: keyof typeof DEFAULT_FLOOR_ITEMS): FurniturePlacement => {
+      if (draggingItem && draggingItem.id === id) {
+        return draggingItem.preview;
+      }
+      const spec = DEFAULT_FLOOR_ITEMS[id];
+      const base =
+        furnitureLayout?.[id] ?? (stageSize.width < 640 ? spec.mobile : spec.desktop);
+      const clampedX = Math.max(8, Math.min(92, base.x));
+      const maxFloor = clampFloorBottomPctForStage(
+        clampedX,
+        40,
+        stageSize.width,
+        stageSize.height,
+        getFloorItemSizePx(id),
+      );
+      return {
+        x: clampedX,
+        y: Math.max(4, Math.min(maxFloor, base.y)),
+      };
+    },
+    [draggingItem, furnitureLayout, stageSize.width, stageSize.height, getFloorItemSizePx],
+  );
+
+  const livePotImgX = useMemo(() => {
+    if (draggingItem?.id === 'succulent-pot') {
+      return draggingItem.preview.x;
+    }
+    const rawX = furnitureLayout?.['succulent-pot']?.x ?? SUCCULENT_POT_IMG_X;
+    return clampWindowsillImgX(rawX, stageSize.width, stageSize.height, 8);
+  }, [draggingItem, furnitureLayout, stageSize.width, stageSize.height]);
+
+  const getScratchPostCatTarget = useCallback(() => {
+    const postPos = getFloorPlacement('scratch-post');
+    const postWpx = getFloorItemSizePx('scratch-post');
+    const catScale = 0.88;
+    const catWpx = getCatWidthPx(stageSize.viewportW, catScale);
+    // Exact pixel reach: cat paws extend ~24% of cat sprite width toward the rope column
+    const offsetPct =
+      ((catWpx * 0.24 + postWpx * 0.12) / Math.max(1, stageSize.width)) * 100;
+    const standOnLeft = postPos.x >= 28;
+    return {
+      xPct: standOnLeft ? postPos.x - offsetPct : postPos.x + offsetPct,
+      bottomPct: Math.max(8, Math.min(20, postPos.y - 1)),
+      scale: catScale,
+      facingRight: standOnLeft,
+    };
+  }, [getFloorPlacement, getFloorItemSizePx, stageSize.viewportW, stageSize.width]);
+
+  const getSniffPotCatTarget = useCallback(() => {
+    const standRight = livePotImgX <= 740;
+    return {
+      imgX: standRight ? livePotImgX + 115 : livePotImgX - 115,
+      facingRight: !standRight,
+    };
+  }, [livePotImgX]);
+
+  const startFurnitureDrag = (
+    id: string,
+    currentPlacement: FurniturePlacement,
+    e: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    e.stopPropagation();
+    if (displayState?.isHidingInBox && id === 'cardboard-box') return;
+    if (tool !== 'pet' && !arrangeMode) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unsupported
+    }
+    setDraggingItem({
+      id,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      moved: false,
+      preview: currentPlacement,
+    });
+  };
+
+  const moveFurnitureDrag = (
+    id: string,
+    e: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    if (!draggingItem || draggingItem.id !== id || draggingItem.pointerId !== e.pointerId) {
+      return;
+    }
+    const dist = Math.hypot(
+      e.clientX - draggingItem.startClientX,
+      e.clientY - draggingItem.startClientY,
+    );
+    if (!draggingItem.moved && dist < 6) return;
+
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+    const bottomPct = ((rect.bottom - e.clientY) / rect.height) * 100;
+
+    let preview: FurniturePlacement;
+    if (id === 'succulent-pot') {
+      const rawImgX = stageToRoomImg(xPct, bottomPct, stageSize.width, stageSize.height).imgX;
+      const clampedImgX = clampWindowsillImgX(rawImgX, stageSize.width, stageSize.height, 8);
+      preview = { x: Math.round(clampedImgX), y: 0 };
+    } else {
+      const itemH = getFloorItemSizePx(id as keyof typeof DEFAULT_FLOOR_ITEMS);
+      const maxFloor = clampFloorBottomPctForStage(
+        xPct,
+        40,
+        stageSize.width,
+        stageSize.height,
+        itemH,
+      );
+      preview = {
+        x: Math.max(8, Math.min(92, Number(xPct.toFixed(1)))),
+        y: Math.max(4, Math.min(maxFloor, Number(bottomPct.toFixed(1)))),
+      };
+    }
+
+    setDraggingItem((prev) =>
+      prev && prev.id === id ? { ...prev, moved: true, preview } : prev,
+    );
+  };
+
+  const endFurnitureDrag = (
+    id: string,
+    e: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    if (!draggingItem || draggingItem.id !== id || draggingItem.pointerId !== e.pointerId) {
+      return;
+    }
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    if (draggingItem.moved) {
+      lastDragEndAtRef.current = Date.now();
+      onMoveFurniture?.(id, draggingItem.preview);
+      sound.playPop();
+    }
+    setDraggingItem(null);
+  };
+
   const { potSizePx, potPlacement } = useMemo(() => {
     const coverScale = getCoverTransform(stageSize.width, stageSize.height).scale;
     const sizePx = Math.round(Math.max(58, Math.min(stageSize.width * 0.165, 96 * coverScale)));
     const placement = getWindowsillSpritePlacement({
-      imgX: SUCCULENT_POT_IMG_X,
+      imgX: livePotImgX,
       stageW: stageSize.width,
       stageH: stageSize.height,
       spriteHeightPx: sizePx,
       kind: 'pot',
     });
     return { potSizePx: sizePx, potPlacement: placement };
-  }, [stageSize.width, stageSize.height]);
+  }, [livePotImgX, stageSize.width, stageSize.height]);
+
+  const yarnPos = getFloorPlacement('yarn-basket');
+  const postPos = getFloorPlacement('scratch-post');
+  const boxPos = getFloorPlacement('cardboard-box');
+  const cushionPos = getFloorPlacement('plush-cushion');
 
   return (
     <div
@@ -931,21 +1160,26 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         <span>{particlesPaused ? '開啟動態' : '暫停光塵'}</span>
       </button>
 
-      {/* Interactive Furniture Layer */}
+      {/* Interactive Furniture Layer (draggable anytime >= 6px or in arrangeMode) */}
       {placedFurniture.includes('succulent-pot') && (
         <button
           type="button"
-          title="點擊讓貓咪跳上窗台聞聞多肉盆栽"
+          title={arrangeMode ? '拖曳沿窗台移動多肉盆栽' : '點擊聞聞多肉盆栽（也可拖曳移動位置）'}
           aria-label="窗台多肉盆栽互動"
+          onPointerDown={(e) => startFurnitureDrag('succulent-pot', { x: livePotImgX, y: 0 }, e)}
+          onPointerMove={(e) => moveFurnitureDrag('succulent-pot', e)}
+          onPointerUp={(e) => endFurnitureDrag('succulent-pot', e)}
+          onPointerCancel={(e) => endFurnitureDrag('succulent-pot', e)}
           onClick={(e) => {
             e.stopPropagation();
-            if (!cat) return;
+            if (Date.now() - lastDragEndAtRef.current < 250 || arrangeMode || !cat) return;
+            const sniffTarget = getSniffPotCatTarget();
             sound.playBounce();
             moveCatToWindowsill(
-              SUCCULENT_POT_IMG_X + 115,
+              sniffTarget.imgX,
               'sniff',
               '「嗅嗅⋯⋯窗台的多肉植物長得胖嘟嘟的！」',
-              false,
+              sniffTarget.facingRight,
             );
             onInteractivePlay('furniture');
           }}
@@ -955,7 +1189,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             width: `${potSizePx}px`,
             height: `${potSizePx}px`,
           }}
-          className="absolute z-10 -translate-x-1/2 cursor-pointer rounded-2xl transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] active:scale-95"
+          className={`absolute touch-none -translate-x-1/2 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] ${
+            draggingItem?.id === 'succulent-pot'
+              ? 'z-30 scale-105 cursor-grabbing ring-2 ring-[#D97B34]'
+              : arrangeMode
+                ? 'z-25 cursor-grab ring-2 ring-dashed ring-[#D97B34]/80 bg-[#FFFDF9]/25'
+                : 'z-10 cursor-pointer transition-transform hover:scale-105 active:scale-95'
+          }`}
         >
           <span
             aria-hidden="true"
@@ -975,22 +1215,37 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       {placedFurniture.includes('scratch-post') && (
         <button
           type="button"
-          title="點擊讓貓咪過去磨爪子"
+          title={arrangeMode ? '拖曳在木地板上移動貓抓柱' : '點擊讓貓咪過來磨爪子（也可拖曳擺放）'}
           aria-label="原木麻繩貓抓柱互動"
+          onPointerDown={(e) => startFurnitureDrag('scratch-post', postPos, e)}
+          onPointerMove={(e) => moveFurnitureDrag('scratch-post', e)}
+          onPointerUp={(e) => endFurnitureDrag('scratch-post', e)}
+          onPointerCancel={(e) => endFurnitureDrag('scratch-post', e)}
           onClick={(e) => {
             e.stopPropagation();
-            if (!cat) return;
+            if (Date.now() - lastDragEndAtRef.current < 250 || arrangeMode || !cat) return;
+            const scratchTarget = getScratchPostCatTarget();
             sound.playScratch();
             moveCatTo(
-              { xPct: stageSize.width < 640 ? 74 : 74.5, bottomPct: 14, scale: 0.88 },
+              scratchTarget,
               'scratch-post',
               false,
               undefined,
-              true,
+              scratchTarget.facingRight,
             );
             onInteractivePlay('furniture');
           }}
-          className="absolute right-[1%] bottom-[14%] z-10 w-[21%] max-w-[175px] cursor-pointer rounded-2xl transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] active:scale-95 sm:right-[3.5%] sm:bottom-[15%] sm:w-[17%]"
+          style={{
+            left: `${postPos.x}%`,
+            bottom: `${postPos.y}%`,
+          }}
+          className={`absolute touch-none w-[21%] max-w-[175px] -translate-x-1/2 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] sm:w-[17%] ${
+            draggingItem?.id === 'scratch-post'
+              ? 'z-30 scale-105 cursor-grabbing ring-2 ring-[#D97B34]'
+              : arrangeMode
+                ? 'z-25 cursor-grab ring-2 ring-dashed ring-[#D97B34]/80 bg-[#FFFDF9]/20'
+                : 'z-10 cursor-pointer transition-transform hover:scale-105 active:scale-95'
+          }`}
         >
           <img
             src="./assets/items/scratch-post.webp"
@@ -1006,15 +1261,29 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       {placedFurniture.includes('yarn-basket') && (
         <button
           type="button"
-          title="點擊滾出一顆毛線球來追逐！"
+          title={arrangeMode ? '拖曳移動毛線球籃' : '點擊滾出一顆毛線球（也可拖曳移動位置）'}
           aria-label="暖色毛線球籃互動"
+          onPointerDown={(e) => startFurnitureDrag('yarn-basket', yarnPos, e)}
+          onPointerMove={(e) => moveFurnitureDrag('yarn-basket', e)}
+          onPointerUp={(e) => endFurnitureDrag('yarn-basket', e)}
+          onPointerCancel={(e) => endFurnitureDrag('yarn-basket', e)}
           onClick={(e) => {
             e.stopPropagation();
-            if (!cat) return;
+            if (Date.now() - lastDragEndAtRef.current < 250 || arrangeMode || !cat) return;
             setTool('ball');
-            launchBall(22, 24);
+            launchBall(Math.max(14, Math.min(86, yarnPos.x + 8)), yarnPos.y + 12);
           }}
-          className="absolute bottom-[13%] left-[2%] z-10 w-[21%] max-w-[156px] cursor-pointer rounded-2xl transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] active:scale-95 sm:bottom-[10%] sm:left-[9%] sm:w-[17%]"
+          style={{
+            left: `${yarnPos.x}%`,
+            bottom: `${yarnPos.y}%`,
+          }}
+          className={`absolute touch-none w-[21%] max-w-[156px] -translate-x-1/2 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] sm:w-[17%] ${
+            draggingItem?.id === 'yarn-basket'
+              ? 'z-30 scale-105 cursor-grabbing ring-2 ring-[#D97B34]'
+              : arrangeMode
+                ? 'z-25 cursor-grab ring-2 ring-dashed ring-[#D97B34]/80 bg-[#FFFDF9]/20'
+                : 'z-10 cursor-pointer transition-transform hover:scale-105 active:scale-95'
+          }`}
         >
           <img
             src="./assets/items/yarn-basket.webp"
@@ -1028,24 +1297,47 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       {placedFurniture.includes('cardboard-box') && (
         <button
           type="button"
-          title="點擊讓貓咪去玩秘密紙箱"
+          title={arrangeMode ? '拖曳移動秘密紙箱' : '點擊讓貓咪去玩秘密紙箱（也可拖曳移動位置）'}
           aria-label="秘密瓦楞紙箱互動"
+          onPointerDown={(e) => startFurnitureDrag('cardboard-box', boxPos, e)}
+          onPointerMove={(e) => moveFurnitureDrag('cardboard-box', e)}
+          onPointerUp={(e) => endFurnitureDrag('cardboard-box', e)}
+          onPointerCancel={(e) => endFurnitureDrag('cardboard-box', e)}
           onClick={(e) => {
             e.stopPropagation();
-            if (!cat) return;
+            if (Date.now() - lastDragEndAtRef.current < 250 || arrangeMode || !cat) return;
             sound.playPop();
             moveCatTo(
-              ROOM_SPOTS.box,
+              {
+                xPct: boxPos.x > 25 ? boxPos.x - 5 : boxPos.x + 5,
+                bottomPct: Math.max(8, Math.min(18, boxPos.y)),
+                scale: 0.88,
+              },
               'nuzzle',
               false,
               '「紙箱的味道讓人好安心，想鑽進去！」',
+              boxPos.x > catPosRef.current.xPct,
             );
             onInteractivePlay('furniture');
           }}
-          className={`absolute z-10 cursor-pointer rounded-2xl transition-all duration-500 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] active:scale-95 ${
+          style={
             displayState?.isHidingInBox
-              ? 'bottom-[19%] left-1/2 w-[48%] max-w-[260px] -translate-x-1/2 sm:bottom-[14%]'
-              : 'right-[22%] bottom-[19%] w-[19%] max-w-[175px] sm:right-[28%] sm:bottom-[15%] sm:w-[15%]'
+              ? undefined
+              : {
+                  left: `${boxPos.x}%`,
+                  bottom: `${boxPos.y}%`,
+                }
+          }
+          className={`absolute touch-none -translate-x-1/2 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] ${
+            displayState?.isHidingInBox
+              ? 'bottom-[19%] left-1/2 z-10 w-[48%] max-w-[260px] cursor-pointer sm:bottom-[14%]'
+              : `w-[19%] max-w-[175px] sm:w-[15%] ${
+                  draggingItem?.id === 'cardboard-box'
+                    ? 'z-30 scale-105 cursor-grabbing ring-2 ring-[#D97B34]'
+                    : arrangeMode
+                      ? 'z-25 cursor-grab ring-2 ring-dashed ring-[#D97B34]/80 bg-[#FFFDF9]/20'
+                      : 'z-10 cursor-pointer transition-transform hover:scale-105 active:scale-95'
+                }`
           }`}
         >
           <img
@@ -1060,16 +1352,38 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       {placedFurniture.includes('plush-cushion') && (
         <button
           type="button"
-          title="點擊讓貓咪走上軟綿坐墊踩奶"
+          title={arrangeMode ? '拖曳移動軟綿坐墊' : '點擊讓貓咪走上坐墊踩奶（也可拖曳移動位置）'}
           aria-label="日系軟綿坐墊互動"
+          onPointerDown={(e) => startFurnitureDrag('plush-cushion', cushionPos, e)}
+          onPointerMove={(e) => moveFurnitureDrag('plush-cushion', e)}
+          onPointerUp={(e) => endFurnitureDrag('plush-cushion', e)}
+          onPointerCancel={(e) => endFurnitureDrag('plush-cushion', e)}
           onClick={(e) => {
             e.stopPropagation();
-            if (!cat) return;
+            if (Date.now() - lastDragEndAtRef.current < 250 || arrangeMode || !cat) return;
             sound.playPurr();
-            moveCatTo(ROOM_SPOTS.cushion, 'knead', false);
+            moveCatTo(
+              {
+                xPct: cushionPos.x,
+                bottomPct: Math.max(8, cushionPos.y + 3),
+                scale: 1.0,
+              },
+              'knead',
+              false,
+            );
             onInteractivePlay('furniture');
           }}
-          className="absolute bottom-[6%] left-1/2 z-10 w-[44%] max-w-[290px] -translate-x-1/2 cursor-pointer rounded-2xl transition-transform hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] sm:bottom-[6%] sm:w-[34%]"
+          style={{
+            left: `${cushionPos.x}%`,
+            bottom: `${cushionPos.y}%`,
+          }}
+          className={`absolute touch-none w-[44%] max-w-[290px] -translate-x-1/2 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] sm:w-[34%] ${
+            draggingItem?.id === 'plush-cushion'
+              ? 'z-30 scale-[1.04] cursor-grabbing ring-2 ring-[#D97B34]'
+              : arrangeMode
+                ? 'z-25 cursor-grab ring-2 ring-dashed ring-[#D97B34]/80 bg-[#FFFDF9]/20'
+                : 'z-10 cursor-pointer transition-transform hover:scale-[1.03]'
+          }`}
         >
           <img
             src="./assets/items/plush-cushion.webp"
@@ -1187,11 +1501,14 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           <div
             key={`${microAction}-${actionNonce}`}
             className={`relative aspect-square w-full touch-none ${catAnimClass}`}
-            style={{
-              filter: displayState.hasSunlitAura
-                ? 'drop-shadow(0 0 22px rgba(255, 248, 212, 0.92))'
-                : 'drop-shadow(0 6px 8px rgba(58, 38, 22, 0.18))',
-            }}
+            style={
+              {
+                '--nb-dir': facingRight ? -1 : 1,
+                filter: displayState.hasSunlitAura
+                  ? 'drop-shadow(0 0 22px rgba(255, 248, 212, 0.92))'
+                  : 'drop-shadow(0 6px 8px rgba(58, 38, 22, 0.18))',
+              } as React.CSSProperties
+            }
           >
             <div
               className="relative h-full w-full transition-transform duration-300"
@@ -1344,6 +1661,41 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         </div>
       )}
 
+      {/* Arrange Mode Active Hint Banner */}
+      {arrangeMode && (
+        <div
+          className="pointer-events-auto absolute top-28 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-[#D97B34]/60 bg-[#FFFDF9]/95 px-3.5 py-1.5 text-xs font-bold text-[#4A3728] shadow-lg backdrop-blur-md lg:top-16"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <Move className="h-3.5 w-3.5 text-[#D97B34]" />
+          <span>拖曳傢俱即可自由移動位置</span>
+          {onResetFurnitureLayout && (
+            <button
+              type="button"
+              onClick={() => {
+                onResetFurnitureLayout();
+                sound.playPop();
+              }}
+              className="flex items-center gap-1 rounded-full bg-[#FAF2E7] px-2.5 py-0.5 text-[11px] font-bold text-[#9C5722] transition hover:bg-[#F3E2CE]"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>恢復預設</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setArrangeMode(false);
+              sound.playPop();
+            }}
+            className="flex items-center gap-0.5 rounded-full bg-[#D97B34] px-2.5 py-0.5 text-[11px] font-bold text-white transition hover:bg-[#C36823]"
+          >
+            <Check className="h-3 w-3" />
+            <span>完成</span>
+          </button>
+        </div>
+      )}
+
       {/* Desktop Quick Owner-Cat Interactive Toolbar (>= lg) */}
       {cat && (
         <div
@@ -1449,6 +1801,25 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           >
             <Sparkles className="h-3.5 w-3.5 text-[#C56E18]" />
             <span>擊掌</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setBall((b) => ({ ...b, active: false }));
+              setTool('pet');
+              setToolProgress(0);
+              setArrangeMode((v) => !v);
+              sound.playPop();
+            }}
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold transition ${
+              arrangeMode
+                ? 'bg-[#6F8F6B] text-white shadow-xs'
+                : 'text-[#5C4433] hover:bg-[#F3E7D8]'
+            }`}
+          >
+            <Move className="h-3.5 w-3.5" />
+            <span>佈置</span>
           </button>
         </div>
       )}
@@ -1704,6 +2075,43 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 <BookOpen className="h-4.5 w-4.5 text-[#7A9B76]" />
                 <span>手札相簿</span>
               </button>
+            </div>
+          )}
+
+          {placedFurniture.length > 0 && (
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#EFE3D3] pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setBall((b) => ({ ...b, active: false }));
+                  setTool('pet');
+                  setArrangeMode((v) => !v);
+                  setMobileMenuOpen(false);
+                  sound.playPop();
+                }}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-1.5 text-xs font-bold transition active:scale-95 ${
+                  arrangeMode
+                    ? 'bg-[#6F8F6B] text-white'
+                    : 'bg-[#FAF2E7] text-[#5C4433]'
+                }`}
+              >
+                <Move className="h-3.5 w-3.5" />
+                <span>{arrangeMode ? '結束傢俱佈置' : '移動擺設傢俱'}</span>
+              </button>
+              {furnitureLayout && Object.keys(furnitureLayout).length > 0 && onResetFurnitureLayout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetFurnitureLayout();
+                    sound.playPop();
+                    setMobileMenuOpen(false);
+                  }}
+                  className="flex items-center gap-1 rounded-2xl bg-[#FAF2E7] px-3 py-1.5 text-xs font-bold text-[#9C5722] transition active:scale-95"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>恢復預設</span>
+                </button>
+              )}
             </div>
           )}
         </div>

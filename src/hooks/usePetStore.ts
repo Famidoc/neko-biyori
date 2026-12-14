@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import type {
   CareActionType,
   CatBreedId,
+  FurniturePlacement,
   GiftRecord,
   PetZone,
   SaveData,
@@ -18,10 +19,12 @@ import {
   getActiveCat,
   performCare,
   petCat,
+  resetFurnitureLayout,
   rewardInteractivePlay,
   switchActiveCat,
   toggleAccessory,
   toggleFurniture,
+  updateFurniturePosition,
   type InteractivePlayKind,
 } from '../engine/actions';
 import { generateOfflineDiary } from '../engine/diary';
@@ -335,6 +338,18 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     [commitSave],
   );
 
+  const handleMoveFurniture = useCallback(
+    (id: string, placement: FurniturePlacement) => {
+      commitSave((prev) => updateFurniturePosition(prev, id, placement, Date.now()));
+    },
+    [commitSave],
+  );
+
+  const handleResetFurnitureLayout = useCallback(() => {
+    commitSave((prev) => resetFurnitureLayout(prev, Date.now()));
+    showToast('已將傢俱恢復為預設擺設 ✨');
+  }, [commitSave, showToast]);
+
   const handleCompleteMinigame = useCallback(
     (hits: number, maxCombo: number, toyMode: 'feather' | 'laser') => {
       const now = Date.now();
@@ -442,6 +457,8 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     handleToggleAccessory,
     handleBuyFurniture,
     handleToggleFurniture,
+    handleMoveFurniture,
+    handleResetFurnitureLayout,
     handleCompleteMinigame,
     handleInteractivePlay,
     handleImportSave,

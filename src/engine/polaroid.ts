@@ -1,6 +1,6 @@
 import { BREEDS } from '../data/breeds';
 import { CAT_ANCHORS } from '../data/catAnchors';
-import type { CatBreedId, CatPose, CatRecord, TimeOfDay } from '../data/types';
+import type { CatBreedId, CatPose, CatRecord, FurniturePlacement, TimeOfDay } from '../data/types';
 import { getWindowsillSpritePlacement, SUCCULENT_POT_IMG_X } from './roomProjection';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -41,6 +41,7 @@ function drawCover(
 function drawAccessoryOnCanvas(
   ctx: CanvasRenderingContext2D,
   breed: CatBreedId,
+  pose: CatPose,
   accId: string,
   size: number,
 ): void {
@@ -57,6 +58,19 @@ function drawAccessoryOnCanvas(
   ctx.save();
   ctx.translate(-size / 2, -size / 2);
   ctx.scale(s, s);
+  if (pose === 'sleeping') {
+    ctx.translate(0, 69);
+    ctx.scale(1, 0.91);
+  } else if (pose === 'eating') {
+    ctx.translate(384, 700);
+    ctx.rotate((-3.2 * Math.PI) / 180);
+    ctx.translate(-384, -700);
+  } else if (pose === 'playful') {
+    ctx.translate(0, -14);
+    ctx.translate(384, 680);
+    ctx.rotate((3.8 * Math.PI) / 180);
+    ctx.translate(-384, -680);
+  }
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
@@ -286,6 +300,7 @@ export interface PolaroidInput {
   pose: CatPose;
   timeOfDay: TimeOfDay;
   placedFurniture: string[];
+  furnitureLayout?: Record<string, FurniturePlacement>;
   lampOn: boolean;
   isChubbyOrange: boolean;
   hasNightEyes: boolean;
@@ -299,6 +314,7 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
     pose,
     timeOfDay,
     placedFurniture,
+    furnitureLayout,
     lampOn,
     isChubbyOrange,
     hasNightEyes,
@@ -343,23 +359,34 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
   }
 
   // 2. Placed furniture
+  const customPotX = furnitureLayout?.['succulent-pot']?.x ?? SUCCULENT_POT_IMG_X;
   const potPlaced = getWindowsillSpritePlacement({
-    imgX: SUCCULENT_POT_IMG_X,
+    imgX: customPotX,
     stageW: pw,
     stageH: ph,
     spriteHeightPx: 112,
     kind: 'pot',
   });
+  const floorSlot = (id: string, defX: number, defY: number, size: number) => {
+    const custom = furnitureLayout?.[id];
+    const xPct = custom ? custom.x : defX * 100;
+    const bottomPct = custom ? custom.y : (1 - defY) * 100;
+    return {
+      x: px + (xPct / 100) * pw,
+      y: py + ph - (bottomPct / 100) * ph - size / 2,
+      size,
+    };
+  };
   const furniturePlacements: Record<string, { x: number; y: number; size: number }> = {
     'succulent-pot': {
       x: px + (potPlaced.xPct / 100) * pw,
       y: py + ph - (potPlaced.bottomPct / 100) * ph - 112 / 2,
       size: 112,
     },
-    'scratch-post': { x: px + pw * 0.78, y: py + ph * 0.56, size: 220 },
-    'yarn-basket': { x: px + pw * 0.22, y: py + ph * 0.72, size: 155 },
-    'cardboard-box': { x: px + pw * 0.73, y: py + ph * 0.72, size: 210 },
-    'plush-cushion': { x: px + pw * 0.49, y: py + ph * 0.75, size: 270 },
+    'scratch-post': floorSlot('scratch-post', 0.85, 0.72, 220),
+    'yarn-basket': floorSlot('yarn-basket', 0.18, 0.82, 155),
+    'cardboard-box': floorSlot('cardboard-box', 0.66, 0.77, 210),
+    'plush-cushion': floorSlot('plush-cushion', 0.50, 0.84, 270),
   };
 
   for (const itemId of placedFurniture) {
@@ -388,7 +415,7 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
 
   // Accessories
   for (const accId of cat.equippedAccessories) {
-    drawAccessoryOnCanvas(ctx, cat.breed, accId, catSize);
+    drawAccessoryOnCanvas(ctx, cat.breed, pose, accId, catSize);
   }
 
   // Black cat glowing night eyes egg
