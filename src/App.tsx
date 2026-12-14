@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Cloud,
   CloudRain,
+  Download,
   Droplets,
   Fish,
   Flower2,
@@ -22,6 +23,7 @@ import {
   Utensils,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { BREEDS } from './data/breeds';
@@ -104,7 +106,27 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [photoRefreshKey, setPhotoRefreshKey] = useState(0);
   const [shutterFlash, setShutterFlash] = useState(false);
+  const [isCapturingPolaroid, setIsCapturingPolaroid] = useState(false);
+  const [latestPolaroidPreview, setLatestPolaroidPreview] = useState<{
+    url: string;
+    caption: string;
+    catName: string;
+    createdAt: number;
+    savedToAlbum: boolean;
+  } | null>(null);
   const sceneSnapshotRef = useRef<(() => LiveSceneSnapshot) | null>(null);
+
+  useEffect(() => {
+    if (!latestPolaroidPreview) return;
+    const prevUrl = latestPolaroidPreview.url;
+    const timer = window.setTimeout(() => {
+      setLatestPolaroidPreview(null);
+    }, 6500);
+    return () => {
+      window.clearTimeout(timer);
+      URL.revokeObjectURL(prevUrl);
+    };
+  }, [latestPolaroidPreview]);
 
   // Prompt first-time adoption gently if no cat yet
   useEffect(() => {
@@ -147,8 +169,13 @@ export function App() {
   }, [store, sound]);
 
   const handleTakePolaroid = useCallback(async () => {
-    if (!store.activeCat || !store.displayState) return;
-    sound.playShutter();
+    if (!store.activeCat || !store.displayState || isCapturingPolaroid) return;
+    setIsCapturingPolaroid(true);
+    try {
+      sound.playShutter();
+    } catch {
+      // ignore Web Audio block
+    }
     setShutterFlash(true);
     window.setTimeout(() => setShutterFlash(false), 260);
 
@@ -169,23 +196,48 @@ export function App() {
         hasNightEyes: store.displayState.hasNightEyes,
         nowMs: now,
       });
-      await savePolaroid({
-        id: `polaroid-${now}`,
-        catId: store.activeCat.id,
-        catName: store.activeCat.name,
-        breed: store.activeCat.breed,
+
+      let savedToAlbum = true;
+      try {
+        await savePolaroid({
+          id: `polaroid-${now}`,
+          catId: store.activeCat.id,
+          catName: store.activeCat.name,
+          breed: store.activeCat.breed,
+          caption,
+          timeOfDay,
+          createdAt: now,
+          blob,
+        });
+      } catch (dbErr) {
+        savedToAlbum = false;
+        console.warn('Polaroid IndexedDB save failed, falling back to instant preview:', dbErr);
+      }
+
+      const previewUrl = URL.createObjectURL(blob);
+      setLatestPolaroidPreview({
+        url: previewUrl,
         caption,
-        timeOfDay,
+        catName: store.activeCat.name,
         createdAt: now,
-        blob,
+        savedToAlbum,
       });
-      setPhotoRefreshKey((k) => k + 1);
-      store.handleRecordPhotoGoal();
-      store.showToast('咔嚓！已捕捉此刻實景收進相簿 📸');
-    } catch {
+
+      if (savedToAlbum) {
+        setPhotoRefreshKey((k) => k + 1);
+        store.handleRecordPhotoGoal();
+        store.showToast('咔嚓！已捕捉此刻實景收進相簿 📸');
+      } else {
+        store.handleRecordPhotoGoal();
+        store.showToast('咔嚓！已拍好實景拍立得，請點右下預覽卡直接下載 📸');
+      }
+    } catch (err) {
+      console.error('Polaroid capture failed:', err);
       store.showToast('拍照失敗，請稍後再試');
+    } finally {
+      setIsCapturingPolaroid(false);
     }
-  }, [store, timeOfDay, sound]);
+  }, [store, timeOfDay, sound, isCapturingPolaroid]);
 
   const companionCats = useMemo(() => {
     if (!(store.save.showCompanions ?? true)) return [];
@@ -252,7 +304,7 @@ export function App() {
           <button
             type="button"
             onClick={() => void updateServiceWorker(true)}
-            className="fixed top-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#D97B34] bg-[#4A3728]/95 px-4 py-1.5 text-xs font-bold text-[#FFFDF9] shadow-xl backdrop-blur-md transition hover:scale-105 lg:top-4"
+            className="fixed top-16 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#D97B34] bg-[#4A3728]/95 px-4 py-1.5 text-xs font-bold text-[#FFFDF9] shadow-xl backdrop-blur-md transition hover:scale-105 lg:top-16"
           >
             <RefreshCw className="h-3.5 w-3.5 text-[#FFD27D]" />
             <span>小屋有新裝飾與更新，點此立即套用 ✨</span>
@@ -363,7 +415,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void handleTakePolaroid()}
-                disabled={!store.activeCat}
+                disabled={!store.activeCat || isCapturingPolaroid}
                 aria-label="拍一張拍立得"
                 title="實景拍立得拍照"
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] disabled:opacity-45 sm:h-9 sm:w-9"
@@ -455,6 +507,55 @@ export function App() {
             </div>
           )}
         </div>
+
+        {/* Instant Floating Mini Polaroid Preview Card */}
+        {latestPolaroidPreview && (
+          <div
+            role="status"
+            aria-label="剛拍攝的拍立得預覽"
+            className="pointer-events-auto absolute right-3 bottom-24 z-40 flex w-[184px] flex-col gap-1.5 rounded-2xl border border-[#E5D3BD] bg-[#FFFDF9]/96 p-2 shadow-2xl backdrop-blur-md sm:right-4 sm:bottom-20 sm:w-[208px]"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate text-[11px] font-bold text-[#9C5722]">
+                📸 剛剛拍下的實景
+              </span>
+              <button
+                type="button"
+                onClick={() => setLatestPolaroidPreview(null)}
+                aria-label="關閉拍立得預覽"
+                className="flex h-5 w-5 items-center justify-center rounded-full bg-[#F3E7D8] text-[#5C4433] hover:bg-[#E7D4BE]"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+            <img
+              src={latestPolaroidPreview.url}
+              alt={latestPolaroidPreview.caption}
+              className="aspect-[900/1080] w-full rounded-xl border border-[#EFE3D3] object-contain bg-[#FDF9F2]"
+            />
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setLatestPolaroidPreview(null);
+                  setModal('album');
+                }}
+                className="flex-1 rounded-xl bg-[#D97B34] px-2.5 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#C36823]"
+              >
+                查看相簿
+              </button>
+              <a
+                href={latestPolaroidPreview.url}
+                download={`neko-biyori-${latestPolaroidPreview.catName}-${latestPolaroidPreview.createdAt}.png`}
+                aria-label="下載剛拍攝的拍立得"
+                title="下載圖檔"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#F3E7D8] text-[#4A3728] hover:bg-[#E7D4BE]"
+              >
+                <Download className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </div>
+        )}
 
         {/* Toast Feedback (positioned cleanly above bottom controls) */}
         {store.toast && (

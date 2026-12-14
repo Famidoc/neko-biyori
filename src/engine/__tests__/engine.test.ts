@@ -24,6 +24,7 @@ import { generateOfflineDiary } from '../diary';
 import {
   clampFloorBottomPctForStage,
   getCatWidthPx,
+  getWindowGlassProjection,
   getWindowsillSpritePlacement,
   isPointOnWindowsill,
   resolveSmartFloorPlacement,
@@ -395,5 +396,30 @@ describe('Neko Biyori Core Engine', () => {
     expect(merged.dailyProgress?.completedIds).toContain('care');
     expect(merged.dailyProgress?.completedIds).toContain('photo');
     expect(merged.companionDays).toBe(2);
+  });
+
+  it('projects outdoor window glass strictly inside curtains & windowsill across desktop and mobile', () => {
+    const desktop = getWindowGlassProjection(1200, 800);
+    expect(desktop.points).toHaveLength(4);
+    expect(desktop.clipPolygonCss).toContain('polygon(');
+    expect(desktop.bounds.width).toBeGreaterThan(250);
+    expect(desktop.bounds.height).toBeGreaterThan(150);
+    // Bottom glass edges must stay above windowsill top surface (~525 imgY)
+    const sillAtLeft = getWindowsillSpritePlacement({
+      imgX: 340,
+      stageW: 1200,
+      stageH: 800,
+      spriteHeightPx: 120,
+      kind: 'pot',
+    });
+    const sillYFromTop = 800 * (1 - sillAtLeft.surfaceBottomPct / 100);
+    expect(desktop.points[3].stageY).toBeLessThan(sillYFromTop);
+
+    const mobile = getWindowGlassProjection(390, 844);
+    expect(mobile.points).toHaveLength(4);
+    expect(mobile.bounds.minX).toBeGreaterThanOrEqual(0);
+    expect(mobile.bounds.minY).toBeGreaterThanOrEqual(0);
+    expect(mobile.bounds.width).toBeGreaterThan(100);
+    expect(mobile.bounds.height).toBeGreaterThan(150);
   });
 });

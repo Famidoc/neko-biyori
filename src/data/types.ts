@@ -136,6 +136,8 @@ export interface LiveCatSnapshot {
   xPct: number;
   bottomPct: number;
   scale: number;
+  surface?: 'floor' | 'windowsill';
+  sillImgX?: number;
   facingRight: boolean;
   isInsideBox: boolean;
   hasSunlitAura: boolean;

@@ -1010,8 +1010,10 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       const widthPx = getCatWidthPx(stageSize.viewportW, scale);
       let xPct = st.xPct;
       let bottomPct = st.bottomPct;
+      let sillImgX: number | undefined;
       if (st.surface === 'windowsill') {
         const clampedX = clampWindowsillImgX(st.sillImgX, stageSize.width, stageSize.height, 14);
+        sillImgX = clampedX;
         const placed = getWindowsillSpritePlacement({
           imgX: clampedX,
           stageW: stageSize.width,
@@ -1026,6 +1028,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       return {
         cat: comp,
         surface: st.surface,
+        sillImgX,
         xPct,
         bottomPct,
         scale,
@@ -1275,6 +1278,10 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   useEffect(() => {
     if (!sceneSnapshotRef) return;
     const baseCatWidthPx = Math.max(1, getCatWidthPx(stageSize.viewportW, 1));
+    const activeSillImgX =
+      !isInsideBox && catPos.surface === 'windowsill'
+        ? clampWindowsillImgX(catPos.sillImgX, stageSize.width, stageSize.height, 20)
+        : undefined;
     sceneSnapshotRef.current = () => ({
       stageWidth: stageSize.width,
       stageHeight: stageSize.height,
@@ -1288,6 +1295,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               xPct: isInsideBox ? activeBoxLeftPct : renderCatPos.xPct,
               bottomPct: isInsideBox ? peekCatBottomPct : renderCatPos.bottomPct,
               scale: isInsideBox ? peekCatWidthPx / baseCatWidthPx : renderCatPos.scale,
+              surface: isInsideBox ? 'floor' : catPos.surface,
+              sillImgX: activeSillImgX,
               facingRight,
               isInsideBox,
               hasSunlitAura: displayState.hasSunlitAura,
@@ -1301,6 +1310,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         xPct: c.xPct,
         bottomPct: c.bottomPct,
         scale: c.scale,
+        surface: c.surface,
+        sillImgX: c.sillImgX,
         facingRight: c.facingRight,
         isInsideBox: false,
         hasSunlitAura: false,
@@ -1317,6 +1328,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     cat,
     displayState,
     effectivePose,
+    catPos.surface,
+    catPos.sillImgX,
     renderCatPos.xPct,
     renderCatPos.bottomPct,
     renderCatPos.scale,
@@ -1374,8 +1387,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         className="pointer-events-none h-full w-full object-cover object-center transition-opacity duration-700"
       />
 
-      {/* Micro-weather particles (rain, sakura, fireflies) */}
-      <WindowWeatherOverlay weather={weather} paused={particlesPaused} />
+      {/* Micro-weather particles (rain, sakura, fireflies) clipped strictly to window glass */}
+      <WindowWeatherOverlay
+        weather={weather}
+        paused={particlesPaused}
+        stageWidth={stageSize.width}
+        stageHeight={stageSize.height}
+      />
 
       {/* Lamp-off cozy resting atmosphere (deep night indigo at night, soft drawn-curtain nap shade by day) */}
       {!lampOn && (

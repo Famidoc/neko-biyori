@@ -10,16 +10,42 @@ import type {
   TimeOfDay,
   WeatherMode,
 } from '../data/types';
-import { getWindowsillSpritePlacement, SUCCULENT_POT_IMG_X } from './roomProjection';
+import {
+  getWindowGlassProjection,
+  getWindowsillSpritePlacement,
+  SUCCULENT_POT_IMG_X,
+} from './roomProjection';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (/^https?:\/\//i.test(src)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`Failed to load image: ${src}`));
     img.src = src;
   });
+}
+
+async function loadCatSprite(breed: CatBreedId, pose: CatPose): Promise<HTMLImageElement> {
+  try {
+    return await loadImage(`./assets/cats/${breed}/${pose}.webp`);
+  } catch {
+    return loadImage(`./assets/cats/${breed}/idle.webp`);
+  }
+}
+
+function dataURLToBlob(dataUrl: string): Blob {
+  const [header, body] = dataUrl.split(',');
+  const mimeMatch = header?.match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+  const binary = atob(body ?? '');
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
 }
 
 function drawCover(
@@ -328,42 +354,59 @@ function drawWeatherToPolaroid(
   ph: number,
 ): void {
   if (weather === 'clear') return;
+  const proj = getWindowGlassProjection(pw, ph);
+  const gx = px + proj.bounds.minX;
+  const gy = py + proj.bounds.minY;
+  const gw = proj.bounds.width;
+  const gh = proj.bounds.height;
+
   ctx.save();
+  ctx.beginPath();
+  proj.points.forEach((pt, idx) => {
+    if (idx === 0) {
+      ctx.moveTo(px + pt.stageX, py + pt.stageY);
+    } else {
+      ctx.lineTo(px + pt.stageX, py + pt.stageY);
+    }
+  });
+  ctx.closePath();
+  ctx.clip();
+
   if (weather === 'rain') {
-    ctx.fillStyle = 'rgba(92, 115, 143, 0.16)';
-    ctx.fillRect(px, py, pw, ph);
-    ctx.strokeStyle = 'rgba(220, 235, 255, 0.72)';
+    ctx.fillStyle = 'rgba(92, 115, 143, 0.2)';
+    ctx.fillRect(gx, gy, gw, gh);
+    ctx.strokeStyle = 'rgba(220, 235, 255, 0.78)';
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
-    for (let i = 0; i < 26; i++) {
-      const rx = px + ((i * 67 + 40) % pw);
-      const ry = py + ((i * 53 + 30) % (ph * 0.72));
+    for (let i = 0; i < 24; i++) {
+      const rx = gx + ((i * 53 + 22) % gw);
+      const ry = gy + ((i * 39 + 14) % gh);
       ctx.beginPath();
       ctx.moveTo(rx, ry);
-      ctx.lineTo(rx - 8, ry + 26);
+      ctx.lineTo(rx - 7, ry + 24);
       ctx.stroke();
     }
   } else if (weather === 'sakura') {
     ctx.fillStyle = '#F7B7C8';
     ctx.strokeStyle = '#D98CA3';
     ctx.lineWidth = 1.2;
-    for (let i = 0; i < 16; i++) {
-      const sx = px + ((i * 97 + 55) % pw);
-      const sy = py + ((i * 61 + 40) % (ph * 0.75));
+    for (let i = 0; i < 14; i++) {
+      const sx = gx + ((i * 71 + 30) % gw);
+      const sy = gy + ((i * 43 + 18) % gh);
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate((i * 0.7) % Math.PI);
       ctx.beginPath();
-      ctx.ellipse(0, 0, 7, 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 6.5, 4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
     }
   } else if (weather === 'fireflies') {
     for (let i = 0; i < 14; i++) {
-      const fx = px + ((i * 89 + 70) % pw);
-      const fy = py + ph * 0.25 + ((i * 47) % (ph * 0.55));
-      ctx.fillStyle = 'rgba(255, 240, 153, 0.9)';
+      const fx = gx + ((i * 67 + 28) % gw);
+      const fy = gy + gh * 0.16 + ((i * 37) % (gh * 0.72));
+      ctx.fillStyle = 'rgba(255, 240, 153, 0.92)';
       ctx.shadowColor = '#FFE066';
       ctx.shadowBlur = 12;
       ctx.beginPath();
@@ -384,9 +427,23 @@ async function drawSnapshotCatToPolaroid(
   catSize: number,
   boxBounds?: { x: number; y: number; size: number },
 ): Promise<void> {
-  const catImg = await loadImage(`./assets/cats/${snap.cat.breed}/${snap.pose}.webp`);
-  const catCx = px + (snap.xPct / 100) * pw;
-  const catCy = py + ph - (snap.bottomPct / 100) * ph - catSize / 2;
+  const catImg = await loadCatSprite(snap.cat.breed, snap.pose);
+  let resolvedXPct = snap.xPct;
+  let resolvedBottomPct = snap.bottomPct;
+  if (snap.surface === 'windowsill' && typeof snap.sillImgX === 'number') {
+    const sillPlaced = getWindowsillSpritePlacement({
+      imgX: snap.sillImgX,
+      stageW: pw,
+      stageH: ph,
+      spriteHeightPx: catSize,
+      kind: 'cat',
+    });
+    resolvedXPct = sillPlaced.xPct;
+    resolvedBottomPct = sillPlaced.bottomPct;
+  }
+
+  const catCx = px + (resolvedXPct / 100) * pw;
+  const catCy = py + ph - (resolvedBottomPct / 100) * ph - catSize / 2;
 
   ctx.save();
   ctx.translate(catCx, catCy);
@@ -405,12 +462,12 @@ async function drawSnapshotCatToPolaroid(
 
   ctx.drawImage(catImg, -catSize / 2, -catSize / 2, catSize, catSize);
 
-  for (const accId of snap.cat.equippedAccessories) {
+  for (const accId of snap.cat.equippedAccessories ?? []) {
     drawAccessoryOnCanvas(ctx, snap.cat.breed, snap.pose, accId, catSize);
   }
 
-  if (snap.hasNightEyes) {
-    const anchor = CAT_ANCHORS[snap.cat.breed];
+  const anchor = CAT_ANCHORS[snap.cat.breed];
+  if (snap.hasNightEyes && anchor) {
     const s = catSize / 768;
     ctx.fillStyle = '#FFE066';
     ctx.shadowColor = '#FFD13B';
@@ -574,15 +631,19 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
 
   if (liveScene?.companions?.length) {
     for (const comp of liveScene.companions) {
-      await drawSnapshotCatToPolaroid(
-        ctx,
-        comp,
-        px,
-        py,
-        pw,
-        ph,
-        calcSnapshotCatSize(comp.scale),
-      );
+      try {
+        await drawSnapshotCatToPolaroid(
+          ctx,
+          comp,
+          px,
+          py,
+          pw,
+          ph,
+          calcSnapshotCatSize(comp.scale),
+        );
+      } catch (err) {
+        console.warn('Companion snapshot draw skipped:', err);
+      }
     }
   }
 
@@ -640,11 +701,15 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
   const d = new Date(nowMs);
   const dateStr = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
   const breedName = BREEDS[cat.breed].name;
+  const allCatNames =
+    liveScene?.companions && liveScene.companions.length > 0
+      ? [cat.name, ...liveScene.companions.map((c) => c.cat.name)].join('、')
+      : cat.name;
   const defaultCaption =
     input.caption ||
-    (isChubbyOrange
+    (isChubbyOrange && !(liveScene?.companions?.length)
       ? `今天也是圓滾滾又幸福的 ${cat.name}`
-      : `窗邊好時光，和 ${cat.name} 在一起的日常`);
+      : `窗邊好時光，和 ${allCatNames} 在一起的日常`);
 
   ctx.fillStyle = '#4A3728';
   ctx.font = '700 38px "Zen Maru Gothic", "Noto Sans TC", sans-serif';
@@ -665,10 +730,24 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
   ctx.fillText('貓咪日和 Neko Biyori', 58, 1024);
 
   const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error('Failed to export Polaroid PNG'))),
-      'image/png',
-    );
+    try {
+      canvas.toBlob(
+        (b) => {
+          if (b) {
+            resolve(b);
+          } else {
+            try {
+              resolve(dataURLToBlob(canvas.toDataURL('image/png')));
+            } catch {
+              reject(new Error('Failed to export Polaroid PNG'));
+            }
+          }
+        },
+        'image/png',
+      );
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error('Failed to export Polaroid PNG'));
+    }
   });
 
   return { blob, caption: defaultCaption };

@@ -137,7 +137,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
       className={`nb-dialog ${maxWidthClass}`}
       {...({ closedby: disableBackdropDismiss ? 'none' : 'any' } as Record<string, string>)}
     >
-      <div className="flex max-h-[88dvh] flex-col overflow-hidden rounded-3xl border border-[#E5D5C3] bg-[#FDF9F2]/95 shadow-2xl backdrop-blur-md">
+      <div className="flex max-h-[min(88dvh,840px)] flex-col overflow-hidden rounded-3xl border border-[#E5D5C3] bg-[#FDF9F2]/95 shadow-2xl backdrop-blur-md">
         <header className="flex items-center justify-between border-b border-[#EFE3D3] px-5 py-4">
           <div>
             <h2 id={titleId} className="text-lg font-bold tracking-wide text-[#4A3728] sm:text-xl">

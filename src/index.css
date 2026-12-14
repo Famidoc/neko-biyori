@@ -38,6 +38,7 @@ dialog.nb-dialog {
   max-width: min(94vw, 680px);
   max-height: min(90dvh, 860px);
   width: 100%;
+  overflow: hidden;
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
   transition-duration: 0.24s;
@@ -525,28 +526,28 @@ dialog.nb-dialog::backdrop {
 
 @keyframes nb-rain-fall {
   0% {
-    transform: translate3d(0, -18px, 0) rotate(14deg);
+    transform: translate3d(0, -14px, 0) rotate(14deg);
     opacity: 0;
   }
   20% {
     opacity: 0.78;
   }
   100% {
-    transform: translate3d(-44px, 210px, 0) rotate(14deg);
+    transform: translate3d(-32px, 165px, 0) rotate(14deg);
     opacity: 0;
   }
 }
 
 @keyframes nb-petal-drift {
   0% {
-    transform: translate3d(0, -10px, 0) rotate(0deg);
+    transform: translate3d(0, -8px, 0) rotate(0deg);
     opacity: 0;
   }
   18% {
     opacity: 0.88;
   }
   100% {
-    transform: translate3d(110px, 260px, 0) rotate(220deg);
+    transform: translate3d(64px, 175px, 0) rotate(220deg);
     opacity: 0;
   }
 }

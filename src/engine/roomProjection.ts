@@ -266,3 +266,95 @@ export function resolveSmartFloorPlacement(
   }
   return bestSpot;
 }
+
+/**
+ * Exact visible outdoor window glass quadrilateral in 1600x900 room image coordinates
+ * (strictly inside left sheer curtain, right curtain, top wooden sash, and bottom sash).
+ */
+export const WINDOW_GLASS_CORNERS_IMG: readonly [
+  RoomImgPoint,
+  RoomImgPoint,
+  RoomImgPoint,
+  RoomImgPoint,
+] = [
+  { imgX: 340, imgY: 128 },
+  { imgX: 920, imgY: 185 },
+  { imgX: 920, imgY: 488 },
+  { imgX: 340, imgY: 512 },
+];
+
+export interface WindowGlassPoint {
+  xPct: number;
+  topPct: number;
+  stageX: number;
+  stageY: number;
+}
+
+export interface WindowGlassProjection {
+  points: [WindowGlassPoint, WindowGlassPoint, WindowGlassPoint, WindowGlassPoint];
+  clipPolygonCss: string;
+  bounds: {
+    leftPct: number;
+    topPct: number;
+    widthPct: number;
+    heightPct: number;
+    minX: number;
+    minY: number;
+    width: number;
+    height: number;
+  };
+}
+
+/**
+ * Projects the outdoor window glass polygon onto any rendered cover-fit stage (or Polaroid canvas).
+ */
+export function getWindowGlassProjection(
+  stageW: number,
+  stageH: number,
+): WindowGlassProjection {
+  const w = Math.max(1, stageW);
+  const h = Math.max(1, stageH);
+  const { scale, offsetX, offsetY } = getCoverTransform(w, h);
+
+  const points = WINDOW_GLASS_CORNERS_IMG.map((pt) => {
+    const stageX = offsetX + pt.imgX * scale;
+    const stageY = offsetY + pt.imgY * scale;
+    return {
+      xPct: (stageX / w) * 100,
+      topPct: (stageY / h) * 100,
+      stageX,
+      stageY,
+    };
+  }) as [WindowGlassPoint, WindowGlassPoint, WindowGlassPoint, WindowGlassPoint];
+
+  const clipPolygonCss = `polygon(${points
+    .map((p) => `${p.xPct.toFixed(2)}% ${p.topPct.toFixed(2)}%`)
+    .join(', ')})`;
+
+  const rawMinX = Math.min(...points.map((p) => p.stageX));
+  const rawMaxX = Math.max(...points.map((p) => p.stageX));
+  const rawMinY = Math.min(...points.map((p) => p.stageY));
+  const rawMaxY = Math.max(...points.map((p) => p.stageY));
+
+  const minX = Math.max(0, Math.min(w, rawMinX));
+  const maxX = Math.max(minX, Math.min(w, rawMaxX));
+  const minY = Math.max(0, Math.min(h, rawMinY));
+  const maxY = Math.max(minY, Math.min(h, rawMaxY));
+  const width = Math.max(1, maxX - minX);
+  const height = Math.max(1, maxY - minY);
+
+  return {
+    points,
+    clipPolygonCss,
+    bounds: {
+      leftPct: (minX / w) * 100,
+      topPct: (minY / h) * 100,
+      widthPct: (width / w) * 100,
+      heightPct: (height / h) * 100,
+      minX,
+      minY,
+      width,
+      height,
+    },
+  };
+}
