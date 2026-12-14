@@ -26,8 +26,8 @@ export const ROOM_SPOTS: Record<RoomSpotId, RoomSpot> = {
   'left-sun': { id: 'left-sun', xPct: 30, bottomPct: 9, scale: 0.96, label: '左側暖陽區' },
   'right-floor': { id: 'right-floor', xPct: 68, bottomPct: 12, scale: 0.94, label: '右側木地板' },
   windowsill: { id: 'windowsill', xPct: 43, bottomPct: 36.2, scale: 0.72, label: '窗台風景區' },
-  box: { id: 'box', xPct: 72, bottomPct: 13, scale: 0.88, label: '秘密紙箱' },
-  'scratch-post': { id: 'scratch-post', xPct: 76, bottomPct: 15, scale: 0.9, label: '貓抓柱旁' },
+  box: { id: 'box', xPct: 68, bottomPct: 14, scale: 0.88, label: '秘密紙箱' },
+  'scratch-post': { id: 'scratch-post', xPct: 78, bottomPct: 14, scale: 0.9, label: '貓抓柱旁' },
   'yarn-basket': { id: 'yarn-basket', xPct: 26, bottomPct: 9.5, scale: 0.94, label: '毛線籃旁' },
   cushion: { id: 'cushion', xPct: 50, bottomPct: 9.5, scale: 1.0, label: '軟綿坐墊' },
 };

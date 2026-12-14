@@ -12,6 +12,15 @@ import {
   toggleFurniture,
 } from '../actions';
 import { generateOfflineDiary } from '../diary';
+import {
+  clampFloorBottomPctForStage,
+  getCatWidthPx,
+  getWindowsillSpritePlacement,
+  isPointOnWindowsill,
+  roomImgToStage,
+  SPRITE_BOTTOM_PAD_RATIO,
+  stageToRoomImg,
+} from '../roomProjection';
 import { mergeSaveData } from '../saveMerge';
 import { MIN_STAT_FLOOR, resolveCatDisplayState, simulateElapsedTime } from '../simulation';
 
@@ -227,5 +236,65 @@ describe('Neko Biyori Core Engine', () => {
     const nightNap = resolveCatDisplayState(tiredCat, 'night', false, null, t0 + 1000, false);
     expect(nightNap.pose).toBe('sleeping');
     expect(nightNap.hasNightEyes).toBe(true);
+  });
+
+  it('projects room image coordinates consistently across mobile, desktop, and ultrawide viewports', () => {
+    const viewports = [
+      { w: 390, h: 844 },
+      { w: 920, h: 800 },
+      { w: 1800, h: 800 },
+    ];
+
+    for (const vp of viewports) {
+      const stagePt = roomImgToStage(780, 540, vp.w, vp.h);
+      const roundTrip = stageToRoomImg(stagePt.xPct, stagePt.bottomPct, vp.w, vp.h);
+      expect(roundTrip.imgX).toBeCloseTo(780, 3);
+      expect(roundTrip.imgY).toBeCloseTo(540, 3);
+    }
+
+    // Windowsill slopes upward from left to right (larger imgX => higher bottomPct)
+    const leftSill = getWindowsillSpritePlacement({
+      imgX: 500,
+      stageW: 920,
+      stageH: 800,
+      spriteHeightPx: 200,
+      kind: 'cat',
+    });
+    const rightSill = getWindowsillSpritePlacement({
+      imgX: 850,
+      stageW: 920,
+      stageH: 800,
+      spriteHeightPx: 200,
+      kind: 'cat',
+    });
+    expect(rightSill.bottomPct).toBeGreaterThan(leftSill.bottomPct);
+
+    // Container bottomPct shifts down by sprite bottom transparent padding
+    const expectedPadPct = ((200 * SPRITE_BOTTOM_PAD_RATIO) / 800) * 100;
+    expect(leftSill.surfaceBottomPct - leftSill.bottomPct).toBeCloseTo(expectedPadPct, 4);
+
+    // Mobile right-side windowsill tap works where old hardcoded bounds failed
+    expect(isPointOnWindowsill(70, 46, 390, 844)).toBe(true);
+    expect(isPointOnWindowsill(50, 15, 390, 844)).toBe(false);
+
+    // Floor clamping keeps paws strictly below baseboard on both mobile and desktop
+    const mobileMaxFloor = clampFloorBottomPctForStage(
+      70,
+      40,
+      390,
+      844,
+      getCatWidthPx(390, 0.92),
+    );
+    expect(mobileMaxFloor).toBeLessThanOrEqual(22);
+    expect(mobileMaxFloor).toBeGreaterThanOrEqual(8);
+
+    const desktopMaxFloor = clampFloorBottomPctForStage(
+      20,
+      40,
+      920,
+      800,
+      getCatWidthPx(1280, 0.92),
+    );
+    expect(desktopMaxFloor).toBeLessThanOrEqual(20);
   });
 });

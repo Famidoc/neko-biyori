@@ -1,6 +1,7 @@
 import { BREEDS } from '../data/breeds';
 import { CAT_ANCHORS } from '../data/catAnchors';
 import type { CatBreedId, CatPose, CatRecord, TimeOfDay } from '../data/types';
+import { getWindowsillSpritePlacement, SUCCULENT_POT_IMG_X } from './roomProjection';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -342,8 +343,19 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
   }
 
   // 2. Placed furniture
+  const potPlaced = getWindowsillSpritePlacement({
+    imgX: SUCCULENT_POT_IMG_X,
+    stageW: pw,
+    stageH: ph,
+    spriteHeightPx: 112,
+    kind: 'pot',
+  });
   const furniturePlacements: Record<string, { x: number; y: number; size: number }> = {
-    'succulent-pot': { x: px + pw * 0.25, y: py + ph * 0.545, size: 112 },
+    'succulent-pot': {
+      x: px + (potPlaced.xPct / 100) * pw,
+      y: py + ph - (potPlaced.bottomPct / 100) * ph - 112 / 2,
+      size: 112,
+    },
     'scratch-post': { x: px + pw * 0.78, y: py + ph * 0.56, size: 220 },
     'yarn-basket': { x: px + pw * 0.22, y: py + ph * 0.72, size: 155 },
     'cardboard-box': { x: px + pw * 0.73, y: py + ph * 0.72, size: 210 },

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Brush,
   CircleDot,
@@ -11,13 +11,23 @@ import {
 } from 'lucide-react';
 import { CAT_ANCHORS } from '../data/catAnchors';
 import {
-  clampFloorBottomPct,
   MICRO_ACTION_META,
   ROOM_SPOTS,
   type CatMicroAction,
 } from '../data/catBehaviors';
 import type { CatPose, CatRecord, PetZone, TimeOfDay } from '../data/types';
 import type { InteractivePlayKind } from '../engine/actions';
+import {
+  clampFloorBottomPctForStage,
+  clampWindowsillImgX,
+  DEFAULT_CAT_SILL_IMG_X,
+  getCatWidthPx,
+  getCoverTransform,
+  getWindowsillSpritePlacement,
+  isPointOnWindowsill,
+  stageToRoomImg,
+  SUCCULENT_POT_IMG_X,
+} from '../engine/roomProjection';
 import type { CatDisplayState } from '../engine/simulation';
 import type { soundEngine } from '../engine/sound';
 import { AccessoryOverlay } from './AccessoryOverlay';
@@ -91,8 +101,23 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const [petFeedback, setPetFeedback] = useState<string | null>(null);
   const [particlesPaused, setParticlesPaused] = useState(false);
 
+  // Live stage geometry for room-image perspective projection
+  const [stageSize, setStageSize] = useState({ width: 920, height: 800, viewportW: 1280 });
+
   // Spatial position & autonomous micro-actions
-  const [catPos, setCatPos] = useState({ xPct: 50, bottomPct: 10, scale: 1.0 });
+  const [catPos, setCatPos] = useState<{
+    surface: 'floor' | 'windowsill';
+    xPct: number;
+    bottomPct: number;
+    scale: number;
+    sillImgX: number;
+  }>({
+    surface: 'floor',
+    xPct: 50,
+    bottomPct: 10,
+    scale: 1.0,
+    sillImgX: DEFAULT_CAT_SILL_IMG_X,
+  });
   const [facingRight, setFacingRight] = useState(false);
   const [microAction, setMicroAction] = useState<CatMicroAction>('none');
   const [actionNonce, setActionNonce] = useState(0);
@@ -123,10 +148,70 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const lastToolTickRef = useRef(0);
   const lastBallCatchRef = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
-  const catPosRef = useRef(catPos);
-  catPosRef.current = catPos;
+
+  const resolvedCatWidthPx = useMemo(
+    () => getCatWidthPx(stageSize.viewportW, catPos.scale),
+    [stageSize.viewportW, catPos.scale],
+  );
+
+  const renderCatPos = useMemo(() => {
+    if (catPos.surface === 'windowsill' && !displayState?.isHidingInBox) {
+      const clampedImgX = clampWindowsillImgX(
+        catPos.sillImgX,
+        stageSize.width,
+        stageSize.height,
+        20,
+      );
+      const placed = getWindowsillSpritePlacement({
+        imgX: clampedImgX,
+        stageW: stageSize.width,
+        stageH: stageSize.height,
+        spriteHeightPx: resolvedCatWidthPx,
+        kind: 'cat',
+      });
+      return {
+        xPct: placed.xPct,
+        bottomPct: placed.bottomPct,
+        scale: catPos.scale,
+      };
+    }
+    return {
+      xPct: catPos.xPct,
+      bottomPct: catPos.bottomPct,
+      scale: catPos.scale,
+    };
+  }, [catPos, displayState?.isHidingInBox, stageSize.width, stageSize.height, resolvedCatWidthPx]);
+
+  const catPosRef = useRef(renderCatPos);
+  catPosRef.current = renderCatPos;
   const ballRef = useRef(ball);
   ballRef.current = ball;
+
+  // Measure stage dimensions synchronously on mount & whenever stage or viewport resizes
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageSize({
+          width: rect.width,
+          height: rect.height,
+          viewportW: window.innerWidth,
+        });
+      }
+    };
+
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    window.addEventListener('resize', updateSize);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateSize);
+    };
+  }, []);
 
   // Clear transient micro-action & stale feedback when lamp state changes
   useEffect(() => {
@@ -156,7 +241,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   // Reset cat position cleanly when hiding in cardboard box
   useEffect(() => {
     if (displayState?.isHidingInBox) {
-      setCatPos({ xPct: 50, bottomPct: 19, scale: 0.92 });
+      setCatPos({
+        surface: 'floor',
+        xPct: 50,
+        bottomPct: 19,
+        scale: 0.92,
+        sillImgX: DEFAULT_CAT_SILL_IMG_X,
+      });
       setFacingRight(false);
       setMicroAction('none');
     }
@@ -225,16 +316,18 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       jump = false,
       quoteOverride?: string,
     ) => {
-      const clampedX = Math.max(22, Math.min(78, target.xPct));
+      const clampedX = Math.max(20, Math.min(80, target.xPct));
       const dx = clampedX - catPosRef.current.xPct;
       if (Math.abs(dx) > 3) {
         setFacingRight(dx > 0);
       }
-      setCatPos({
+      setCatPos((prev) => ({
+        ...prev,
+        surface: 'floor',
         xPct: clampedX,
         bottomPct: target.bottomPct,
         scale: target.scale,
-      });
+      }));
 
       const travelAction: CatMicroAction = jump ? 'jumping' : 'walking';
       triggerMicroAction(travelAction, quoteOverride);
@@ -247,6 +340,44 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       }
     },
     [triggerMicroAction],
+  );
+
+  const moveCatToWindowsill = useCallback(
+    (
+      targetImgX: number,
+      arrivalAction: CatMicroAction = 'none',
+      quoteOverride?: string,
+    ) => {
+      const sillScale = 0.72;
+      const clampedImgX = clampWindowsillImgX(targetImgX, stageSize.width, stageSize.height, 20);
+      const sillWidthPx = getCatWidthPx(stageSize.viewportW, sillScale);
+      const placed = getWindowsillSpritePlacement({
+        imgX: clampedImgX,
+        stageW: stageSize.width,
+        stageH: stageSize.height,
+        spriteHeightPx: sillWidthPx,
+        kind: 'cat',
+      });
+      const dx = placed.xPct - catPosRef.current.xPct;
+      if (Math.abs(dx) > 3) {
+        setFacingRight(dx > 0);
+      }
+      setCatPos({
+        surface: 'windowsill',
+        xPct: placed.xPct,
+        bottomPct: placed.bottomPct,
+        scale: sillScale,
+        sillImgX: clampedImgX,
+      });
+
+      triggerMicroAction('jumping', quoteOverride);
+      if (arrivalAction !== 'none') {
+        window.setTimeout(() => {
+          triggerMicroAction(arrivalAction, quoteOverride);
+        }, 680);
+      }
+    },
+    [stageSize.width, stageSize.height, stageSize.viewportW, triggerMicroAction],
   );
 
   // Autonomous life loop: stroll, jump to windowsill, knead cushion, scratch post, stretch, groom, yawn
@@ -279,7 +410,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           const pick = ROOM_SPOTS[spotIds[Math.floor(Math.random() * spotIds.length)]];
           moveCatTo(pick, 'none', false);
         } else if (roll < 0.84) {
-          moveCatTo(ROOM_SPOTS.windowsill, 'none', true, '「跳上窗台看看外面的雲朵和樹葉♪」');
+          const sillImgX = 770 + Math.round(Math.random() * 80);
+          moveCatToWindowsill(sillImgX, 'none', '「跳上窗台看看外面的雲朵和樹葉♪」');
         } else if (placedFurniture.includes('plush-cushion') && roll < 0.92) {
           moveCatTo(ROOM_SPOTS.cushion, 'knead', false);
         } else if (placedFurniture.includes('scratch-post')) {
@@ -301,6 +433,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     highFiveReady,
     placedFurniture,
     moveCatTo,
+    moveCatToWindowsill,
     triggerMicroAction,
     sound,
     actionNonce,
@@ -353,7 +486,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         const speed = 38; // % per sec
         const nextX = Math.max(16, Math.min(84, c.xPct + dir * speed * dt));
         setFacingRight(dir > 0);
-        setCatPos({ xPct: nextX, bottomPct: 11, scale: 1.0 });
+        setCatPos((prev) => ({
+          ...prev,
+          surface: 'floor',
+          xPct: nextX,
+          bottomPct: 11,
+          scale: 1.0,
+        }));
         if (microAction !== 'walking' && microAction !== 'jumping') {
           setMicroAction('walking');
         }
@@ -512,19 +651,22 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       setRipples((prev) => prev.filter((r) => r.id !== ripple.id));
     }, 950);
 
-    // Windowsill band vs wooden floor (strictly clamped to wooden floor perspective)
-    if (bottomPct >= 35 && bottomPct <= 60 && xPct >= 18 && xPct <= 64) {
+    // Windowsill band vs wooden floor (projected from 1600x900 room perspective)
+    if (isPointOnWindowsill(xPct, bottomPct, stageSize.width, stageSize.height)) {
+      const { imgX } = stageToRoomImg(xPct, bottomPct, stageSize.width, stageSize.height);
       sound.playBounce();
-      moveCatTo(
-        { xPct: Math.max(25, Math.min(57, xPct)), bottomPct: 36.2, scale: 0.72 },
-        'none',
-        true,
-        '「咻！穩穩跳上窗台陪你看風景～」',
-      );
+      moveCatToWindowsill(imgX, 'none', '「咻！穩穩跳上窗台陪你看風景～」');
     } else {
-      const targetBottom = clampFloorBottomPct(xPct, bottomPct);
+      const floorScale = bottomPct > 13 ? 0.92 : 1.0;
+      const targetBottom = clampFloorBottomPctForStage(
+        xPct,
+        bottomPct,
+        stageSize.width,
+        stageSize.height,
+        getCatWidthPx(stageSize.viewportW, floorScale),
+      );
       moveCatTo(
-        { xPct, bottomPct: targetBottom, scale: targetBottom > 13 ? 0.92 : 1.0 },
+        { xPct, bottomPct: targetBottom, scale: floorScale },
         'nuzzle',
         false,
         '「噠噠噠！主人叫我嗎？」',
@@ -624,6 +766,19 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     if (displayState?.pose === 'sleeping') return 'Zzz';
     return null;
   }, [microAction, displayState?.pose]);
+
+  const { potSizePx, potPlacement } = useMemo(() => {
+    const coverScale = getCoverTransform(stageSize.width, stageSize.height).scale;
+    const sizePx = Math.round(Math.max(58, Math.min(stageSize.width * 0.165, 96 * coverScale)));
+    const placement = getWindowsillSpritePlacement({
+      imgX: SUCCULENT_POT_IMG_X,
+      stageW: stageSize.width,
+      stageH: stageSize.height,
+      spriteHeightPx: sizePx,
+      kind: 'pot',
+    });
+    return { potSizePx: sizePx, potPlacement: placement };
+  }, [stageSize.width, stageSize.height]);
 
   return (
     <div
@@ -740,15 +895,20 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             e.stopPropagation();
             if (!cat) return;
             sound.playBounce();
-            moveCatTo(
-              { xPct: 35, bottomPct: 36.2, scale: 0.72 },
+            moveCatToWindowsill(
+              DEFAULT_CAT_SILL_IMG_X,
               'nuzzle',
-              true,
               '「嗅嗅⋯⋯窗台的多肉植物長得胖嘟嘟的！」',
             );
             onInteractivePlay('furniture');
           }}
-          className="absolute bottom-[37.4%] left-[21%] z-10 w-[14.5%] max-w-[106px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:bottom-[38.2%] sm:left-[25%]"
+          style={{
+            left: `${potPlacement.xPct}%`,
+            bottom: `${potPlacement.bottomPct}%`,
+            width: `${potSizePx}px`,
+            height: `${potSizePx}px`,
+          }}
+          className="absolute z-10 -translate-x-1/2 cursor-pointer transition-transform hover:scale-105 active:scale-95"
         >
           <span
             aria-hidden="true"
@@ -775,7 +935,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             moveCatTo(ROOM_SPOTS['scratch-post'], 'scratch-post', false);
             onInteractivePlay('furniture');
           }}
-          className="absolute right-[6%] bottom-[17%] z-10 w-[26%] max-w-[188px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:right-[12%]"
+          className="absolute right-[1%] bottom-[14%] z-10 w-[21%] max-w-[175px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:right-[6%] sm:bottom-[15%] sm:w-[18%]"
         >
           <img
             src="./assets/items/scratch-post.webp"
@@ -797,7 +957,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             setTool('ball');
             launchBall(22, 24);
           }}
-          className="absolute bottom-[12%] left-[5%] z-10 w-[24%] max-w-[164px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:left-[13%]"
+          className="absolute bottom-[13%] left-[2%] z-10 w-[21%] max-w-[156px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:bottom-[10%] sm:left-[9%] sm:w-[17%]"
         >
           <img
             src="./assets/items/yarn-basket.webp"
@@ -828,7 +988,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           className={`absolute z-10 cursor-pointer transition-all duration-500 hover:scale-105 active:scale-95 ${
             displayState?.isHidingInBox
               ? 'bottom-[19%] left-1/2 w-[48%] max-w-[260px] -translate-x-1/2 sm:bottom-[14%]'
-              : 'right-[4%] bottom-[21%] w-[26%] max-w-[190px] sm:right-[21%] sm:bottom-[13%]'
+              : 'right-[22%] bottom-[19%] w-[19%] max-w-[175px] sm:right-[23%] sm:bottom-[15%] sm:w-[17%]'
           }`}
         >
           <img
@@ -852,7 +1012,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             moveCatTo(ROOM_SPOTS.cushion, 'knead', false);
             onInteractivePlay('furniture');
           }}
-          className="absolute bottom-[6%] left-1/2 z-10 w-[56%] max-w-[310px] -translate-x-1/2 cursor-pointer transition-transform hover:scale-[1.03] sm:bottom-[7%]"
+          className="absolute bottom-[6%] left-1/2 z-10 w-[44%] max-w-[290px] -translate-x-1/2 cursor-pointer transition-transform hover:scale-[1.03] sm:bottom-[6%] sm:w-[34%]"
         >
           <img
             src="./assets/items/plush-cushion.webp"
@@ -887,11 +1047,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         <div
           className="absolute z-20 -translate-x-1/2"
           style={{
-            left: `${catPos.xPct}%`,
-            bottom: `${catPos.bottomPct}%`,
-            width: displayState.isHidingInBox
-              ? 'min(44%, 235px)'
-              : `calc(clamp(195px, 34vw, 330px) * ${catPos.scale})`,
+            left: `${renderCatPos.xPct}%`,
+            bottom: `${renderCatPos.bottomPct}%`,
+            width: displayState.isHidingInBox ? 'min(44%, 235px)' : `${resolvedCatWidthPx}px`,
             transition:
               'left 880ms cubic-bezier(0.32, 0.9, 0.42, 1), bottom 680ms cubic-bezier(0.25, 0.85, 0.4, 1), width 500ms ease',
           }}
@@ -899,9 +1057,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           {/* Speech / feedback bubble (clamped so it never clips off left/right viewport edges) */}
           <div
             className={`pointer-events-none absolute -top-11 z-30 w-max max-w-[240px] sm:-top-12 sm:max-w-[320px] ${
-              catPos.xPct < 30
+              renderCatPos.xPct < 30
                 ? 'left-0 translate-x-0'
-                : catPos.xPct > 70
+                : renderCatPos.xPct > 70
                   ? 'right-0 translate-x-0'
                   : 'left-1/2 -translate-x-1/2'
             }`}
