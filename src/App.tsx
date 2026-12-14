@@ -155,7 +155,9 @@ export function App() {
           timeOfDay={timeOfDay}
           lampOn={store.save.lampOn}
           placedFurniture={store.save.placedFurniture}
+          sound={sound}
           onPetZone={handlePetZone}
+          onInteractivePlay={store.handleInteractivePlay}
           onOpenAdopt={() => setModal('adopt')}
         />
 
@@ -313,10 +315,10 @@ export function App() {
           )}
         </div>
 
-        {/* Toast Feedback */}
+        {/* Toast Feedback (positioned cleanly above interactive toolbar) */}
         {store.toast && (
-          <div className="pointer-events-none fixed bottom-24 left-1/2 z-40 -translate-x-1/2 lg:bottom-8">
-            <div className="rounded-full border border-[#E5D3BD] bg-[#4A3728]/92 px-4 py-2 text-xs font-bold text-[#FDF9F2] shadow-lg backdrop-blur-sm sm:text-sm">
+          <div className="pointer-events-none fixed bottom-[136px] left-1/2 z-40 w-max max-w-[90vw] -translate-x-1/2 lg:bottom-20">
+            <div className="rounded-full border border-[#E5D3BD] bg-[#4A3728]/92 px-4 py-2 text-center text-xs font-bold text-[#FDF9F2] shadow-lg backdrop-blur-sm sm:text-sm">
               {store.toast}
             </div>
           </div>

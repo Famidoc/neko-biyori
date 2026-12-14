@@ -1,7 +1,23 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pause, Play, Sparkles } from 'lucide-react';
-import type { CatRecord, PetZone, TimeOfDay } from '../data/types';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Brush,
+  CircleDot,
+  Hand,
+  Megaphone,
+  Pause,
+  Play,
+  Sparkles,
+  Utensils,
+} from 'lucide-react';
+import {
+  MICRO_ACTION_META,
+  ROOM_SPOTS,
+  type CatMicroAction,
+} from '../data/catBehaviors';
+import type { CatPose, CatRecord, PetZone, TimeOfDay } from '../data/types';
+import type { InteractivePlayKind } from '../engine/actions';
 import type { CatDisplayState } from '../engine/simulation';
+import type { soundEngine } from '../engine/sound';
 import { AccessoryOverlay } from './AccessoryOverlay';
 
 interface FloatingParticle {
@@ -13,15 +29,36 @@ interface FloatingParticle {
   tone: 'rose' | 'amber' | 'sky';
 }
 
+interface PawRipple {
+  id: number;
+  xPct: number;
+  bottomPct: number;
+}
+
+interface YarnBallState {
+  active: boolean;
+  xPct: number;
+  bottomPct: number;
+  vx: number;
+  vy: number;
+  spin: number;
+}
+
+type InteractionTool = 'pet' | 'ball' | 'brush' | 'treat';
+
 interface RoomStageProps {
   cat: CatRecord | null;
   displayState: CatDisplayState | null;
   timeOfDay: TimeOfDay;
   lampOn: boolean;
   placedFurniture: string[];
+  sound: typeof soundEngine;
   onPetZone: (zone: PetZone) => {
     feedbackText: string;
     zoneOutcome: 'purr' | 'relax' | 'airplane-ears' | 'belly-trust';
+  } | null;
+  onInteractivePlay: (kind: InteractivePlayKind) => {
+    feedbackText: string;
   } | null;
   onOpenAdopt: () => void;
 }
@@ -41,58 +78,313 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   timeOfDay,
   lampOn,
   placedFurniture,
+  sound,
   onPetZone,
+  onInteractivePlay,
   onOpenAdopt,
 }) => {
   const [particles, setParticles] = useState<FloatingParticle[]>([]);
+  const [ripples, setRipples] = useState<PawRipple[]>([]);
   const [petFeedback, setPetFeedback] = useState<string | null>(null);
   const [particlesPaused, setParticlesPaused] = useState(false);
+
+  // Spatial position & autonomous micro-actions
+  const [catPos, setCatPos] = useState({ xPct: 50, bottomPct: 11, scale: 1.0 });
+  const [facingRight, setFacingRight] = useState(false);
+  const [microAction, setMicroAction] = useState<CatMicroAction>('none');
+  const [actionNonce, setActionNonce] = useState(0);
+  const [cursorTiltDeg, setCursorTiltDeg] = useState(0);
+
+  // Interactive tool mode & progress
+  const [tool, setTool] = useState<InteractionTool>('pet');
+  const [toolProgress, setToolProgress] = useState(0);
+  const [pointerPreview, setPointerPreview] = useState<{
+    x: number;
+    y: number;
+    visible: boolean;
+  }>({ x: 0, y: 0, visible: false });
+  const [highFiveReady, setHighFiveReady] = useState(false);
+  const [ball, setBall] = useState<YarnBallState>({
+    active: false,
+    xPct: 50,
+    bottomPct: 35,
+    vx: 0,
+    vy: 0,
+    spin: 0,
+  });
+
   const isPointerDownRef = useRef(false);
   const lastPetTickRef = useRef(0);
+  const lastToolTickRef = useRef(0);
+  const lastBallCatchRef = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
+  const catPosRef = useRef(catPos);
+  catPosRef.current = catPos;
+  const ballRef = useRef(ball);
+  ballRef.current = ball;
 
+  // Clear feedback bubble after timeout
   useEffect(() => {
     if (!petFeedback) return;
     const id = window.setTimeout(() => setPetFeedback(null), 2600);
     return () => window.clearTimeout(id);
   }, [petFeedback]);
 
+  // Clear micro-action after its natural duration
+  useEffect(() => {
+    if (microAction === 'none') return;
+    const meta = MICRO_ACTION_META[microAction];
+    const id = window.setTimeout(() => {
+      setMicroAction('none');
+    }, meta.durationMs);
+    return () => window.clearTimeout(id);
+  }, [microAction, actionNonce]);
+
+  // Reset cat position cleanly when hiding in cardboard box
+  useEffect(() => {
+    if (displayState?.isHidingInBox) {
+      setCatPos({ xPct: 50, bottomPct: 19, scale: 0.92 });
+      setFacingRight(false);
+      setMicroAction('none');
+    }
+  }, [displayState?.isHidingInBox]);
+
+  // High-five timeout if owner doesn't tap within 4.5s
+  useEffect(() => {
+    if (!highFiveReady) return;
+    const id = window.setTimeout(() => setHighFiveReady(false), 4500);
+    return () => window.clearTimeout(id);
+  }, [highFiveReady]);
+
   const spawnParticle = useCallback(
-    (clientX: number, clientY: number, zone: PetZone, outcome: string) => {
+    (clientX: number, clientY: number, text: string, tone: FloatingParticle['tone']) => {
       const rect = stageRef.current?.getBoundingClientRect();
       const x = rect ? clientX - rect.left : 180;
       const y = rect ? clientY - rect.top : 220;
-
-      let text = '♥';
-      let tone: FloatingParticle['tone'] = 'rose';
-      if (outcome === 'airplane-ears') {
-        text = '✈️ 害羞';
-        tone = 'sky';
-      } else if (outcome === 'belly-trust') {
-        text = '💖 翻肚';
-        tone = 'rose';
-      } else if (zone === 'head') {
-        text = Math.random() > 0.45 ? '♥' : '♪ 呼嚕';
-        tone = 'rose';
-      } else {
-        text = '✨ 舒服';
-        tone = 'amber';
-      }
 
       const particle: FloatingParticle = {
         id: Date.now() + Math.random(),
         x,
         y,
         text,
-        drift: Math.round((Math.random() - 0.5) * 34),
+        drift: Math.round((Math.random() - 0.5) * 38),
         tone,
       };
-      setParticles((prev) => [...prev.slice(-10), particle]);
+      setParticles((prev) => [...prev.slice(-12), particle]);
       window.setTimeout(() => {
         setParticles((prev) => prev.filter((p) => p.id !== particle.id));
       }, 1300);
     },
     [],
+  );
+
+  const spawnParticleAtStagePct = useCallback(
+    (xPct: number, bottomPct: number, text: string, tone: FloatingParticle['tone']) => {
+      const rect = stageRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const cx = rect.left + (rect.width * xPct) / 100;
+      const cy = rect.bottom - (rect.height * bottomPct) / 100 - 80;
+      spawnParticle(cx, cy, text, tone);
+    },
+    [spawnParticle],
+  );
+
+  const triggerMicroAction = useCallback((action: CatMicroAction, quoteOverride?: string) => {
+    setMicroAction(action);
+    setActionNonce((n) => n + 1);
+    if (action !== 'none') {
+      setPetFeedback(quoteOverride ?? MICRO_ACTION_META[action].quote);
+    }
+  }, []);
+
+  const moveCatTo = useCallback(
+    (
+      target: { xPct: number; bottomPct: number; scale: number },
+      arrivalAction: CatMicroAction = 'none',
+      jump = false,
+      quoteOverride?: string,
+    ) => {
+      const clampedX = Math.max(22, Math.min(78, target.xPct));
+      const dx = clampedX - catPosRef.current.xPct;
+      if (Math.abs(dx) > 3) {
+        setFacingRight(dx > 0);
+      }
+      setCatPos({
+        xPct: clampedX,
+        bottomPct: target.bottomPct,
+        scale: target.scale,
+      });
+
+      const travelAction: CatMicroAction = jump ? 'jumping' : 'walking';
+      triggerMicroAction(travelAction, quoteOverride);
+
+      if (arrivalAction !== 'none') {
+        const delay = jump ? 680 : 880;
+        window.setTimeout(() => {
+          triggerMicroAction(arrivalAction, quoteOverride);
+        }, delay);
+      }
+    },
+    [triggerMicroAction],
+  );
+
+  // Autonomous life loop: stroll, jump to windowsill, knead cushion, scratch post, stretch, groom, yawn
+  useEffect(() => {
+    if (!cat || !displayState) return;
+    if (
+      displayState.pose === 'sleeping' ||
+      displayState.isHidingInBox ||
+      tool !== 'pet' ||
+      ball.active ||
+      highFiveReady
+    ) {
+      return;
+    }
+
+    const scheduleNext = () => {
+      const delay = 8500 + Math.random() * 5500;
+      return window.setTimeout(() => {
+        if (isPointerDownRef.current || ballRef.current.active) return;
+
+        const roll = Math.random();
+        if (roll < 0.22) {
+          triggerMicroAction('stretch');
+        } else if (roll < 0.42) {
+          triggerMicroAction('groom');
+        } else if (roll < 0.56) {
+          triggerMicroAction('yawn');
+        } else if (roll < 0.72) {
+          const spotIds = ['center', 'left-sun', 'right-floor'] as const;
+          const pick = ROOM_SPOTS[spotIds[Math.floor(Math.random() * spotIds.length)]];
+          moveCatTo(pick, 'none', false);
+        } else if (roll < 0.84) {
+          moveCatTo(ROOM_SPOTS.windowsill, 'none', true, '「跳上窗台看看外面的雲朵和樹葉♪」');
+        } else if (placedFurniture.includes('plush-cushion') && roll < 0.92) {
+          moveCatTo(ROOM_SPOTS.cushion, 'knead', false);
+        } else if (placedFurniture.includes('scratch-post')) {
+          moveCatTo(ROOM_SPOTS['scratch-post'], 'scratch-post', false);
+          sound.playScratch();
+        } else {
+          triggerMicroAction('knead');
+        }
+      }, delay);
+    };
+
+    const timerId = scheduleNext();
+    return () => window.clearTimeout(timerId);
+  }, [
+    cat,
+    displayState,
+    tool,
+    ball.active,
+    highFiveReady,
+    placedFurniture,
+    moveCatTo,
+    triggerMicroAction,
+    sound,
+    actionNonce,
+  ]);
+
+  // 2D Physics loop for Yarn Ball chasing
+  useEffect(() => {
+    if (!ball.active || !cat) return;
+
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const b = { ...ballRef.current };
+      if (!b.active) return;
+
+      // Gravity & motion in percentage space
+      b.vy -= 145 * dt;
+      b.xPct += b.vx * dt;
+      b.bottomPct += b.vy * dt;
+      b.spin += b.vx * dt * 8;
+
+      if (b.xPct < 8) {
+        b.xPct = 8;
+        b.vx = Math.abs(b.vx) * 0.82;
+      } else if (b.xPct > 92) {
+        b.xPct = 92;
+        b.vx = -Math.abs(b.vx) * 0.82;
+      }
+
+      if (b.bottomPct < 10) {
+        b.bottomPct = 10;
+        if (Math.abs(b.vy) > 18) {
+          b.vy = Math.abs(b.vy) * 0.64;
+          b.vx *= 0.88;
+        } else {
+          b.vy = 0;
+          b.vx *= 0.94;
+        }
+      }
+
+      // Cat chases the ball horizontally
+      const c = catPosRef.current;
+      const dx = b.xPct - c.xPct;
+      if (Math.abs(dx) > 2.2) {
+        const dir = Math.sign(dx);
+        const speed = 38; // % per sec
+        const nextX = Math.max(16, Math.min(84, c.xPct + dir * speed * dt));
+        setFacingRight(dir > 0);
+        setCatPos({ xPct: nextX, bottomPct: 11, scale: 1.0 });
+        if (microAction !== 'walking' && microAction !== 'jumping') {
+          setMicroAction('walking');
+        }
+      }
+
+      // Catch & bat back check
+      const distX = Math.abs(b.xPct - catPosRef.current.xPct);
+      if (distX < 9.5 && b.bottomPct < 27 && now - lastBallCatchRef.current > 1500) {
+        lastBallCatchRef.current = now;
+        b.vy = 62 + Math.random() * 20;
+        b.vx = (Math.random() > 0.5 ? 1 : -1) * (24 + Math.random() * 26);
+        sound.playBounce();
+        sound.playMeow(1.18);
+        triggerMicroAction('jumping', '「喵哈哈！接到毛線球拍回去給你！」');
+        spawnParticleAtStagePct(b.xPct, b.bottomPct + 8, '🧶 撲抓！+2🐟', 'amber');
+        onInteractivePlay('ball-catch');
+      }
+
+      // Gently settle ball if stationary for long
+      if (b.bottomPct <= 10.5 && Math.abs(b.vx) < 1.8 && Math.abs(b.vy) < 1.8) {
+        b.vx = 0;
+        b.vy = 0;
+      }
+
+      ballRef.current = b;
+      setBall(b);
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [ball.active, cat, microAction, sound, triggerMicroAction, spawnParticleAtStagePct, onInteractivePlay]);
+
+  const launchBall = useCallback(
+    (xPct: number, bottomPct: number) => {
+      const clampedX = Math.max(14, Math.min(86, xPct));
+      const clampedBottom = Math.max(18, Math.min(72, bottomPct));
+      const vx = (clampedX < 50 ? 1 : -1) * (22 + Math.random() * 24);
+      const next: YarnBallState = {
+        active: true,
+        xPct: clampedX,
+        bottomPct: clampedBottom,
+        vx,
+        vy: 28,
+        spin: 0,
+      };
+      ballRef.current = next;
+      setBall(next);
+      sound.playBounce();
+      setPetFeedback('「喔喔！有會彈跳的毛線球！」');
+    },
+    [sound],
   );
 
   const triggerZone = useCallback(
@@ -105,23 +397,241 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       const res = onPetZone(zone);
       if (!res) return;
       setPetFeedback(res.feedbackText);
-      spawnParticle(clientX, clientY, zone, res.zoneOutcome);
+
+      if (res.zoneOutcome === 'airplane-ears') {
+        triggerMicroAction('startle', res.feedbackText);
+        spawnParticle(clientX, clientY, '✈️ 害羞', 'sky');
+      } else if (res.zoneOutcome === 'belly-trust') {
+        triggerMicroAction('nuzzle', res.feedbackText);
+        spawnParticle(clientX, clientY, '💖 翻肚', 'rose');
+      } else if (zone === 'head') {
+        triggerMicroAction('nuzzle', res.feedbackText);
+        spawnParticle(clientX, clientY, Math.random() > 0.45 ? '♥' : '♪ 呼嚕', 'rose');
+      } else {
+        triggerMicroAction('nuzzle', res.feedbackText);
+        spawnParticle(clientX, clientY, '✨ 舒服', 'amber');
+      }
     },
-    [onPetZone, spawnParticle],
+    [onPetZone, spawnParticle, triggerMicroAction],
   );
 
-  const catBreatheClass = !displayState
-    ? ''
-    : displayState.pose === 'sleeping'
-      ? 'nb-cat-breathe-sleep'
-      : displayState.pose === 'playful'
-        ? 'nb-cat-breathe-playful'
-        : 'nb-cat-breathe-idle';
+  const handleInteractiveToolOverCat = useCallback(
+    (clientX: number, clientY: number) => {
+      if (tool !== 'brush' && tool !== 'treat') return;
+      const now = Date.now();
+      if (now - lastToolTickRef.current < 150) return;
+      lastToolTickRef.current = now;
+
+      if (tool === 'treat') {
+        if (microAction !== 'chomp') {
+          setMicroAction('chomp');
+          setActionNonce((n) => n + 1);
+          setPetFeedback('「啊姆啊姆⋯⋯好好吃的肉泥！」');
+        }
+      } else if (microAction !== 'nuzzle') {
+        setMicroAction('nuzzle');
+        setActionNonce((n) => n + 1);
+        setPetFeedback('「呼嚕嚕⋯⋯梳毛好舒服喔♪」');
+      }
+
+      setToolProgress((prev) => {
+        const next = Math.min(100, prev + 22);
+        if (next >= 100) {
+          if (tool === 'brush') {
+            sound.playPurr(true);
+            spawnParticle(clientX, clientY, '✨ 蓬鬆亮晶晶 +4🐟', 'sky');
+            const res = onInteractivePlay('hand-brush');
+            if (res) setPetFeedback(res.feedbackText);
+          } else {
+            sound.playEat();
+            spawnParticle(clientX, clientY, '🍤 幸福完食！', 'amber');
+            const res = onInteractivePlay('hand-feed');
+            if (res) setPetFeedback(res.feedbackText);
+          }
+          return 0;
+        }
+        spawnParticle(
+          clientX,
+          clientY,
+          tool === 'brush' ? '✨' : '🍤',
+          tool === 'brush' ? 'sky' : 'amber',
+        );
+        return next;
+      });
+    },
+    [tool, microAction, sound, spawnParticle, onInteractivePlay],
+  );
+
+  const handleStageBackgroundClick = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!cat || !displayState || displayState.isHidingInBox) return;
+    // Ignore clicks originating on interactive buttons
+    if ((e.target as HTMLElement).closest('button')) return;
+
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+    const bottomPct = ((rect.bottom - e.clientY) / rect.height) * 100;
+
+    if (tool === 'ball') {
+      launchBall(xPct, bottomPct);
+      return;
+    }
+
+    if (tool !== 'pet') return;
+
+    // Spawn paw ripple at tap spot
+    const ripple: PawRipple = {
+      id: Date.now() + Math.random(),
+      xPct,
+      bottomPct,
+    };
+    setRipples((prev) => [...prev.slice(-4), ripple]);
+    window.setTimeout(() => {
+      setRipples((prev) => prev.filter((r) => r.id !== ripple.id));
+    }, 950);
+
+    // Windowsill band vs wooden floor
+    if (bottomPct >= 38 && bottomPct <= 60 && xPct >= 18 && xPct <= 64) {
+      sound.playBounce();
+      moveCatTo(
+        { xPct: Math.max(24, Math.min(58, xPct)), bottomPct: 41, scale: 0.72 },
+        'none',
+        true,
+        '「咻！跳上窗台陪你看風景～」',
+      );
+    } else {
+      const targetBottom = Math.max(9, Math.min(20, bottomPct));
+      moveCatTo(
+        { xPct, bottomPct: targetBottom, scale: targetBottom > 15 ? 0.92 : 1.0 },
+        'nuzzle',
+        false,
+        '「噠噠噠！主人叫我嗎？」',
+      );
+      sound.playPop();
+    }
+  };
+
+  const handleCallCat = () => {
+    if (!cat) return;
+    setBall((b) => ({ ...b, active: false }));
+    setTool('pet');
+    sound.playCall();
+    sound.playMeow();
+    const wasHigh = catPosRef.current.bottomPct > 25;
+    moveCatTo(ROOM_SPOTS.center, 'nuzzle', wasHigh, `「喵！${cat.name}馬上跑過來了♪」`);
+    onInteractivePlay('call');
+  };
+
+  const handleStartHighFive = () => {
+    if (!cat) return;
+    setBall((b) => ({ ...b, active: false }));
+    setTool('pet');
+    moveCatTo(ROOM_SPOTS.center, 'none', catPosRef.current.bottomPct > 25);
+    setHighFiveReady(true);
+    sound.playMeow(1.1);
+    setPetFeedback('「來擊掌吧！快點擊我的肉球手手 🐾」');
+  };
+
+  const handleConfirmHighFive = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setHighFiveReady(false);
+    sound.playHighFive();
+    triggerMicroAction('highfive');
+    spawnParticle(e.clientX, e.clientY, '✋ 擊掌成功！+3🐟', 'amber');
+    const res = onInteractivePlay('highfive');
+    if (res) setPetFeedback(res.feedbackText);
+  };
+
+  // Resolve effective pose & body animation class
+  const effectivePose: CatPose = useMemo(() => {
+    if (!displayState) return 'idle';
+    if (microAction === 'jumping' || microAction === 'highfive' || microAction === 'scratch-post') {
+      return 'playful';
+    }
+    if (microAction === 'chomp') return 'eating';
+    if (
+      microAction === 'groom' ||
+      microAction === 'knead' ||
+      microAction === 'nuzzle' ||
+      microAction === 'stretch'
+    ) {
+      return 'happy';
+    }
+    if (microAction === 'yawn') return 'sleeping';
+    return displayState.pose;
+  }, [displayState, microAction]);
+
+  const catAnimClass = useMemo(() => {
+    if (particlesPaused || !displayState) return '';
+    switch (microAction) {
+      case 'walking':
+        return 'nb-cat-walk-bob';
+      case 'jumping':
+        return 'nb-cat-jump';
+      case 'stretch':
+        return 'nb-cat-stretch';
+      case 'groom':
+        return 'nb-cat-groom';
+      case 'knead':
+        return 'nb-cat-knead';
+      case 'yawn':
+        return 'nb-cat-yawn';
+      case 'nuzzle':
+        return 'nb-cat-nuzzle';
+      case 'startle':
+        return 'nb-cat-startle';
+      case 'chomp':
+        return 'nb-cat-chomp';
+      case 'highfive':
+        return 'nb-cat-highfive';
+      case 'scratch-post':
+        return 'nb-cat-scratch';
+      default:
+        return displayState.pose === 'sleeping'
+          ? 'nb-cat-breathe-sleep'
+          : displayState.pose === 'playful'
+            ? 'nb-cat-breathe-playful'
+            : 'nb-cat-breathe-idle';
+    }
+  }, [particlesPaused, displayState, microAction]);
+
+  const moodBadge = useMemo(() => {
+    if (microAction !== 'none') return MICRO_ACTION_META[microAction].badge;
+    if (displayState?.pose === 'sleeping') return 'Zzz';
+    return null;
+  }, [microAction, displayState?.pose]);
 
   return (
     <div
       ref={stageRef}
-      className="relative h-full w-full select-none overflow-hidden bg-[#E7D8C5]"
+      className={`relative h-full w-full select-none overflow-hidden bg-[#E7D8C5] ${
+        tool === 'ball'
+          ? 'cursor-crosshair'
+          : tool === 'brush' || tool === 'treat'
+            ? 'cursor-none'
+            : ''
+      }`}
+      onPointerDown={handleStageBackgroundClick}
+      onPointerMove={(e) => {
+        const rect = stageRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+        const offset = (xPct - catPosRef.current.xPct) / 50;
+        setCursorTiltDeg(Math.max(-3.5, Math.min(3.5, offset * 3.5)));
+
+        if (tool === 'brush' || tool === 'treat') {
+          setPointerPreview({
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top,
+            visible: true,
+          });
+        }
+      }}
+      onPointerLeave={() => {
+        setCursorTiltDeg(0);
+        setPointerPreview((p) => ({ ...p, visible: false }));
+      }}
       onPointerUp={() => {
         isPointerDownRef.current = false;
       }}
@@ -134,7 +644,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         src={`./assets/rooms/${timeOfDay}.webp`}
         alt="溫馨日式窗邊房間"
         fetchPriority="high"
-        className="h-full w-full object-cover object-center transition-opacity duration-700"
+        draggable={false}
+        className="pointer-events-none h-full w-full object-cover object-center transition-opacity duration-700"
       />
 
       {/* Night lamp-off cozy darkness */}
@@ -167,10 +678,25 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         </div>
       )}
 
+      {/* Paw Ripples when clicking floor/windowsill */}
+      {ripples.map((r) => (
+        <span
+          key={r.id}
+          aria-hidden="true"
+          className="nb-paw-ripple pointer-events-none absolute z-10 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#FFF8EE]/85 bg-[#D97B34]/20 text-sm shadow-sm"
+          style={{ left: `${r.xPct}%`, bottom: `${r.bottomPct}%` }}
+        >
+          🐾
+        </span>
+      ))}
+
       {/* Motion pause toggle (WCAG 2.2.2) */}
       <button
         type="button"
-        onClick={() => setParticlesPaused((v) => !v)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setParticlesPaused((v) => !v);
+        }}
         aria-label={particlesPaused ? '開啟房間光塵動態' : '暫停房間光塵動態'}
         title={particlesPaused ? '開啟動態光塵' : '暫停動態光塵'}
         className="absolute right-3 bottom-3 z-20 hidden items-center gap-1 rounded-full bg-[#FDF9F2]/75 px-2.5 py-1 text-[11px] font-medium text-[#6B5340] shadow-sm backdrop-blur-sm transition hover:bg-[#FDF9F2] lg:inline-flex"
@@ -179,107 +705,276 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         <span>{particlesPaused ? '開啟動態' : '暫停光塵'}</span>
       </button>
 
-      {/* Placed Furniture Layer */}
+      {/* Interactive Furniture Layer */}
       {placedFurniture.includes('succulent-pot') && (
-        <img
-          src="./assets/items/succulent-pot.webp"
-          alt="窗台多肉盆栽"
-          className="pointer-events-none absolute top-[41%] left-[12%] z-10 w-[16%] max-w-[118px] drop-shadow-md sm:left-[15%]"
-        />
+        <button
+          type="button"
+          title="點擊讓貓咪跳上窗台聞聞多肉盆栽"
+          aria-label="窗台多肉盆栽互動"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!cat) return;
+            sound.playBounce();
+            moveCatTo(
+              { xPct: 31, bottomPct: 41, scale: 0.72 },
+              'nuzzle',
+              true,
+              '「嗅嗅⋯⋯窗台的多肉植物長得胖嘟嘟的！」',
+            );
+            onInteractivePlay('furniture');
+          }}
+          className="absolute top-[41%] left-[12%] z-10 w-[16%] max-w-[118px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:left-[15%]"
+        >
+          <img
+            src="./assets/items/succulent-pot.webp"
+            alt="窗台多肉盆栽"
+            draggable={false}
+            className="h-full w-full drop-shadow-md"
+          />
+        </button>
       )}
 
       {placedFurniture.includes('scratch-post') && (
-        <img
-          src="./assets/items/scratch-post.webp"
-          alt="原木麻繩貓抓柱"
-          className="pointer-events-none absolute right-[6%] bottom-[17%] z-10 w-[26%] max-w-[188px] drop-shadow-md sm:right-[12%]"
-        />
+        <button
+          type="button"
+          title="點擊讓貓咪過去磨爪子"
+          aria-label="原木麻繩貓抓柱互動"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!cat) return;
+            sound.playScratch();
+            moveCatTo(ROOM_SPOTS['scratch-post'], 'scratch-post', false);
+            onInteractivePlay('furniture');
+          }}
+          className="absolute right-[6%] bottom-[17%] z-10 w-[26%] max-w-[188px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:right-[12%]"
+        >
+          <img
+            src="./assets/items/scratch-post.webp"
+            alt="原木麻繩貓抓柱"
+            draggable={false}
+            className="h-full w-full drop-shadow-md"
+          />
+        </button>
       )}
 
       {placedFurniture.includes('yarn-basket') && (
-        <img
-          src="./assets/items/yarn-basket.webp"
-          alt="暖色毛線球籃"
-          className="pointer-events-none absolute bottom-[12%] left-[5%] z-10 w-[24%] max-w-[164px] drop-shadow-md sm:left-[13%]"
-        />
+        <button
+          type="button"
+          title="點擊滾出一顆毛線球來追逐！"
+          aria-label="暖色毛線球籃互動"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!cat) return;
+            setTool('ball');
+            launchBall(22, 24);
+          }}
+          className="absolute bottom-[12%] left-[5%] z-10 w-[24%] max-w-[164px] cursor-pointer transition-transform hover:scale-105 active:scale-95 sm:left-[13%]"
+        >
+          <img
+            src="./assets/items/yarn-basket.webp"
+            alt="暖色毛線球籃"
+            draggable={false}
+            className="h-full w-full drop-shadow-md"
+          />
+        </button>
       )}
 
       {placedFurniture.includes('cardboard-box') && (
-        <img
-          src="./assets/items/cardboard-box.webp"
-          alt="秘密瓦楞紙箱"
-          className={`pointer-events-none absolute z-10 drop-shadow-md transition-all duration-500 ${
+        <button
+          type="button"
+          title="點擊讓貓咪去玩秘密紙箱"
+          aria-label="秘密瓦楞紙箱互動"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!cat) return;
+            sound.playPop();
+            moveCatTo(
+              ROOM_SPOTS.box,
+              'nuzzle',
+              false,
+              '「紙箱的味道讓人好安心，想鑽進去！」',
+            );
+            onInteractivePlay('furniture');
+          }}
+          className={`absolute z-10 cursor-pointer transition-all duration-500 hover:scale-105 active:scale-95 ${
             displayState?.isHidingInBox
-              ? 'bottom-[11%] left-1/2 w-[48%] max-w-[260px] -translate-x-1/2'
-              : 'right-[4%] bottom-[10%] w-[27%] max-w-[190px] sm:right-[21%]'
+              ? 'bottom-[19%] left-1/2 w-[48%] max-w-[260px] -translate-x-1/2 sm:bottom-[14%]'
+              : 'right-[4%] bottom-[21%] w-[26%] max-w-[190px] sm:right-[21%] sm:bottom-[13%]'
           }`}
-        />
+        >
+          <img
+            src="./assets/items/cardboard-box.webp"
+            alt="秘密瓦楞紙箱"
+            draggable={false}
+            className="h-full w-full drop-shadow-md"
+          />
+        </button>
       )}
 
       {placedFurniture.includes('plush-cushion') && (
-        <img
-          src="./assets/items/plush-cushion.webp"
-          alt="日系軟綿坐墊"
-          className="pointer-events-none absolute bottom-[6%] left-1/2 z-10 w-[56%] max-w-[310px] -translate-x-1/2 drop-shadow-md sm:bottom-[7%]"
-        />
+        <button
+          type="button"
+          title="點擊讓貓咪走上軟綿坐墊踩奶"
+          aria-label="日系軟綿坐墊互動"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!cat) return;
+            sound.playPurr();
+            moveCatTo(ROOM_SPOTS.cushion, 'knead', false);
+            onInteractivePlay('furniture');
+          }}
+          className="absolute bottom-[6%] left-1/2 z-10 w-[56%] max-w-[310px] -translate-x-1/2 cursor-pointer transition-transform hover:scale-[1.03] sm:bottom-[7%]"
+        >
+          <img
+            src="./assets/items/plush-cushion.webp"
+            alt="日系軟綿坐墊"
+            draggable={false}
+            className="h-full w-full drop-shadow-md"
+          />
+        </button>
+      )}
+
+      {/* Bouncy Physics Yarn Ball */}
+      {ball.active && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute z-25 -translate-x-1/2 translate-y-1/2"
+          style={{
+            left: `${ball.xPct}%`,
+            bottom: `${ball.bottomPct}%`,
+          }}
+        >
+          <div
+            className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#7E3C26] bg-gradient-to-br from-[#F28C6E] to-[#D95B43] shadow-lg"
+            style={{ transform: `rotate(${ball.spin}deg)` }}
+          >
+            <span className="h-6 w-6 rounded-full border-2 border-dashed border-[#FFE8D6]/85" />
+          </div>
+        </div>
       )}
 
       {/* Active Cat Stage */}
       {cat && displayState ? (
         <div
-          className={`absolute left-1/2 z-20 -translate-x-1/2 transition-all duration-500 ${
-            displayState.isHidingInBox
-              ? 'bottom-[19%] w-[44%] max-w-[235px]'
-              : 'bottom-[10%] w-[64%] max-w-[340px] sm:bottom-[11%] sm:w-[42%] lg:w-[34%] lg:max-w-[330px]'
-          }`}
+          className="absolute z-20 -translate-x-1/2"
+          style={{
+            left: `${catPos.xPct}%`,
+            bottom: `${catPos.bottomPct}%`,
+            width: displayState.isHidingInBox
+              ? 'min(44%, 235px)'
+              : `calc(clamp(195px, 34vw, 330px) * ${catPos.scale})`,
+            transition:
+              'left 880ms cubic-bezier(0.32, 0.9, 0.42, 1), bottom 680ms cubic-bezier(0.25, 0.85, 0.4, 1), width 500ms ease',
+          }}
         >
-          {/* Speech / feedback bubble */}
-          <div className="pointer-events-none absolute -top-11 left-1/2 z-30 w-max max-w-[260px] -translate-x-1/2 sm:-top-12 sm:max-w-[320px]">
-            <div className="rounded-2xl border border-[#E6D4BF] bg-[#FFFDF9]/92 px-3.5 py-2 text-center text-xs font-medium text-[#4A3728] shadow-md backdrop-blur-sm sm:text-sm">
+          {/* Speech / feedback bubble (clamped so it never clips off left/right viewport edges) */}
+          <div
+            className={`pointer-events-none absolute -top-11 z-30 w-max max-w-[240px] sm:-top-12 sm:max-w-[320px] ${
+              catPos.xPct < 30
+                ? 'left-0 translate-x-0'
+                : catPos.xPct > 70
+                  ? 'right-0 translate-x-0'
+                  : 'left-1/2 -translate-x-1/2'
+            }`}
+          >
+            <div className="rounded-2xl border border-[#E6D4BF] bg-[#FFFDF9]/94 px-3.5 py-1.5 text-center text-xs font-medium text-[#4A3728] shadow-md backdrop-blur-sm sm:py-2 sm:text-sm">
               {petFeedback ?? displayState.quote}
             </div>
           </div>
 
-          {/* Cat Sprite Container with touch-none for smooth mobile rubbing */}
+          {/* Mood / Sleeping Zzz floating badge */}
+          {moodBadge && (
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute -top-3 right-[12%] z-30 rounded-full border border-[#EADBC8] bg-[#FFFDF9]/95 px-2 py-0.5 text-xs font-bold text-[#B85E18] shadow-sm ${
+                moodBadge === 'Zzz' && !particlesPaused ? 'nb-zzz-float' : ''
+              }`}
+            >
+              {moodBadge}
+            </div>
+          )}
+
+          {/* Brush / Treat Progress Meter */}
+          {(tool === 'brush' || tool === 'treat') && toolProgress > 0 && (
+            <div className="pointer-events-none absolute -bottom-2 left-1/2 z-30 w-28 -translate-x-1/2 rounded-full border border-[#E5D3BD] bg-[#FFFDF9]/95 p-1 shadow-md">
+              <div className="h-2 overflow-hidden rounded-full bg-[#F1E3D2]">
+                <div
+                  className="h-full rounded-full bg-[#D97B34] transition-all duration-150"
+                  style={{ width: `${toolProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Interactive High-Five Paw Target */}
+          {highFiveReady && (
+            <button
+              type="button"
+              onClick={handleConfirmHighFive}
+              className="absolute top-[42%] left-[12%] z-40 flex h-14 w-14 animate-bounce cursor-pointer items-center justify-center rounded-full border-2 border-[#D97B34] bg-[#FFF4E0]/95 text-2xl shadow-xl ring-4 ring-[#D97B34]/25 transition hover:scale-110 active:scale-90"
+              aria-label="點擊貓咪肉球完成擊掌"
+              title="啪！點擊肉球擊掌"
+            >
+              🐾
+            </button>
+          )}
+
+          {/* Cat Sprite Container with facing flip + physics micro-action + cursor lean */}
           <div
-            className={`relative aspect-square w-full touch-none ${
-              particlesPaused ? '' : catBreatheClass
-            }`}
+            key={`${microAction}-${actionNonce}`}
+            className={`relative aspect-square w-full touch-none ${catAnimClass}`}
             style={{
-              transform: displayState.isChubbyOrange
-                ? 'scaleX(1.10) scaleY(0.97)'
-                : undefined,
               filter: displayState.hasSunlitAura
                 ? 'drop-shadow(0 0 22px rgba(255, 248, 212, 0.92))'
                 : 'drop-shadow(0 12px 14px rgba(58, 38, 22, 0.24))',
             }}
           >
-            <img
-              src={`./assets/cats/${cat.breed}/${displayState.pose}.webp`}
-              alt={`${cat.name}`}
-              fetchPriority="high"
-              draggable={false}
-              className="pointer-events-none h-full w-full object-contain"
-            />
+            <div
+              className="relative h-full w-full transition-transform duration-300"
+              style={{
+                transform: [
+                  facingRight ? 'scaleX(-1)' : 'scaleX(1)',
+                  displayState.isChubbyOrange ? 'scaleX(1.10) scaleY(0.97)' : '',
+                  microAction === 'none' ? `rotate(${cursorTiltDeg}deg)` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' '),
+              }}
+            >
+              <img
+                src={`./assets/cats/${cat.breed}/${effectivePose}.webp`}
+                alt={`${cat.name}`}
+                fetchPriority="high"
+                draggable={false}
+                className="pointer-events-none h-full w-full object-contain"
+              />
 
-            <AccessoryOverlay
-              breed={cat.breed}
-              pose={displayState.pose}
-              equipped={cat.equippedAccessories}
-              hasNightEyes={displayState.hasNightEyes}
-            />
+              <AccessoryOverlay
+                breed={cat.breed}
+                pose={effectivePose}
+                equipped={cat.equippedAccessories}
+                hasNightEyes={displayState.hasNightEyes}
+              />
+            </div>
 
-            {/* Three interactive petting zones: head/chin, back, belly */}
+            {/* Three interactive petting zones (also handle brush & treat tools) */}
             <button
               type="button"
               aria-label="摸摸貓咪頭頂與下巴"
               className="absolute top-[12%] left-[24%] h-[28%] w-[44%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
               onPointerDown={(e) => {
+                e.stopPropagation();
                 isPointerDownRef.current = true;
-                triggerZone('head', e.clientX, e.clientY, false);
+                if (tool === 'brush' || tool === 'treat') {
+                  handleInteractiveToolOverCat(e.clientX, e.clientY);
+                } else {
+                  triggerZone('head', e.clientX, e.clientY, false);
+                }
               }}
               onPointerMove={(e) => {
-                if (isPointerDownRef.current) {
+                if (tool === 'brush' || tool === 'treat') {
+                  handleInteractiveToolOverCat(e.clientX, e.clientY);
+                } else if (isPointerDownRef.current) {
                   triggerZone('head', e.clientX, e.clientY, true);
                 }
               }}
@@ -290,11 +985,18 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               aria-label="輕撫貓咪背部"
               className="absolute top-[38%] left-[44%] h-[34%] w-[36%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
               onPointerDown={(e) => {
+                e.stopPropagation();
                 isPointerDownRef.current = true;
-                triggerZone('back', e.clientX, e.clientY, false);
+                if (tool === 'brush' || tool === 'treat') {
+                  handleInteractiveToolOverCat(e.clientX, e.clientY);
+                } else {
+                  triggerZone('back', e.clientX, e.clientY, false);
+                }
               }}
               onPointerMove={(e) => {
-                if (isPointerDownRef.current) {
+                if (tool === 'brush' || tool === 'treat') {
+                  handleInteractiveToolOverCat(e.clientX, e.clientY);
+                } else if (isPointerDownRef.current) {
                   triggerZone('back', e.clientX, e.clientY, true);
                 }
               }}
@@ -305,11 +1007,18 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               aria-label="摸摸貓咪肚子"
               className="absolute top-[46%] left-[24%] h-[30%] w-[26%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
               onPointerDown={(e) => {
+                e.stopPropagation();
                 isPointerDownRef.current = true;
-                triggerZone('belly', e.clientX, e.clientY, false);
+                if (tool === 'brush' || tool === 'treat') {
+                  handleInteractiveToolOverCat(e.clientX, e.clientY);
+                } else {
+                  triggerZone('belly', e.clientX, e.clientY, false);
+                }
               }}
               onPointerMove={(e) => {
-                if (isPointerDownRef.current) {
+                if (tool === 'brush' || tool === 'treat') {
+                  handleInteractiveToolOverCat(e.clientX, e.clientY);
+                } else if (isPointerDownRef.current) {
                   triggerZone('belly', e.clientX, e.clientY, true);
                 }
               }}
@@ -332,6 +1041,124 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               前往領養貓咪
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Floating Custom Brush / Puree Cursor */}
+      {(tool === 'brush' || tool === 'treat') && pointerPreview.visible && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute z-40 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#E5D3BD] bg-[#FFFDF9]/90 px-2.5 py-1.5 text-lg shadow-lg"
+          style={{ left: pointerPreview.x, top: pointerPreview.y }}
+        >
+          {tool === 'brush' ? '✨' : '🍤'}
+        </div>
+      )}
+
+      {/* Quick Owner-Cat Interactive Toolbar */}
+      {cat && (
+        <div
+          className="pointer-events-auto absolute bottom-[82px] left-1/2 z-30 flex w-max max-w-[calc(100%-12px)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/92 px-1.5 py-1 shadow-lg backdrop-blur-md sm:gap-1 sm:px-2.5 sm:py-1.5 lg:bottom-4"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setTool('pet');
+              setToolProgress(0);
+              setBall((b) => ({ ...b, active: false }));
+              sound.playPop();
+            }}
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-3 sm:text-xs ${
+              tool === 'pet'
+                ? 'bg-[#D97B34] text-white shadow-xs'
+                : 'text-[#5C4433] hover:bg-[#F3E7D8]'
+            }`}
+          >
+            <Hand className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <span>摸摸</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTool((t) => {
+                const next = t === 'ball' ? 'pet' : 'ball';
+                if (next === 'ball') launchBall(68, 42);
+                else setBall((b) => ({ ...b, active: false }));
+                return next;
+              });
+              setToolProgress(0);
+            }}
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-3 sm:text-xs ${
+              tool === 'ball'
+                ? 'bg-[#D97B34] text-white shadow-xs'
+                : 'text-[#5C4433] hover:bg-[#F3E7D8]'
+            }`}
+          >
+            <CircleDot className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <span>丟球</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setBall((b) => ({ ...b, active: false }));
+              setTool((t) => (t === 'brush' ? 'pet' : 'brush'));
+              setToolProgress(0);
+              sound.playPop();
+              setPetFeedback('「在貓咪身上來回滑動幫忙梳毛吧 ✨」');
+            }}
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-3 sm:text-xs ${
+              tool === 'brush'
+                ? 'bg-[#5E9AC7] text-white shadow-xs'
+                : 'text-[#5C4433] hover:bg-[#F3E7D8]'
+            }`}
+          >
+            <Brush className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <span>梳毛</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setBall((b) => ({ ...b, active: false }));
+              setTool((t) => (t === 'treat' ? 'pet' : 'treat'));
+              setToolProgress(0);
+              sound.playPop();
+              setPetFeedback('「把肉泥移到貓咪嘴邊親手餵牠吃！」');
+            }}
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-3 sm:text-xs ${
+              tool === 'treat'
+                ? 'bg-[#D95B43] text-white shadow-xs'
+                : 'text-[#5C4433] hover:bg-[#F3E7D8]'
+            }`}
+          >
+            <Utensils className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <span>餵泥</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCallCat}
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F3E7D8] sm:px-3 sm:text-xs"
+          >
+            <Megaphone className="h-3 w-3 text-[#D97B34] sm:h-3.5 sm:w-3.5" />
+            <span>叫過來</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleStartHighFive}
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-3 sm:text-xs ${
+              highFiveReady
+                ? 'bg-[#E5A93B] text-white shadow-xs'
+                : 'text-[#5C4433] hover:bg-[#F3E7D8]'
+            }`}
+          >
+            <Sparkles className="h-3 w-3 text-[#C56E18] sm:h-3.5 sm:w-3.5" />
+            <span>擊掌</span>
+          </button>
         </div>
       )}
 

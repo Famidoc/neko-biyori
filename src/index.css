@@ -192,4 +192,222 @@ dialog.nb-dialog::backdrop {
   .nb-pet-particle {
     animation: nb-particle-rise 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
+
+  .nb-cat-walk-bob {
+    transform-origin: center bottom;
+    animation: nb-walk-bob 0.32s ease-in-out infinite;
+  }
+
+  .nb-cat-jump {
+    transform-origin: center bottom;
+    animation: nb-jump 0.68s cubic-bezier(0.25, 0.9, 0.35, 1) forwards;
+  }
+
+  .nb-cat-stretch {
+    transform-origin: center bottom;
+    animation: nb-stretch 1.8s ease-in-out infinite;
+  }
+
+  .nb-cat-groom {
+    transform-origin: center bottom;
+    animation: nb-groom 0.72s ease-in-out infinite;
+  }
+
+  .nb-cat-knead {
+    transform-origin: center bottom;
+    animation: nb-knead 0.56s ease-in-out infinite;
+  }
+
+  .nb-cat-yawn {
+    transform-origin: center bottom;
+    animation: nb-yawn 1.7s ease-in-out infinite;
+  }
+
+  .nb-cat-nuzzle {
+    transform-origin: center bottom;
+    animation: nb-nuzzle 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .nb-cat-startle {
+    transform-origin: center bottom;
+    animation: nb-startle 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .nb-cat-chomp {
+    transform-origin: center bottom;
+    animation: nb-chomp 0.4s ease-in-out infinite;
+  }
+
+  .nb-cat-highfive {
+    transform-origin: center bottom;
+    animation: nb-highfive 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .nb-cat-scratch {
+    transform-origin: center bottom;
+    animation: nb-scratch 0.34s ease-in-out infinite;
+  }
+
+  .nb-zzz-float {
+    animation: nb-zzz-float 2.4s ease-out infinite;
+  }
+
+  .nb-paw-ripple {
+    animation: nb-paw-ripple 0.9s ease-out forwards;
+  }
+}
+
+@keyframes nb-walk-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.6deg) scaleY(1);
+  }
+  50% {
+    transform: translateY(-7px) rotate(1.8deg) scaleY(0.97);
+  }
+}
+
+@keyframes nb-jump {
+  0% {
+    transform: translateY(0) scaleY(0.92) scaleX(1.06);
+  }
+  40% {
+    transform: translateY(-34px) scaleY(1.05) scaleX(0.96);
+  }
+  82% {
+    transform: translateY(2px) scaleY(0.93) scaleX(1.05);
+  }
+  100% {
+    transform: translateY(0) scaleY(1) scaleX(1);
+  }
+}
+
+@keyframes nb-stretch {
+  0%,
+  100% {
+    transform: scaleX(1) scaleY(1) skewX(0deg);
+  }
+  45% {
+    transform: scaleX(1.12) scaleY(0.88) skewX(-4deg) translateY(3px);
+  }
+}
+
+@keyframes nb-groom {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  35% {
+    transform: rotate(-4.5deg) translateY(3px) scaleY(0.97);
+  }
+  70% {
+    transform: rotate(2deg) translateY(-1px);
+  }
+}
+
+@keyframes nb-knead {
+  0%,
+  100% {
+    transform: rotate(-2.5deg) scaleY(0.98) translateY(1px);
+  }
+  50% {
+    transform: rotate(2.5deg) scaleY(1.01) translateY(-2px);
+  }
+}
+
+@keyframes nb-yawn {
+  0%,
+  100% {
+    transform: scaleY(1) rotate(0deg);
+  }
+  40% {
+    transform: scaleY(1.05) scaleX(0.97) rotate(3deg) translateY(-3px);
+  }
+}
+
+@keyframes nb-nuzzle {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  35% {
+    transform: scaleX(1.06) scaleY(0.94) rotate(-5deg) translateY(2px);
+  }
+  70% {
+    transform: scaleX(0.98) scaleY(1.03) rotate(3deg) translateY(-2px);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes nb-startle {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-16px) scaleX(0.95) scaleY(1.06) rotate(4deg);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nb-chomp {
+  0%,
+  100% {
+    transform: scaleY(1) translateY(0);
+  }
+  50% {
+    transform: scaleY(0.94) scaleX(1.04) translateY(3px);
+  }
+}
+
+@keyframes nb-highfive {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  32% {
+    transform: translateY(-24px) rotate(-5deg) scale(1.05);
+  }
+  70% {
+    transform: translateY(3px) scaleY(0.93) scaleX(1.05);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nb-scratch {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(2deg) scaleY(1.03);
+  }
+}
+
+@keyframes nb-zzz-float {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.8);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(18px, -46px, 0) scale(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes nb-paw-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.6);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.35);
+    opacity: 0;
+  }
 }

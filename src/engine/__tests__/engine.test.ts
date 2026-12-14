@@ -7,6 +7,7 @@ import {
   createInitialSave,
   feedCat,
   petCat,
+  rewardInteractivePlay,
   toggleFurniture,
 } from '../actions';
 import { generateOfflineDiary } from '../diary';
@@ -154,5 +155,26 @@ describe('Neko Biyori Core Engine', () => {
     expect(merged.totalFishEarned).toBe(202); // 200 + 2 from petting
     const mergedTabby = merged.cats.find((c) => c.breed === 'tabby')!;
     expect(mergedTabby.intimacyXp).toBe(devA2.cats[0].intimacyXp);
+  });
+
+  it('rewards interactive play actions (highfive, ball-catch, hand-feed, hand-brush) with breed/night bonuses', () => {
+    const t0 = 1_700_000_000_000;
+    const { save } = adoptCat(createInitialSave(t0), 'black', '煤球', 'night', t0);
+
+    const hf = rewardInteractivePlay(save, 'highfive', 'night', t0 + 1000)!;
+    expect(hf.fishReward).toBe(3);
+    expect(hf.xpReward).toBe(Math.round(10 * 1.25));
+    expect(hf.save.fishCoins).toBe(63);
+
+    const ball = rewardInteractivePlay(hf.save, 'ball-catch', 'night', t0 + 2000)!;
+    expect(ball.fishReward).toBe(2);
+    expect(ball.save.fishCoins).toBe(65);
+
+    const feed = rewardInteractivePlay(ball.save, 'hand-feed', 'afternoon', t0 + 3000)!;
+    expect(feed.save.cats[0].stats.hunger).toBe(100);
+
+    const brush = rewardInteractivePlay(feed.save, 'hand-brush', 'afternoon', t0 + 4000)!;
+    expect(brush.fishReward).toBe(4);
+    expect(brush.save.cats[0].stats.cleanliness).toBe(100);
   });
 });

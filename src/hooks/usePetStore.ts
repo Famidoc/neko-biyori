@@ -18,9 +18,11 @@ import {
   getActiveCat,
   performCare,
   petCat,
+  rewardInteractivePlay,
   switchActiveCat,
   toggleAccessory,
   toggleFurniture,
+  type InteractivePlayKind,
 } from '../engine/actions';
 import { generateOfflineDiary } from '../engine/diary';
 import { mergeSaveData } from '../engine/saveMerge';
@@ -328,6 +330,22 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     [commitSave, timeOfDay, showToast],
   );
 
+  const handleInteractivePlay = useCallback(
+    (kind: InteractivePlayKind) => {
+      const now = Date.now();
+      setNowMs(now);
+      const res = rewardInteractivePlay(saveRef.current, kind, timeOfDay, now);
+      if (!res) return null;
+      commitSave(() => res.save);
+      setTransient(res.transient);
+      if (kind !== 'call' && kind !== 'furniture') {
+        showToast(res.feedbackText);
+      }
+      return res;
+    },
+    [commitSave, timeOfDay, showToast],
+  );
+
   const handleImportSave = useCallback(
     (imported: SaveData) => {
       const now = Date.now();
@@ -407,6 +425,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     handleBuyFurniture,
     handleToggleFurniture,
     handleCompleteMinigame,
+    handleInteractivePlay,
     handleImportSave,
     handleGoogleLogin,
     handleGoogleLogout,

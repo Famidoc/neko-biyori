@@ -556,3 +556,126 @@ export function completeMinigame(
     transient: { pose: 'playful', until: nowMs + 3000, reason: 'playful' },
   };
 }
+
+export type InteractivePlayKind =
+  | 'call'
+  | 'highfive'
+  | 'ball-catch'
+  | 'furniture'
+  | 'hand-feed'
+  | 'hand-brush';
+
+export interface InteractivePlayResult {
+  save: SaveData;
+  transient: TransientAction;
+  feedbackText: string;
+  fishReward: number;
+  xpReward: number;
+}
+
+export function rewardInteractivePlay(
+  save: SaveData,
+  kind: InteractivePlayKind,
+  timeOfDay: TimeOfDay,
+  nowMs: number = Date.now(),
+): InteractivePlayResult | null {
+  const cat = getActiveCat(save);
+  if (!cat) return null;
+
+  const breed = BREEDS[cat.breed];
+  const { level } = getIntimacyInfo(cat.intimacyXp);
+
+  const timeMult =
+    cat.breed === 'black' && (timeOfDay === 'evening' || timeOfDay === 'night')
+      ? breed.nightBonusMultiplier
+      : 1.0;
+  const starterMult = level === 1 ? breed.slowStarterMultiplier : 1.0;
+  const xpMult = breed.petXpMultiplier * timeMult * starterMult;
+
+  let hungerDelta = 0;
+  let cleanDelta = 0;
+  let moodDelta = 0;
+  let baseXp = 6;
+  let fishReward = 0;
+  let snackBoostDelta = 0;
+  let pose: TransientAction['pose'] = 'happy';
+  let reason: TransientAction['reason'] = 'purring';
+  let feedbackText = '';
+
+  switch (kind) {
+    case 'call':
+      moodDelta = 5;
+      baseXp = 5;
+      pose = 'happy';
+      reason = 'purring';
+      feedbackText = `${cat.name}聽到呼喚立刻跑過來蹭你了！`;
+      break;
+    case 'highfive':
+      moodDelta = 10;
+      baseXp = 10;
+      fishReward = 3;
+      pose = 'playful';
+      reason = 'playful';
+      feedbackText = `啪！和 ${cat.name} 擊掌成功！(+3 🐟)`;
+      break;
+    case 'ball-catch':
+      moodDelta = 8;
+      baseXp = 8;
+      fishReward = 2;
+      pose = 'playful';
+      reason = 'playful';
+      feedbackText = `${cat.name}飛撲接住毛線球踢回來了！(+2 🐟)`;
+      break;
+    case 'furniture':
+      moodDelta = 6;
+      baseXp = 5;
+      pose = 'playful';
+      reason = 'playful';
+      feedbackText = `${cat.name}開心地在家具旁玩耍！`;
+      break;
+    case 'hand-feed':
+      hungerDelta = 28 * breed.feedBonusMultiplier;
+      moodDelta = 14 * breed.feedBonusMultiplier;
+      baseXp = 12;
+      snackBoostDelta = 28;
+      pose = 'eating';
+      reason = 'eating';
+      feedbackText = `親手餵肉泥成功！${cat.name}吃得超滿足 ♥`;
+      break;
+    case 'hand-brush':
+      cleanDelta = 24;
+      moodDelta = 16;
+      baseXp = 12;
+      fishReward = 4;
+      pose = 'happy';
+      reason = 'purring';
+      feedbackText = `親手梳毛完成！毛髮蓬鬆發亮 (+4 🐟)`;
+      break;
+  }
+
+  const xpReward = Math.max(1, Math.round(baseXp * xpMult));
+  const updatedCat: CatRecord = {
+    ...cat,
+    stats: {
+      ...cat.stats,
+      hunger: clampStat(cat.stats.hunger + hungerDelta, 0, 100),
+      cleanliness: clampStat(cat.stats.cleanliness + cleanDelta, 0, 100),
+      mood: clampStat(cat.stats.mood + moodDelta * timeMult, 0, 100),
+    },
+    recentSnackBoost: clampStat(cat.recentSnackBoost + snackBoostDelta, 0, 100),
+    intimacyXp: cat.intimacyXp + xpReward,
+    updatedAt: nowMs,
+  };
+
+  return {
+    save: {
+      ...replaceCat(save, updatedCat, nowMs),
+      fishCoins: save.fishCoins + fishReward,
+      totalFishEarned: save.totalFishEarned + fishReward,
+    },
+    transient: { pose, until: nowMs + 2400, reason },
+    feedbackText,
+    fishReward,
+    xpReward,
+  };
+}
