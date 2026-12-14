@@ -16,16 +16,30 @@ export interface RoomSpot {
   label: string;
 }
 
+/**
+ * Coordinates calibrated against the 1600x900 room perspective (cats have 6.4% bottom padding):
+ * - Wooden windowsill surface sits at bottom 37.1%..40.7% -> container bottom 36.2% places paws squarely on the sill.
+ * - Wooden floor meets wall baseboard from bottom 17.6% (left) to 32% (right) -> keep floor spots safely below.
+ */
 export const ROOM_SPOTS: Record<RoomSpotId, RoomSpot> = {
-  center: { id: 'center', xPct: 50, bottomPct: 11, scale: 1.0, label: '地板中央' },
-  'left-sun': { id: 'left-sun', xPct: 30, bottomPct: 14, scale: 0.94, label: '左側暖陽區' },
-  'right-floor': { id: 'right-floor', xPct: 68, bottomPct: 14, scale: 0.94, label: '右側木地板' },
-  windowsill: { id: 'windowsill', xPct: 43, bottomPct: 41, scale: 0.72, label: '窗台風景區' },
-  box: { id: 'box', xPct: 74, bottomPct: 14, scale: 0.86, label: '秘密紙箱' },
-  'scratch-post': { id: 'scratch-post', xPct: 77, bottomPct: 18, scale: 0.9, label: '貓抓柱旁' },
-  'yarn-basket': { id: 'yarn-basket', xPct: 24, bottomPct: 15, scale: 0.92, label: '毛線籃旁' },
-  cushion: { id: 'cushion', xPct: 50, bottomPct: 12, scale: 1.0, label: '軟綿坐墊' },
+  center: { id: 'center', xPct: 50, bottomPct: 10, scale: 1.0, label: '地板中央' },
+  'left-sun': { id: 'left-sun', xPct: 30, bottomPct: 9, scale: 0.96, label: '左側暖陽區' },
+  'right-floor': { id: 'right-floor', xPct: 68, bottomPct: 12, scale: 0.94, label: '右側木地板' },
+  windowsill: { id: 'windowsill', xPct: 43, bottomPct: 36.2, scale: 0.72, label: '窗台風景區' },
+  box: { id: 'box', xPct: 72, bottomPct: 13, scale: 0.88, label: '秘密紙箱' },
+  'scratch-post': { id: 'scratch-post', xPct: 76, bottomPct: 15, scale: 0.9, label: '貓抓柱旁' },
+  'yarn-basket': { id: 'yarn-basket', xPct: 26, bottomPct: 9.5, scale: 0.94, label: '毛線籃旁' },
+  cushion: { id: 'cushion', xPct: 50, bottomPct: 9.5, scale: 1.0, label: '軟綿坐墊' },
 };
+
+/**
+ * Clamp floor Y coordinate so the cat's paws always rest on wooden floorboards
+ * and never float onto the back plaster wall.
+ */
+export function clampFloorBottomPct(xPct: number, rawBottomPct: number): number {
+  const maxFloor = Math.min(16, Math.max(9.5, 7 + xPct * 0.12));
+  return Math.max(8, Math.min(maxFloor, rawBottomPct));
+}
 
 export type CatMicroAction =
   | 'none'
@@ -39,7 +53,8 @@ export type CatMicroAction =
   | 'startle'
   | 'chomp'
   | 'highfive'
-  | 'scratch-post';
+  | 'scratch-post'
+  | 'call-wave';
 
 export interface MicroActionMeta {
   durationMs: number;
@@ -64,14 +79,14 @@ export const MICRO_ACTION_META: Record<Exclude<CatMicroAction, 'none'>, MicroAct
     quote: '「嗯——伸一個長長的大懶腰，筋骨都鬆開了！」',
   },
   groom: {
-    durationMs: 2600,
+    durationMs: 2800,
     badge: '✨',
-    quote: '「舔舔小手洗洗臉，保持漂漂亮亮♪」',
+    quote: '「舉起小手舔舔洗洗臉，保持漂漂亮亮♪」',
   },
   knead: {
     durationMs: 3000,
     badge: '🍞',
-    quote: '「踏踏踏⋯⋯正在幫主人揉軟綿綿麵包麵團！」',
+    quote: '「踏踏踏⋯⋯左右小腳交替幫主人揉軟綿綿麵包！」',
   },
   yawn: {
     durationMs: 2000,
@@ -79,14 +94,14 @@ export const MICRO_ACTION_META: Record<Exclude<CatMicroAction, 'none'>, MicroAct
     quote: '「哈啊～～有點想打盹又想再看你一眼⋯⋯」',
   },
   nuzzle: {
-    durationMs: 900,
+    durationMs: 950,
     badge: '♥',
-    quote: '「蹭蹭你的手心，最喜歡你了！」',
+    quote: '「蹭蹭你的手心，尾巴開心搖呀搖！」',
   },
   startle: {
-    durationMs: 750,
+    durationMs: 780,
     badge: '❗',
-    quote: '「呀！肚肚還有一點怕癢啦！」',
+    quote: '「呀！飛機耳啟動，肚肚還有一點怕癢啦！」',
   },
   chomp: {
     durationMs: 1400,
@@ -101,6 +116,11 @@ export const MICRO_ACTION_META: Record<Exclude<CatMicroAction, 'none'>, MicroAct
   'scratch-post': {
     durationMs: 2400,
     badge: '🪵',
-    quote: '「沙沙沙——抓柱超好抓，心情大解放！」',
+    quote: '「沙沙沙——伸出前掌抓抓柱子大解放！」',
+  },
+  'call-wave': {
+    durationMs: 1400,
+    badge: '👋',
+    quote: '「喵！揮揮小手手跟主人打招呼♪」',
   },
 };

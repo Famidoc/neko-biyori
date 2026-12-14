@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { clampFloorBottomPct, ROOM_SPOTS } from '../../data/catBehaviors';
 import {
   adoptCat,
   buyAccessory,
@@ -199,5 +200,13 @@ describe('Neko Biyori Core Engine', () => {
     expect(s4.cats[0].equippedAccessories).toContain('cape-cloak');
     expect(s4.cats[0].equippedAccessories).toContain('round-glasses');
     expect(s4.cats[0].equippedAccessories).not.toContain('beret-hat');
+  });
+
+  it('keeps windowsill and floor click coordinates grounded on wooden surfaces', () => {
+    expect(ROOM_SPOTS.windowsill.bottomPct).toBeCloseTo(36.2, 1);
+    expect(clampFloorBottomPct(20, 28)).toBeLessThanOrEqual(10);
+    expect(clampFloorBottomPct(50, 28)).toBeLessThanOrEqual(13.5);
+    expect(clampFloorBottomPct(75, 28)).toBeLessThanOrEqual(16);
+    expect(clampFloorBottomPct(30, 3)).toBe(8);
   });
 });
