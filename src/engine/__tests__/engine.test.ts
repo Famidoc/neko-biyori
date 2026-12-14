@@ -19,6 +19,7 @@ import {
   getCatWidthPx,
   getWindowsillSpritePlacement,
   isPointOnWindowsill,
+  resolveSmartFloorPlacement,
   roomImgToStage,
   SPRITE_BOTTOM_PAD_RATIO,
   stageToRoomImg,
@@ -328,5 +329,35 @@ describe('Neko Biyori Core Engine', () => {
 
     const reset = resetFurnitureLayout(merged, t0 + 9000);
     expect(reset.furnitureLayout).toEqual({});
+  });
+
+  it('auto-relocates new floor furniture to open spot when another dragged item covers its default', () => {
+    const placed = ['succulent-pot', 'plush-cushion', 'cardboard-box', 'scratch-post', 'yarn-basket'];
+
+    // Unobstructed -> default desktop spot
+    const normalYarn = resolveSmartFloorPlacement('yarn-basket', placed, {}, false);
+    expect(normalYarn).toEqual({ x: 17.5, y: 10 });
+
+    // Plush cushion dragged onto bottom-left covering yarn-basket default { x: 17.5, y: 10 }
+    const crowdedLayout = {
+      'plush-cushion': { x: 11, y: 6 },
+      'cardboard-box': { x: 85, y: 18 },
+      'scratch-post': { x: 75, y: 5 },
+    };
+    const smartYarn = resolveSmartFloorPlacement('yarn-basket', placed, crowdedLayout, false);
+    const distFromCushion = Math.hypot(
+      smartYarn.x - crowdedLayout['plush-cushion'].x,
+      (smartYarn.y - crowdedLayout['plush-cushion'].y) * 1.4,
+    );
+    expect(distFromCushion).toBeGreaterThanOrEqual(16);
+
+    // Explicit position for yarn-basket always wins
+    const explicitYarn = resolveSmartFloorPlacement(
+      'yarn-basket',
+      placed,
+      { ...crowdedLayout, 'yarn-basket': { x: 25, y: 9 } },
+      false,
+    );
+    expect(explicitYarn).toEqual({ x: 25, y: 9 });
   });
 });

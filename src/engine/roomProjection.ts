@@ -1,3 +1,5 @@
+import type { FurniturePlacement } from '../data/types';
+
 export const ROOM_IMG_WIDTH = 1600;
 export const ROOM_IMG_HEIGHT = 900;
 export const SPRITE_BOTTOM_PAD_RATIO = 0.0625;
@@ -166,4 +168,101 @@ export function clampFloorBottomPctForStage(
 
 export function getCatWidthPx(viewportW: number, scale: number): number {
   return Math.max(195, Math.min(330, viewportW * 0.34)) * scale;
+}
+
+export type FloorFurnitureId =
+  | 'yarn-basket'
+  | 'plush-cushion'
+  | 'cardboard-box'
+  | 'scratch-post';
+
+export const DEFAULT_FLOOR_PLACEMENTS: Record<
+  FloorFurnitureId,
+  { mobile: FurniturePlacement; desktop: FurniturePlacement }
+> = {
+  'yarn-basket': {
+    mobile: { x: 12.5, y: 13 },
+    desktop: { x: 17.5, y: 10 },
+  },
+  'plush-cushion': {
+    mobile: { x: 50, y: 6 },
+    desktop: { x: 50, y: 6 },
+  },
+  'cardboard-box': {
+    mobile: { x: 68.5, y: 19 },
+    desktop: { x: 64.5, y: 15 },
+  },
+  'scratch-post': {
+    mobile: { x: 88.5, y: 14 },
+    desktop: { x: 88, y: 15 },
+  },
+};
+
+const FLOOR_IDS: FloorFurnitureId[] = [
+  'yarn-basket',
+  'plush-cushion',
+  'cardboard-box',
+  'scratch-post',
+];
+
+const FLOOR_CANDIDATES: FurniturePlacement[] = [
+  { x: 27, y: 11 },
+  { x: 32, y: 14 },
+  { x: 64, y: 11 },
+  { x: 72, y: 12 },
+  { x: 18, y: 12 },
+  { x: 82, y: 12 },
+  { x: 46, y: 12 },
+];
+
+export function resolveSmartFloorPlacement(
+  itemId: FloorFurnitureId,
+  placedFurniture: string[],
+  furnitureLayout: Record<string, FurniturePlacement> | undefined,
+  isMobile: boolean,
+): FurniturePlacement {
+  const explicit = furnitureLayout?.[itemId];
+  if (explicit) {
+    return explicit;
+  }
+
+  const def = DEFAULT_FLOOR_PLACEMENTS[itemId][isMobile ? 'mobile' : 'desktop'];
+  const customOthers = FLOOR_IDS.filter(
+    (id) => id !== itemId && placedFurniture.includes(id) && furnitureLayout?.[id],
+  ).map((id) => furnitureLayout![id]);
+
+  const weightedDist = (a: FurniturePlacement, b: FurniturePlacement) =>
+    Math.hypot(a.x - b.x, (a.y - b.y) * 1.4);
+
+  const obstructed = customOthers.some((other) => weightedDist(def, other) < 16);
+  if (!obstructed) {
+    return def;
+  }
+
+  const allOtherPositions = FLOOR_IDS.filter(
+    (id) => id !== itemId && placedFurniture.includes(id),
+  ).map(
+    (id) =>
+      furnitureLayout?.[id] ??
+      DEFAULT_FLOOR_PLACEMENTS[id][isMobile ? 'mobile' : 'desktop'],
+  );
+
+  if (allOtherPositions.length === 0) {
+    return def;
+  }
+
+  // Also avoid center default cat standing zone (x: 50, y: 10) unless needed
+  const centerCatSpot: FurniturePlacement = { x: 50, y: 10 };
+  let bestSpot = def;
+  let bestScore = -1;
+  for (const cand of FLOOR_CANDIDATES) {
+    const minFurnDist = Math.min(...allOtherPositions.map((pos) => weightedDist(cand, pos)));
+    const catClearance = weightedDist(cand, centerCatSpot) * 0.65;
+    const score = Math.min(minFurnDist, catClearance);
+    if (score > bestScore) {
+      bestScore = score;
+      bestSpot = cand;
+    }
+  }
+  return bestSpot;
 }

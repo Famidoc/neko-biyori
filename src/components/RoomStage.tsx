@@ -41,6 +41,7 @@ import {
   getCoverTransform,
   getWindowsillSpritePlacement,
   isPointOnWindowsill,
+  resolveSmartFloorPlacement,
   stageToRoomImg,
   SUCCULENT_POT_IMG_X,
 } from '../engine/roomProjection';
@@ -899,9 +900,12 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       if (draggingItem && draggingItem.id === id) {
         return draggingItem.preview;
       }
-      const spec = DEFAULT_FLOOR_ITEMS[id];
-      const base =
-        furnitureLayout?.[id] ?? (stageSize.width < 640 ? spec.mobile : spec.desktop);
+      const base = resolveSmartFloorPlacement(
+        id,
+        placedFurniture,
+        furnitureLayout,
+        stageSize.width < 640,
+      );
       const clampedX = Math.max(8, Math.min(92, base.x));
       const maxFloor = clampFloorBottomPctForStage(
         clampedX,
@@ -915,7 +919,14 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         y: Math.max(4, Math.min(maxFloor, base.y)),
       };
     },
-    [draggingItem, furnitureLayout, stageSize.width, stageSize.height, getFloorItemSizePx],
+    [
+      draggingItem,
+      placedFurniture,
+      furnitureLayout,
+      stageSize.width,
+      stageSize.height,
+      getFloorItemSizePx,
+    ],
   );
 
   const livePotImgX = useMemo(() => {
@@ -1212,6 +1223,52 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         </button>
       )}
 
+      {/* Flat floor cushion renders underneath upright props (z-[9]) */}
+      {placedFurniture.includes('plush-cushion') && (
+        <button
+          type="button"
+          title={arrangeMode ? '拖曳移動軟綿坐墊' : '點擊讓貓咪走上坐墊踩奶（也可拖曳移動位置）'}
+          aria-label="日系軟綿坐墊互動"
+          onPointerDown={(e) => startFurnitureDrag('plush-cushion', cushionPos, e)}
+          onPointerMove={(e) => moveFurnitureDrag('plush-cushion', e)}
+          onPointerUp={(e) => endFurnitureDrag('plush-cushion', e)}
+          onPointerCancel={(e) => endFurnitureDrag('plush-cushion', e)}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (Date.now() - lastDragEndAtRef.current < 250 || arrangeMode || !cat) return;
+            sound.playPurr();
+            moveCatTo(
+              {
+                xPct: cushionPos.x,
+                bottomPct: Math.max(8, cushionPos.y + 3),
+                scale: 1.0,
+              },
+              'knead',
+              false,
+            );
+            onInteractivePlay('furniture');
+          }}
+          style={{
+            left: `${cushionPos.x}%`,
+            bottom: `${cushionPos.y}%`,
+          }}
+          className={`absolute touch-none w-[44%] max-w-[290px] -translate-x-1/2 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] sm:w-[34%] ${
+            draggingItem?.id === 'plush-cushion'
+              ? 'z-30 scale-[1.04] cursor-grabbing ring-2 ring-[#D97B34]'
+              : arrangeMode
+                ? 'z-25 cursor-grab ring-2 ring-dashed ring-[#D97B34]/80 bg-[#FFFDF9]/20'
+                : 'z-[9] cursor-pointer transition-transform hover:scale-[1.03]'
+          }`}
+        >
+          <img
+            src="./assets/items/plush-cushion.webp"
+            alt="日系軟綿坐墊"
+            draggable={false}
+            className="h-full w-full drop-shadow-md"
+          />
+        </button>
+      )}
+
       {placedFurniture.includes('scratch-post') && (
         <button
           type="button"
@@ -1244,7 +1301,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               ? 'z-30 scale-105 cursor-grabbing ring-2 ring-[#D97B34]'
               : arrangeMode
                 ? 'z-25 cursor-grab ring-2 ring-dashed ring-[#D97B34]/80 bg-[#FFFDF9]/20'
-                : 'z-10 cursor-pointer transition-transform hover:scale-105 active:scale-95'
+                : 'z-[12] cursor-pointer transition-transform hover:scale-105 active:scale-95'
           }`}
         >
           <img
@@ -1282,7 +1339,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               ? 'z-30 scale-105 cursor-grabbing ring-2 ring-[#D97B34]'
               : arrangeMode
                 ? 'z-25 cursor-grab ring-2 ring-dashed ring-[#D97B34]/80 bg-[#FFFDF9]/20'
-                : 'z-10 cursor-pointer transition-transform hover:scale-105 active:scale-95'
+                : 'z-[12] cursor-pointer transition-transform hover:scale-105 active:scale-95'
           }`}
         >
           <img
@@ -1330,64 +1387,19 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           }
           className={`absolute touch-none -translate-x-1/2 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] ${
             displayState?.isHidingInBox
-              ? 'bottom-[19%] left-1/2 z-10 w-[48%] max-w-[260px] cursor-pointer sm:bottom-[14%]'
+              ? 'bottom-[19%] left-1/2 z-[12] w-[48%] max-w-[260px] cursor-pointer sm:bottom-[14%]'
               : `w-[19%] max-w-[175px] sm:w-[15%] ${
                   draggingItem?.id === 'cardboard-box'
                     ? 'z-30 scale-105 cursor-grabbing ring-2 ring-[#D97B34]'
                     : arrangeMode
                       ? 'z-25 cursor-grab ring-2 ring-dashed ring-[#D97B34]/80 bg-[#FFFDF9]/20'
-                      : 'z-10 cursor-pointer transition-transform hover:scale-105 active:scale-95'
+                      : 'z-[12] cursor-pointer transition-transform hover:scale-105 active:scale-95'
                 }`
           }`}
         >
           <img
             src="./assets/items/cardboard-box.webp"
             alt="秘密瓦楞紙箱"
-            draggable={false}
-            className="h-full w-full drop-shadow-md"
-          />
-        </button>
-      )}
-
-      {placedFurniture.includes('plush-cushion') && (
-        <button
-          type="button"
-          title={arrangeMode ? '拖曳移動軟綿坐墊' : '點擊讓貓咪走上坐墊踩奶（也可拖曳移動位置）'}
-          aria-label="日系軟綿坐墊互動"
-          onPointerDown={(e) => startFurnitureDrag('plush-cushion', cushionPos, e)}
-          onPointerMove={(e) => moveFurnitureDrag('plush-cushion', e)}
-          onPointerUp={(e) => endFurnitureDrag('plush-cushion', e)}
-          onPointerCancel={(e) => endFurnitureDrag('plush-cushion', e)}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (Date.now() - lastDragEndAtRef.current < 250 || arrangeMode || !cat) return;
-            sound.playPurr();
-            moveCatTo(
-              {
-                xPct: cushionPos.x,
-                bottomPct: Math.max(8, cushionPos.y + 3),
-                scale: 1.0,
-              },
-              'knead',
-              false,
-            );
-            onInteractivePlay('furniture');
-          }}
-          style={{
-            left: `${cushionPos.x}%`,
-            bottom: `${cushionPos.y}%`,
-          }}
-          className={`absolute touch-none w-[44%] max-w-[290px] -translate-x-1/2 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34] sm:w-[34%] ${
-            draggingItem?.id === 'plush-cushion'
-              ? 'z-30 scale-[1.04] cursor-grabbing ring-2 ring-[#D97B34]'
-              : arrangeMode
-                ? 'z-25 cursor-grab ring-2 ring-dashed ring-[#D97B34]/80 bg-[#FFFDF9]/20'
-                : 'z-10 cursor-pointer transition-transform hover:scale-[1.03]'
-          }`}
-        >
-          <img
-            src="./assets/items/plush-cushion.webp"
-            alt="日系軟綿坐墊"
             draggable={false}
             className="h-full w-full drop-shadow-md"
           />
