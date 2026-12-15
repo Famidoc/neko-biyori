@@ -98,7 +98,7 @@ export async function pushSaveToCloud(uid: string, save: SaveData): Promise<void
   if (!db) return;
   const { doc, setDoc } = await import('firebase/firestore');
   const ref = doc(db, 'users', uid, 'petSave', 'v1');
-  await setDoc(ref, save, { merge: false });
+  await setDoc(ref, stripUndefined(save), { merge: false });
 }
 
 export async function pullSaveFromCloud(uid: string): Promise<SaveData | null> {
