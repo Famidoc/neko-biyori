@@ -26,6 +26,11 @@ import {
   ROOM_SPOTS,
   type CatMicroAction,
 } from '../data/catBehaviors';
+import {
+  AFFECTION_BUBBLE_QUOTES,
+  getIntimacyInfo,
+  SOULMATE_QUOTES,
+} from '../data/intimacy';
 import type {
   CatPose,
   CatRecord,
@@ -114,6 +119,7 @@ interface RoomStageProps {
   } | null;
   onInteractivePlay: (kind: InteractivePlayKind) => {
     feedbackText: string;
+    fishReward: number;
   } | null;
   onOpenAdopt: () => void;
 }
@@ -250,6 +256,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     visible: boolean;
   }>({ x: 0, y: 0, visible: false });
   const [highFiveReady, setHighFiveReady] = useState(false);
+  const [cuddleReady, setCuddleReady] = useState(false);
+  const [cuddleQuote, setCuddleQuote] = useState(AFFECTION_BUBBLE_QUOTES[0]);
   const [ball, setBall] = useState<YarnBallState>({
     active: false,
     xPct: 50,
@@ -447,12 +455,65 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     return () => window.clearInterval(id);
   }, [companionCats, particlesPaused, lampOn]);
 
+  const catIntimacyLevel = useMemo(
+    () => (cat ? getIntimacyInfo(cat.intimacyXp).level : 1),
+    [cat],
+  );
+
   // High-five timeout if owner doesn't tap within 4.5s
   useEffect(() => {
     if (!highFiveReady) return;
     const id = window.setTimeout(() => setHighFiveReady(false), 4500);
     return () => window.clearTimeout(id);
   }, [highFiveReady]);
+
+  // Lv.8+ active cuddle solicitation bubble (gentle periodic affection prompt)
+  useEffect(() => {
+    if (
+      !cat ||
+      catIntimacyLevel < 8 ||
+      !lampOn ||
+      !displayState ||
+      displayState.pose === 'sleeping' ||
+      displayState.isHidingInBox ||
+      highFiveReady ||
+      tool !== 'pet' ||
+      particlesPaused
+    ) {
+      setCuddleReady(false);
+      return;
+    }
+
+    let dismissId = 0;
+    let intervalId = 0;
+    const triggerCuddle = () => {
+      setCuddleQuote(
+        AFFECTION_BUBBLE_QUOTES[Math.floor(Math.random() * AFFECTION_BUBBLE_QUOTES.length)],
+      );
+      setCuddleReady(true);
+      window.clearTimeout(dismissId);
+      dismissId = window.setTimeout(() => setCuddleReady(false), 14_000);
+    };
+
+    const initialDelay = window.setTimeout(() => {
+      triggerCuddle();
+      intervalId = window.setInterval(triggerCuddle, 45_000);
+    }, 20_000);
+
+    return () => {
+      window.clearTimeout(initialDelay);
+      window.clearInterval(intervalId);
+      window.clearTimeout(dismissId);
+    };
+  }, [
+    cat,
+    catIntimacyLevel,
+    lampOn,
+    displayState,
+    highFiveReady,
+    tool,
+    particlesPaused,
+  ]);
 
   // Expire excited tail wagging cleanly
   useEffect(() => {
@@ -726,8 +787,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         sound.playBounce();
         sound.playMeow(1.18);
         triggerMicroAction('jumping', '「喵哈哈！接到毛線球拍回去給你！」');
-        spawnParticleAtStagePct(b.xPct, b.bottomPct + 8, '🧶 撲抓！+2🐟', 'amber');
-        onInteractivePlay('ball-catch');
+        const res = onInteractivePlay('ball-catch');
+        const fishText = res && res.fishReward > 0 ? ` +${res.fishReward}🐟` : '';
+        spawnParticleAtStagePct(b.xPct, b.bottomPct + 8, `🧶 撲抓！${fishText}`, 'amber');
       }
 
       // Gently settle ball if stationary for long
@@ -775,23 +837,36 @@ export const RoomStage: React.FC<RoomStageProps> = ({
 
       const res = onPetZone(zone);
       if (!res) return;
-      setPetFeedback(res.feedbackText);
+      const soulmateText =
+        catIntimacyLevel >= 5 && res.zoneOutcome !== 'airplane-ears' && Math.random() < 0.32
+          ? SOULMATE_QUOTES[Math.floor(Math.random() * SOULMATE_QUOTES.length)]
+          : res.feedbackText;
+      setPetFeedback(soulmateText);
 
       if (res.zoneOutcome === 'airplane-ears') {
         triggerMicroAction('startle', res.feedbackText);
         spawnParticle(clientX, clientY, '✈️ 害羞', 'sky');
       } else if (res.zoneOutcome === 'belly-trust') {
-        triggerMicroAction('nuzzle', res.feedbackText);
+        triggerMicroAction('nuzzle', soulmateText);
         spawnParticle(clientX, clientY, '💖 翻肚', 'rose');
       } else if (zone === 'head') {
-        triggerMicroAction('nuzzle', res.feedbackText);
+        triggerMicroAction('nuzzle', soulmateText);
         spawnParticle(clientX, clientY, Math.random() > 0.45 ? '♥' : '♪ 呼嚕', 'rose');
       } else {
-        triggerMicroAction('nuzzle', res.feedbackText);
+        triggerMicroAction('nuzzle', soulmateText);
         spawnParticle(clientX, clientY, '✨ 舒服', 'amber');
       }
+
+      if (catIntimacyLevel >= 5 && res.zoneOutcome !== 'airplane-ears') {
+        spawnParticle(
+          clientX + (Math.random() > 0.5 ? 24 : -24),
+          clientY - 14,
+          Math.random() > 0.5 ? '💕' : '✨',
+          'rose',
+        );
+      }
     },
-    [onPetZone, spawnParticle, triggerMicroAction],
+    [catIntimacyLevel, onPetZone, spawnParticle, triggerMicroAction],
   );
 
   const handleInteractiveToolOverCat = useCallback(
@@ -818,8 +893,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         if (next >= 100) {
           if (tool === 'brush') {
             sound.playPurr(true);
-            spawnParticle(clientX, clientY, '✨ 蓬鬆亮晶晶 +4🐟', 'sky');
             const res = onInteractivePlay('hand-brush');
+            const fishText = res && res.fishReward > 0 ? ` +${res.fishReward}🐟` : '';
+            spawnParticle(clientX, clientY, `✨ 蓬鬆亮晶晶${fishText}`, 'sky');
             if (res) setPetFeedback(res.feedbackText);
           } else {
             sound.playEat();
@@ -924,8 +1000,21 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     setHighFiveReady(false);
     sound.playHighFive();
     triggerMicroAction('highfive');
-    spawnParticle(e.clientX, e.clientY, '✋ 擊掌成功！+3🐟', 'amber');
     const res = onInteractivePlay('highfive');
+    const fishText = res && res.fishReward > 0 ? ` +${res.fishReward}🐟` : '';
+    spawnParticle(e.clientX, e.clientY, `✋ 擊掌成功！${fishText}`, 'amber');
+    if (res) setPetFeedback(res.feedbackText);
+  };
+
+  const handleConfirmCuddle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setCuddleReady(false);
+    sound.playPurr(true);
+    sound.playCoin();
+    triggerMicroAction('nuzzle', cuddleQuote);
+    const res = onInteractivePlay('cuddle-request');
+    const fishText = res && res.fishReward > 0 ? ` +${res.fishReward}🐟` : '';
+    spawnParticle(e.clientX, e.clientY, `💖 貼貼撒嬌！${fishText}`, 'rose');
     if (res) setPetFeedback(res.feedbackText);
   };
 
@@ -1300,6 +1389,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               facingRight,
               isInsideBox,
               hasSunlitAura: displayState.hasSunlitAura,
+              hasStarlightAura: displayState.hasStarlightAura,
               isChubbyOrange: displayState.isChubbyOrange,
               hasNightEyes: displayState.hasNightEyes,
             }
@@ -1835,6 +1925,49 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             </button>
           )}
 
+          {/* Lv.8+ Active Cuddle Solicitation Bubble */}
+          {cuddleReady && !highFiveReady && !isInsideBox && (
+            <button
+              type="button"
+              onClick={handleConfirmCuddle}
+              className="pointer-events-auto absolute -top-3 left-[6%] z-40 flex animate-bounce cursor-pointer items-center gap-1 rounded-full border-2 border-[#E48896] bg-[#FFF5F6]/96 px-2.5 py-1 text-[11px] font-bold text-[#B8475C] shadow-lg ring-4 ring-[#E48896]/25 transition hover:scale-105 active:scale-95"
+              aria-label="回應貓咪的主動撒嬌討摸"
+              title="點擊回應貓咪的撒嬌討摸！"
+            >
+              <span>💖</span>
+              <span>討摸摸！</span>
+            </button>
+          )}
+
+          {/* Lv.7+ Golden Starlight Sparkles */}
+          {displayState.hasStarlightAura && !isInsideBox && !particlesPaused && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
+              {[
+                { left: '10%', top: '18%', delay: '0s', dur: '2.5s' },
+                { left: '84%', top: '20%', delay: '0.7s', dur: '2.9s' },
+                { left: '4%', top: '52%', delay: '1.3s', dur: '3.1s' },
+                { left: '90%', top: '54%', delay: '0.4s', dur: '2.7s' },
+                { left: '24%', top: '6%', delay: '1.6s', dur: '3.2s' },
+                { left: '72%', top: '8%', delay: '1.0s', dur: '2.6s' },
+              ].map((sp, idx) => (
+                <span
+                  key={idx}
+                  className="nb-starlight-spark absolute text-xs font-bold text-[#F5C542] drop-shadow-[0_0_6px_rgba(255,212,102,0.95)]"
+                  style={
+                    {
+                      left: sp.left,
+                      top: sp.top,
+                      '--delay': sp.delay,
+                      '--dur': sp.dur,
+                    } as React.CSSProperties
+                  }
+                >
+                  ✦
+                </span>
+              ))}
+            </div>
+          )}
+
           {/* Ground Contact Shadow under cat's paws (hidden while tucked inside cardboard box) */}
           {!isInsideBox && (
             <div
@@ -1857,7 +1990,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 clipPath: isInsideBox ? 'inset(0 0 43% 0)' : undefined,
                 filter: displayState.hasSunlitAura
                   ? 'drop-shadow(0 0 22px rgba(255, 248, 212, 0.92))'
-                  : 'drop-shadow(0 6px 8px rgba(58, 38, 22, 0.18))',
+                  : displayState.hasStarlightAura
+                    ? 'drop-shadow(0 0 18px rgba(255, 214, 112, 0.65))'
+                    : 'drop-shadow(0 6px 8px rgba(58, 38, 22, 0.18))',
               } as React.CSSProperties
             }
           >

@@ -16,6 +16,7 @@ export interface AccessoryItem {
   price: number;
   slot: 'neck' | 'head' | 'face';
   emoji: string;
+  exclusiveNote?: string;
   description: string;
 }
 
@@ -35,7 +36,7 @@ export const SNACKS: SnackItem[] = [
     price: 0,
     hungerGain: 24,
     moodGain: 8,
-    xpGain: 6,
+    xpGain: 2,
     calmsSulking: false,
     emoji: '🥣',
     description: '免費無限供應的健康脆脆乾乾，隨時都能讓貓咪填飽肚子。',
@@ -46,7 +47,7 @@ export const SNACKS: SnackItem[] = [
     price: 15,
     hungerGain: 42,
     moodGain: 22,
-    xpGain: 14,
+    xpGain: 6,
     calmsSulking: true,
     emoji: '🥫',
     description: '開蓋就飄出濃郁海味的鮮魚罐罐，連小脾氣也能溫柔哄好。',
@@ -57,7 +58,7 @@ export const SNACKS: SnackItem[] = [
     price: 30,
     hungerGain: 55,
     moodGain: 38,
-    xpGain: 24,
+    xpGain: 12,
     calmsSulking: true,
     emoji: '🍤',
     description: '貓界夢幻逸品！吃下去立刻雙眼發亮、瞬間恢復滿滿元氣。',
@@ -160,6 +161,15 @@ export const ACCESSORIES: AccessoryItem[] = [
     slot: 'face',
     emoji: '🕶️',
     description: '琥珀漸層茶色墨鏡搭配奶油白框邊，擺拍立得超級有巨星架式！',
+  },
+  {
+    id: 'starlight-wreath',
+    name: '永恆星光桂冠',
+    price: 0,
+    slot: 'head',
+    emoji: '✨',
+    exclusiveNote: '親密度 Lv.10 免費解鎖',
+    description: '唯有與貓咪相伴至「永恆星辰」才能獲得的限定金色月桂星冠，散發溫柔星點微光。',
   },
 ];
 

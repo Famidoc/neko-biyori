@@ -71,6 +71,13 @@ export interface CatRecord {
   recentSnackBoost: number; // 0..100, decays over time (triggers chubby orange egg)
   stats: CatStats;
   intimacyXp: number;
+  lastPetXpAt?: number;
+  lastPetFishAt?: number;
+  lastCareRewardAt?: number;
+  lastPlayRewardAt?: number;
+  lastFreeFeedXpAt?: number;
+  claimedIntimacyLevel?: number;
+  claimedStarlightCount?: number;
   equippedAccessories: string[];
   gifts: GiftRecord[];
 }
@@ -141,6 +148,7 @@ export interface LiveCatSnapshot {
   facingRight: boolean;
   isInsideBox: boolean;
   hasSunlitAura: boolean;
+  hasStarlightAura?: boolean;
   isChubbyOrange: boolean;
   hasNightEyes: boolean;
 }

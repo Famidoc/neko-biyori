@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Camera, Download, Gift, Share2, Trash2 } from 'lucide-react';
+import { BookOpen, Camera, CheckCircle2, Download, Gift, Lock, Share2, Trash2 } from 'lucide-react';
 import { BREEDS } from '../data/breeds';
-import { getIntimacyInfo } from '../data/intimacy';
+import { getIntimacyInfo, INTIMACY_LEVELS } from '../data/intimacy';
 import type { CatRecord, DiaryEntry, PolaroidRecord } from '../data/types';
 import { TIME_LABELS } from '../engine/timeOfDay';
 import { deletePolaroid, listPolaroids } from '../services/photoDb';
@@ -76,7 +76,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
         (!navigator.canShare || navigator.canShare({ files: [file] }))
       ) {
         await navigator.share({
-          title: `貓咪日和 · ${photo.catName}`,
+          title: `寵貓的日子 · ${photo.catName}`,
           text: photo.caption,
           files: [file],
         });
@@ -250,7 +250,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
           <div className="space-y-4">
             {activeCat && intimacy ? (
               <div className="rounded-2xl border border-[#EADBC8] bg-white/85 p-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold text-[#9C5722]">
                       目前親密度 Lv.{intimacy.level}
@@ -259,10 +259,19 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
                       {activeCat.name} · {intimacy.title}
                     </h3>
                   </div>
-                  <span className="text-xs font-bold text-[#7B624F]">
-                    {activeCat.intimacyXp}
-                    {intimacy.nextXp ? ` / ${intimacy.nextXp} XP` : ' XP (MAX)'}
-                  </span>
+                  <div className="text-right">
+                    <span className="text-xs font-bold text-[#7B624F]">
+                      {activeCat.intimacyXp}
+                      {intimacy.nextXp
+                        ? ` / ${intimacy.nextXp} XP`
+                        : ` / ${intimacy.nextMilestoneXp} XP ⭐`}
+                    </span>
+                    {intimacy.isMaxLevel && (
+                      <div className="text-[10px] font-bold text-[#B85E18]">
+                        星辰里程碑 ×{intimacy.starlightCount}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-[#F1E3D2]">
                   <div
@@ -274,13 +283,54 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
               </div>
             ) : null}
 
+            {activeCat && intimacy ? (
+              <div>
+                <h3 className="mb-2 text-sm font-bold text-[#5C4433]">
+                  親密度解鎖里程碑（Lv.1 ～ Lv.10+）
+                </h3>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {INTIMACY_LEVELS.map((lvl) => {
+                    const unlocked = intimacy.level >= lvl.level;
+                    return (
+                      <div
+                        key={lvl.level}
+                        className={`rounded-2xl border p-3 transition ${
+                          unlocked
+                            ? 'border-[#DFC4A2] bg-white/90'
+                            : 'border-[#EDE2D4] bg-[#FAF4EC]/75 opacity-80'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#4A3728]">
+                            Lv.{lvl.level} · {lvl.title}
+                          </span>
+                          {unlocked ? (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EEF5ED] px-2 py-0.5 text-[10px] font-bold text-[#4D7748]">
+                              <CheckCircle2 className="h-3 w-3" /> 已達成
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#F2E6D7] px-2 py-0.5 text-[10px] font-bold text-[#8A705C]">
+                              <Lock className="h-2.5 w-2.5" /> {lvl.minXp} XP
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[11px] leading-relaxed text-[#7B624F]">
+                          {lvl.unlockNote}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
             <div>
               <h3 className="mb-2 text-sm font-bold text-[#5C4433]">
                 收到的回禮小禮物收藏櫃
               </h3>
               {!activeCat || activeCat.gifts.length === 0 ? (
                 <p className="rounded-2xl bg-[#FAF2E7] p-5 text-center text-xs text-[#8A705C] sm:text-sm">
-                  尚未收到小禮物。把親密度培養到 Lv.3（敞開心扉），溫柔互動時三花貓就會偷偷留下小寶物喔！
+                  尚未收到小禮物。三花貓在 Lv.3 起、其他花色貓咪在 Lv.6 起，溫柔互動時都會偷偷留下專屬小寶物喔！
                 </p>
               ) : (
                 <div className="grid gap-2.5 sm:grid-cols-2">

@@ -32,7 +32,7 @@ export function saveLocalSave(data: SaveData): void {
 export function parseImportedSave(jsonText: string): SaveData {
   const parsed = JSON.parse(jsonText) as Partial<SaveData>;
   if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.cats)) {
-    throw new Error('存檔格式不符，請確認是否為《貓咪日和》匯出的 JSON 檔。');
+    throw new Error('存檔格式不符，請確認是否為《寵貓的日子》匯出的 JSON 檔。');
   }
   return {
     ...createInitialSave(parsed.lastUpdatedAt || Date.now()),

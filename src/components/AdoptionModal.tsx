@@ -45,7 +45,7 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
     <ModalDialog
       open={open}
       onClose={onClose}
-      title={isFirstTime ? '歡迎來到《貓咪日和》領養小屋' : '貓咪夥伴與再領養'}
+      title={isFirstTime ? '歡迎來到《寵貓的日子》領養小屋' : '貓咪夥伴與再領養'}
       subtitle={
         isFirstTime
           ? '挑選一隻喜歡的米克斯貓咪，開始零壓力的窗邊陪伴日常'

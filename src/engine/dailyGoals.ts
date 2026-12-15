@@ -12,19 +12,19 @@ export const DAILY_GOALS: DailyGoalMeta[] = [
     id: 'interact',
     label: '跟貓咪互動 1 次',
     hint: '摸摸、丟球、擊掌或點擊房間傢俱',
-    rewardFish: 15,
+    rewardFish: 10,
   },
   {
     id: 'care',
     label: '溫柔照料 1 次',
     hint: '餵乾乾、換山泉水、清貓砂或梳毛',
-    rewardFish: 15,
+    rewardFish: 10,
   },
   {
     id: 'photo',
     label: '拍一張今日拍立得',
     hint: '點右上角相機幫小屋留下一張照片',
-    rewardFish: 15,
+    rewardFish: 10,
   },
 ];
 

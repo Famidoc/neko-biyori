@@ -100,7 +100,7 @@ export const QrShareModal: React.FC<QrShareModalProps> = ({ open, onClose }) => 
     ctx.fillStyle = '#4A3728';
     ctx.textAlign = 'center';
     ctx.font = '700 32px "Zen Maru Gothic", "Noto Sans TC", sans-serif';
-    ctx.fillText('貓咪日和 Neko Biyori', canvas.width / 2, 76);
+    ctx.fillText('寵貓的日子 Neko Biyori', canvas.width / 2, 76);
 
     ctx.fillStyle = '#8A705C';
     ctx.font = '500 20px "Zen Maru Gothic", "Noto Sans TC", sans-serif';
@@ -144,7 +144,7 @@ export const QrShareModal: React.FC<QrShareModalProps> = ({ open, onClose }) => 
     if (!canWebShare) return;
     try {
       await navigator.share({
-        title: '貓咪日和 Neko Biyori',
+        title: '寵貓的日子 Neko Biyori',
         text: '來窗邊小屋陪療癒小貓咪一起發呆吧！',
         url: appUrl,
       });
@@ -159,14 +159,14 @@ export const QrShareModal: React.FC<QrShareModalProps> = ({ open, onClose }) => 
       onClose={onClose}
       maxWidthClass="max-w-md"
       title="網址連結 QR Code"
-      subtitle="手機相機掃描即可立即開啟《貓咪日和》，也可以分享給親友一起養貓"
+      subtitle="手機相機掃描即可立即開啟《寵貓的日子》，也可以分享給親友一起養貓"
     >
       <div className="flex flex-col items-center space-y-4">
         <div className="rounded-3xl border border-[#EADBC8] bg-white p-4 shadow-sm">
           {qrDataUrl ? (
             <img
               src={qrDataUrl}
-              alt="貓咪日和網址 QR Code"
+              alt="寵貓的日子網址 QR Code"
               className="h-56 w-56 rounded-xl object-contain"
             />
           ) : (

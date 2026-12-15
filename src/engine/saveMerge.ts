@@ -12,6 +12,11 @@ function mergeGifts(a: GiftRecord[], b: GiftRecord[]): GiftRecord[] {
   return Array.from(map.values()).sort((x, y) => y.receivedAt - x.receivedAt);
 }
 
+function maxOptionalTimestamp(a?: number, b?: number): number | undefined {
+  if (a === undefined && b === undefined) return undefined;
+  return Math.max(a ?? 0, b ?? 0);
+}
+
 function mergeCatRecord(localCat: CatRecord, remoteCat: CatRecord): CatRecord {
   // Use the fresher stats snapshot, while keeping monotonic progress (max intimacyXp, union gifts)
   const newer = remoteCat.updatedAt > localCat.updatedAt ? remoteCat : localCat;
@@ -20,6 +25,19 @@ function mergeCatRecord(localCat: CatRecord, remoteCat: CatRecord): CatRecord {
   return {
     ...newer,
     intimacyXp: maxXp,
+    lastPetXpAt: maxOptionalTimestamp(localCat.lastPetXpAt, remoteCat.lastPetXpAt),
+    lastPetFishAt: maxOptionalTimestamp(localCat.lastPetFishAt, remoteCat.lastPetFishAt),
+    lastCareRewardAt: maxOptionalTimestamp(localCat.lastCareRewardAt, remoteCat.lastCareRewardAt),
+    lastPlayRewardAt: maxOptionalTimestamp(localCat.lastPlayRewardAt, remoteCat.lastPlayRewardAt),
+    lastFreeFeedXpAt: maxOptionalTimestamp(localCat.lastFreeFeedXpAt, remoteCat.lastFreeFeedXpAt),
+    claimedIntimacyLevel: maxOptionalTimestamp(
+      localCat.claimedIntimacyLevel,
+      remoteCat.claimedIntimacyLevel,
+    ),
+    claimedStarlightCount: maxOptionalTimestamp(
+      localCat.claimedStarlightCount,
+      remoteCat.claimedStarlightCount,
+    ),
     gifts: mergeGifts(localCat.gifts, remoteCat.gifts),
     adoptedAt: Math.min(localCat.adoptedAt, remoteCat.adoptedAt),
     updatedAt: Math.max(localCat.updatedAt, remoteCat.updatedAt),

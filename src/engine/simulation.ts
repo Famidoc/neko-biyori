@@ -1,5 +1,5 @@
 import { BREEDS } from '../data/breeds';
-import { getIntimacyInfo } from '../data/intimacy';
+import { getIntimacyInfo, SOULMATE_QUOTES } from '../data/intimacy';
 import type {
   CatPose,
   CatRecord,
@@ -71,6 +71,7 @@ export interface CatDisplayState {
   moodStatus: MoodStatus;
   isChubbyOrange: boolean;
   hasSunlitAura: boolean;
+  hasStarlightAura: boolean;
   hasNightEyes: boolean;
   isHidingInBox: boolean;
   statusLabel: string;
@@ -104,7 +105,9 @@ export function resolveCatDisplayState(
   let moodStatus: MoodStatus = 'content';
   let isHidingInBox = false;
   let statusLabel = '悠哉陪伴中';
-  let quote = breed.idleQuotes[Math.floor(nowMs / 15000) % breed.idleQuotes.length];
+  const defaultQuotePool =
+    level >= 5 ? [...breed.idleQuotes, ...SOULMATE_QUOTES] : breed.idleQuotes;
+  let quote = defaultQuotePool[Math.floor(nowMs / 15000) % defaultQuotePool.length];
 
   if (isTransientActive && transientAction) {
     pose = transientAction.pose;
@@ -171,14 +174,19 @@ export function resolveCatDisplayState(
     quote =
       (isChubbyOrange || hasSunlitAura) && breed.specialQuotes.length > 0
         ? breed.specialQuotes[0]
-        : breed.idleQuotes[0];
-  } else if (level >= 3 && cat.breed === 'calico' && cat.gifts.length > 0 && cat.stats.mood >= 65) {
+        : defaultQuotePool[Math.floor(nowMs / 15000) % defaultQuotePool.length];
+  } else if (
+    ((level >= 3 && cat.breed === 'calico') || level >= 6) &&
+    cat.gifts.length > 0 &&
+    cat.stats.mood >= 65
+  ) {
     quote = breed.specialQuotes[0];
   }
 
   // Black cat night eyes egg: during night with lamp off while sleeping/idle
   const hasNightEyes =
     cat.breed === 'black' && timeOfDay === 'night' && !lampOn;
+  const hasStarlightAura = level >= 7 && !isHidingInBox && cat.stats.mood > 25;
 
   if (hasNightEyes && !isTransientActive) {
     moodStatus = 'night-eyes';
@@ -193,6 +201,7 @@ export function resolveCatDisplayState(
     moodStatus,
     isChubbyOrange,
     hasSunlitAura,
+    hasStarlightAura,
     hasNightEyes,
     isHidingInBox,
     statusLabel,

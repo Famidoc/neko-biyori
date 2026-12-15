@@ -21,6 +21,7 @@ import {
   getActiveCat,
   performCare,
   petCat,
+  reconcileIntimacyMilestones,
   resetFurnitureLayout,
   rewardInteractivePlay,
   switchActiveCat,
@@ -77,8 +78,9 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Periodic tick & initial offline time evolution + diary generation
+  // Periodic tick & initial offline time evolution + diary generation + milestone reconciliation
   useEffect(() => {
+    let startupAnnouncement: string | null = null;
     const runSimulation = (isStartup: boolean) => {
       const now = Date.now();
       setNowMs(now);
@@ -106,26 +108,41 @@ export function usePetStore(timeOfDay: TimeOfDay) {
           return simulated;
         });
 
+        let candidate: SaveData = changed
+          ? {
+              ...prev,
+              cats: nextCats,
+              diary: newDiaryEntries.slice(0, 100),
+              lastUpdatedAt: now,
+            }
+          : prev;
+
+        const reconciled = reconcileIntimacyMilestones(candidate, timeOfDay, now);
+        if (reconciled.announcements.length > 0) {
+          candidate = reconciled.save;
+          changed = true;
+          if (isStartup) {
+            startupAnnouncement = reconciled.announcements[0];
+          }
+        }
+
         if (!changed) return prev;
-        const next: SaveData = {
-          ...prev,
-          cats: nextCats,
-          diary: newDiaryEntries.slice(0, 100),
-          lastUpdatedAt: now,
-        };
-        saveLocalSave(next);
-        return next;
+        saveLocalSave(candidate);
+        return candidate;
       });
     };
 
     if (!hasSimulatedStartupRef.current) {
       hasSimulatedStartupRef.current = true;
       runSimulation(true);
+      if (startupAnnouncement) {
+        showToast(startupAnnouncement);
+      }
     }
 
     const timer = window.setInterval(() => runSimulation(false), 30_000);
     return () => window.clearInterval(timer);
-  }, [timeOfDay]);
+  }, [timeOfDay, showToast]);
 
   // Expire transient poses accurately
   useEffect(() => {
@@ -187,7 +204,11 @@ export function usePetStore(timeOfDay: TimeOfDay) {
           return;
         }
         setSave((local) => {
-          const merged = mergeSaveData(local, remote);
+          const merged = reconcileIntimacyMilestones(
+            mergeSaveData(local, remote),
+            timeOfDay,
+            Date.now(),
+          ).save;
           saveLocalSave(merged);
           return merged;
         });
@@ -249,9 +270,12 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       if (res.unlockedGift) {
         setUnlockedGiftPopup(res.unlockedGift);
       }
+      if (res.milestoneAnnouncements.length > 0) {
+        showToast(res.milestoneAnnouncements[0]);
+      }
       return res;
     },
-    [commitSave, timeOfDay],
+    [commitSave, timeOfDay, showToast],
   );
 
   const handleFeed = useCallback(
@@ -265,7 +289,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       }
       commitSave(() => markDailyGoalCompleted(res.save, 'care', now));
       setTransient(res.transient);
-      showToast(res.feedbackText);
+      showToast(res.milestoneAnnouncements[0] ?? res.feedbackText);
       return true;
     },
     [commitSave, timeOfDay, showToast],
@@ -279,7 +303,15 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       if (!res) return false;
       commitSave(() => markDailyGoalCompleted(res.save, 'care', now));
       setTransient(res.transient);
-      showToast(`${res.feedbackText} (+${res.fishReward} 🐟)`);
+      if (res.milestoneAnnouncements.length > 0) {
+        showToast(res.milestoneAnnouncements[0]);
+      } else {
+        showToast(
+          res.fishReward > 0
+            ? `${res.feedbackText} (+${res.fishReward} 🐟)`
+            : res.feedbackText,
+        );
+      }
       return true;
     },
     [commitSave, timeOfDay, showToast],
@@ -364,7 +396,9 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       const res = completeMinigame(saveRef.current, hits, maxCombo, toyMode, timeOfDay, now);
       commitSave(() => markDailyGoalCompleted(res.save, 'interact', now));
       setTransient(res.transient);
-      showToast(`逗貓大成功！獲得 ${res.fishEarned} 條小魚乾 🐟`);
+      showToast(
+        res.milestoneAnnouncements[0] ?? `逗貓大成功！獲得 ${res.fishEarned} 條小魚乾 🐟`,
+      );
       return res;
     },
     [commitSave, timeOfDay, showToast],
@@ -379,7 +413,9 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       const goal: DailyGoalId = kind === 'hand-feed' || kind === 'hand-brush' ? 'care' : 'interact';
       commitSave(() => markDailyGoalCompleted(res.save, goal, now));
       setTransient(res.transient);
-      if (kind !== 'call' && kind !== 'furniture') {
+      if (res.milestoneAnnouncements.length > 0) {
+        showToast(res.milestoneAnnouncements[0]);
+      } else if (kind !== 'call' && kind !== 'furniture') {
         showToast(res.feedbackText);
       }
       return res;
@@ -435,12 +471,16 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     (imported: SaveData) => {
       const now = Date.now();
       commitSave((prev) => {
-        const merged = mergeSaveData(prev, { ...imported, lastUpdatedAt: now });
+        const merged = reconcileIntimacyMilestones(
+          mergeSaveData(prev, { ...imported, lastUpdatedAt: now }),
+          timeOfDay,
+          now,
+        ).save;
         return merged;
       });
       showToast('已成功匯入並合併存檔！');
     },
-    [commitSave, showToast],
+    [commitSave, showToast, timeOfDay],
   );
 
   const handleGoogleLogin = useCallback(async () => {

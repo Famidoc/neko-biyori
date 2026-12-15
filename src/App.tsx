@@ -71,6 +71,7 @@ type ActiveModal =
   | 'shop'
   | 'diary'
   | 'album'
+  | 'gifts'
   | 'minigame'
   | 'sync'
   | 'qr'
@@ -327,8 +328,8 @@ export function App() {
           style={{ paddingTop: 'max(0.65rem, env(safe-area-inset-top))' }}
         >
           <header className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-            {/* Left Pill: Cat identity + fish coins */}
-            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Left Pill Row: Cat identity + fish coins + mobile intimacy progress bar */}
+            <div className="pointer-events-auto flex w-full items-center gap-1.5 sm:gap-2 lg:w-auto">
               <button
                 type="button"
                 onClick={() => setModal('adopt')}
@@ -339,7 +340,7 @@ export function App() {
                   {store.activeCat ? store.activeCat.name : '領養貓咪'}
                 </span>
                 {intimacy && (
-                  <span className="rounded-full bg-[#FFE9CC] px-1.5 py-0.5 text-[10px] font-bold text-[#B35A17] sm:px-2 sm:text-[11px]">
+                  <span className="hidden rounded-full bg-[#FFE9CC] px-1.5 py-0.5 text-[10px] font-bold text-[#B35A17] sm:px-2 sm:text-[11px] lg:inline-flex">
                     Lv.{intimacy.level}
                   </span>
                 )}
@@ -354,10 +355,39 @@ export function App() {
                 <Fish className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
                 <span>{store.save.fishCoins}</span>
               </button>
+
+              {/* Mobile Intimacy Progress Pill (fills right space on cat capsule row) */}
+              {store.activeCat && intimacy && (
+                <button
+                  type="button"
+                  onClick={() => setModal('gifts')}
+                  aria-label={`親密度 Lv.${intimacy.level} ${intimacy.title}，點擊查看羈絆與解鎖進度`}
+                  title="點擊查看親密度等級解鎖與回禮收藏"
+                  className="flex min-w-0 flex-1 flex-col justify-center rounded-2xl border border-[#E5D3BD] bg-[#FDF9F2]/92 px-2.5 py-1 text-left shadow-md backdrop-blur-md transition active:scale-[0.99] lg:hidden"
+                >
+                  <div className="flex items-center justify-between gap-1 text-[10px] leading-tight font-bold">
+                    <span className="truncate text-[#A85D1F]">
+                      Lv.{intimacy.level} {intimacy.title}
+                    </span>
+                    <span className="shrink-0 text-[#8A705C]">
+                      {store.activeCat.intimacyXp}
+                      {intimacy.nextXp
+                        ? `/${intimacy.nextXp}`
+                        : `/${intimacy.nextMilestoneXp}⭐`}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#EADBC8]">
+                    <div
+                      className="h-full rounded-full bg-[#D97B34] transition-all duration-300"
+                      style={{ width: `${Math.round(intimacy.progress * 100)}%` }}
+                    />
+                  </div>
+                </button>
+              )}
             </div>
 
             {/* Right Pill Controls: Time, Weather, Lamp, Polaroid, Sound, Ambient, Sync, Sidebar */}
-            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
+            <div className="pointer-events-auto flex w-full flex-wrap items-center justify-end gap-1 sm:gap-1.5 lg:w-auto">
               <button
                 type="button"
                 onClick={cycleTimeOverride}
@@ -604,7 +634,7 @@ export function App() {
           <div className="flex items-center justify-between border-b border-[#EFE3D3] pb-3.5">
             <div>
               <h1 className="text-lg font-black tracking-wide text-[#4A3728]">
-                貓咪日和 Neko Biyori
+                寵貓的日子 Neko Biyori
               </h1>
               <p className="text-xs text-[#8A705C]">{tInfo.greeting}</p>
             </div>
@@ -634,15 +664,22 @@ export function App() {
                     </div>
                   </div>
 
-                  {/* Intimacy bar */}
-                  <div className="mt-3 rounded-xl bg-[#FAF2E7] p-2.5">
+                  {/* Intimacy bar (clickable to open bond roadmap & gifts) */}
+                  <button
+                    type="button"
+                    onClick={() => setModal('gifts')}
+                    title="點擊查看親密度 Lv.1~Lv.10 解鎖清單與回禮"
+                    className="mt-3 block w-full rounded-xl bg-[#FAF2E7] p-2.5 text-left transition hover:bg-[#F5E8D8]"
+                  >
                     <div className="flex items-center justify-between text-xs font-bold">
                       <span className="text-[#A85D1F]">
                         Lv.{intimacy.level} · {intimacy.title}
                       </span>
                       <span className="text-[#8A705C]">
                         {store.activeCat.intimacyXp}
-                        {intimacy.nextXp ? ` / ${intimacy.nextXp}` : ' MAX'}
+                        {intimacy.nextXp
+                          ? ` / ${intimacy.nextXp}`
+                          : ` / ${intimacy.nextMilestoneXp} ⭐`}
                       </span>
                     </div>
                     <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#EADBC8]">
@@ -651,7 +688,12 @@ export function App() {
                         style={{ width: `${Math.round(intimacy.progress * 100)}%` }}
                       />
                     </div>
-                  </div>
+                    {intimacy.starlightCount > 0 && (
+                      <div className="mt-1 text-[10px] font-bold text-[#9C5722]">
+                        ✨ 已達成 {intimacy.starlightCount} 次星辰里程碑（點此看詳情）
+                      </div>
+                    )}
+                  </button>
 
                   {/* Four Healing Stats */}
                   <div className="mt-3 space-y-2.5">
@@ -877,7 +919,7 @@ export function App() {
               <div className="text-xs text-[#5E7E9B]">飽足 +10 · 潔淨 +8 · 心情 +8</div>
             </div>
             <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#355F82]">
-              +4 🐟
+              +2 🐟
             </span>
           </button>
           <button
@@ -894,7 +936,7 @@ export function App() {
               <div className="text-xs text-[#5F845C]">潔淨 +28 · 心情 +10</div>
             </div>
             <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#3F6B3B]">
-              +4 🐟
+              +2 🐟
             </span>
           </button>
           <button
@@ -911,17 +953,17 @@ export function App() {
               <div className="text-xs text-[#AC6679]">潔淨 +24 · 心情 +14</div>
             </div>
             <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#944158]">
-              +4 🐟
+              +2 🐟
             </span>
           </button>
         </div>
       </ModalDialog>
 
-      {/* Secret Calico Gift Celebration Modal */}
+      {/* Secret Breed Gift Celebration Modal */}
       <ModalDialog
         open={store.unlockedGiftPopup !== null}
         onClose={store.clearGiftPopup}
-        title="收到三花貓的秘密小禮物！"
+        title={`收到 ${store.unlockedGiftPopup?.fromCatName ?? '貓咪'} 的秘密小禮物！`}
       >
         {store.unlockedGiftPopup && (
           <div className="space-y-3 text-center">
@@ -1049,8 +1091,10 @@ export function App() {
         />
 
         <DiaryModal
-          open={modal === 'diary' || modal === 'album'}
-          initialTab={modal === 'album' ? 'album' : 'diary'}
+          open={modal === 'diary' || modal === 'album' || modal === 'gifts'}
+          initialTab={
+            modal === 'album' ? 'album' : modal === 'gifts' ? 'gifts' : 'diary'
+          }
           onClose={() => setModal(null)}
           activeCat={store.activeCat}
           diary={store.save.diary}

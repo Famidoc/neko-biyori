@@ -469,6 +469,77 @@ function renderAccessoryArtwork(
         </g>
       );
 
+    case 'starlight-wreath':
+      return (
+        <g filter={`url(#${uid}-shadow)`} transform="translate(0, 8)">
+          {/* Curved golden laurel band */}
+          <path
+            d="M -86 14 Q 0 -18 86 14"
+            fill="none"
+            stroke="#C98A24"
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M -86 14 Q 0 -18 86 14"
+            fill="none"
+            stroke={INK}
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+          {/* Golden laurel leaf pairs */}
+          {[
+            { x: -64, y: 8, deg: -32 },
+            { x: -34, y: -1, deg: -16 },
+            { x: 34, y: -1, deg: 16 },
+            { x: 64, y: 8, deg: 32 },
+          ].map((leaf, idx) => (
+            <g key={idx} transform={`translate(${leaf.x}, ${leaf.y}) rotate(${leaf.deg})`}>
+              <ellipse
+                cx="-8"
+                cy="-6"
+                rx="13"
+                ry="6"
+                transform="rotate(-24)"
+                fill={`url(#${uid}-gold)`}
+                stroke={INK}
+                strokeWidth="2.5"
+              />
+              <ellipse
+                cx="8"
+                cy="6"
+                rx="12"
+                ry="5.5"
+                transform="rotate(20)"
+                fill={`url(#${uid}-gold)`}
+                stroke={INK}
+                strokeWidth="2.5"
+              />
+            </g>
+          ))}
+          {/* Center and side 4-point twinkling stars */}
+          {[
+            { x: 0, y: -16, s: 1.05 },
+            { x: -48, y: -2, s: 0.72 },
+            { x: 48, y: -2, s: 0.72 },
+          ].map((st, idx) => (
+            <g key={idx} transform={`translate(${st.x}, ${st.y}) scale(${st.s})`}>
+              <path
+                d="M 0 -18 Q 3 -4 16 0 Q 3 4 0 18 Q -3 4 -16 0 Q -3 -4 0 -18 Z"
+                fill="#FFF4B8"
+                stroke={INK}
+                strokeWidth="2.8"
+                strokeLinejoin="round"
+              />
+              <circle cx="0" cy="0" r="3.2" fill="#FFFDF5" />
+            </g>
+          ))}
+          {/* Ivory pearl accents */}
+          <circle cx="-22" cy="-5" r="4.5" fill="#FFFDF7" stroke={INK} strokeWidth="2.2" />
+          <circle cx="22" cy="-5" r="4.5" fill="#FFFDF7" stroke={INK} strokeWidth="2.2" />
+        </g>
+      );
+
     case 'round-glasses': {
       const r = eyeGeom ? Math.max(28, eyeGeom.dist * 0.34) : 32;
       const lx = eyeGeom ? -eyeGeom.dist / 2 : -44;
@@ -667,7 +738,14 @@ export const AccessoryOverlay: React.FC<AccessoryOverlayProps> = ({
           : '';
 
   const neckIds = ['cape-cloak', 'knit-scarf', 'red-bandana', 'gold-bell', 'bow-tie'];
-  const headIds = ['straw-hat', 'beret-hat', 'sakura-clip', 'flower-wreath', 'crown-mini'];
+  const headIds = [
+    'straw-hat',
+    'beret-hat',
+    'sakura-clip',
+    'flower-wreath',
+    'crown-mini',
+    'starlight-wreath',
+  ];
   const faceIds = ['round-glasses', 'star-sunglasses'];
 
   return (

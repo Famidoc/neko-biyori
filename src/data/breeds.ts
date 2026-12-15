@@ -285,3 +285,46 @@ export const CALICO_GIFTS = [
   { id: 'seashell', name: '粉紅櫻花貝殼', emoji: '🐚', description: '像花瓣一樣溫柔的迷你貝殼，不知從哪個夢境帶回來的寶物。' },
   { id: 'yarn-flower', name: '手編毛線小花', emoji: '🧶', description: '用掉下來的毛線頭繞成的小花朵，還留著貓咪軟綿綿的氣味。' },
 ];
+
+export const BREED_GIFTS: Record<
+  CatBreedId,
+  Array<{ id: string; name: string; emoji: string; description: string }>
+> = {
+  calico: CALICO_GIFTS,
+  tabby: [
+    { id: 'tabby-leaf', name: '金黃銀杏葉', emoji: '🍂', description: '虎斑貓在陽光灑落的窗邊撿到的扇形落葉，壓得平平整整送給你。' },
+    { id: 'tabby-acorn', name: '圓滾小橡實', emoji: '🌰', description: '戴著小帽子的可愛橡實，被牠用肉球推過來放在你手心旁。' },
+    { id: 'tabby-whisker', name: '閃亮幸運鬍鬚', emoji: '✨', description: '自然掉落的一根長長貓鬍鬚，據說收在錢包裡會帶來好運喔！' },
+    { id: 'tabby-ribbon', name: '暖橘小蝴蝶結', emoji: '🎀', description: '從毛線籃裡挑出來最喜歡的小緞帶，呼嚕著蹭進你懷裡。' },
+  ],
+  orange: [
+    { id: 'orange-biscuit', name: '焦香小魚餅乾', emoji: '🍪', description: '大橘忍住沒吃掉、特地留給你的可愛小魚造型餅乾（上面還有一點點口水）。' },
+    { id: 'orange-mandarin', name: '迷你甜橘子', emoji: '🍊', description: '圓滾滾像極了牠自己的小橘子，擺在桌邊看著就讓人微笑。' },
+    { id: 'orange-fork', name: '木雕小點心叉', emoji: '🍴', description: '溫潤的原木迷你點心叉，大橘似乎在暗示待會可以一起吃下午茶。' },
+    { id: 'orange-cookie', name: '奶油肉球印章', emoji: '🐾', description: '軟綿綿的肉球造型小吊飾，摸起來就像大橘的粉嫩肉墊一樣Q彈。' },
+  ],
+  tortoiseshell: [
+    { id: 'tortie-amber', name: '蜂蜜色琉璃珠', emoji: '🟠', description: '透著夕陽光澤的琥珀小彈珠，跟玳瑁貓眼底的金色光芒一模一樣。' },
+    { id: 'tortie-card', name: '手繪貓掌書籤', emoji: '🔖', description: '蓋著小小焦糖色貓爪印的厚紙書籤，陪你度過安靜的閱讀時光。' },
+    { id: 'tortie-tea', name: '焙茶香包小袋', emoji: '🍵', description: '散發溫潤木質與焙茶香氣的布包，放在枕邊特別助眠。' },
+    { id: 'tortie-feather', name: '斑斕小雀羽', emoji: '🪶', description: '像極了玳瑁花色般獨一無二的溫柔羽毛，只在最信任的人面前獻寶。' },
+  ],
+  tuxedo: [
+    { id: 'tux-button', name: '復古珍珠鈕扣', emoji: '⚪', description: '像小西裝上的精緻袖扣，賓士貓鄭重其事地用前爪推到你面前。' },
+    { id: 'tux-bowtie', name: '迷你紳士領結', emoji: '🎩', description: '小小一只絲絨領結徽章，像是邀請你出席午夜客廳茶會的入場券。' },
+    { id: 'tux-ticket', name: '舊電影票根', emoji: '🎟️', description: '不知道從哪裡翻出來的懷舊票根，上面印著「兩人一貓專屬席」。' },
+    { id: 'tux-key', name: '黃銅小鑰匙', emoji: '🗝️', description: '閃著柔和光澤的迷你鑰匙，據說能鎖住所有無憂無慮的陪伴日常。' },
+  ],
+  white: [
+    { id: 'white-cloud', name: '蓬鬆雲朵棉花', emoji: '☁️', description: '像小白貓一樣軟呼呼的棉團，在陽光下散發淡淡皂香。' },
+    { id: 'white-pearl', name: '牛奶珍珠貝', emoji: '🫧', description: '溫潤柔和的乳白小珍珠，映著窗邊清晨微光顯得格外純淨。' },
+    { id: 'white-chamomile', name: '洋甘菊小花束', emoji: '🤍', description: '小白貓輕輕銜來的小花，讓人心情瞬間變得像雲朵般輕盈。' },
+    { id: 'white-crystal', name: '透明彩虹稜鏡', emoji: '💎', description: '掛在窗邊會折射出七彩小光點的水晶吊飾，讓貓咪和房間一起閃亮。' },
+  ],
+  black: [
+    { id: 'black-star', name: '夜空星星折紙', emoji: '🌟', description: '在靜謐深夜摺好的金色星星，黑貓用閃亮大眼守護你的每個好夢。' },
+    { id: 'black-moon', name: '彎月小護身符', emoji: '🌙', description: '溫潤的黃銅彎月吊墜，替你在每一個忙碌夜晚點亮一盞小夜燈。' },
+    { id: 'black-stone', name: '星光黑曜石', emoji: '🖤', description: '在燈光下會浮現淡淡銀粉星光的圓滑小石頭，黑貓最珍視的收藏。' },
+    { id: 'black-lantern', name: '螢火蟲玻璃瓶', emoji: '🏮', description: '裝著點點微光的迷你玻璃瓶，象徵黑貓陪伴你的溫暖夜晚魔法。' },
+  ],
+};

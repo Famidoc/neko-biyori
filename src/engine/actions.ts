@@ -1,5 +1,10 @@
-import { BREEDS, CALICO_GIFTS } from '../data/breeds';
-import { getIntimacyInfo } from '../data/intimacy';
+import { BREED_GIFTS, BREEDS } from '../data/breeds';
+import {
+  getIntimacyInfo,
+  INTIMACY_LEVELS,
+  STARLIGHT_CROWN_ID,
+  STARLIGHT_MILESTONE_FISH,
+} from '../data/intimacy';
 import { ACCESSORIES, FURNITURE, SNACKS } from '../data/shop';
 import type {
   CareActionType,
@@ -14,6 +19,10 @@ import type {
   TransientAction,
 } from '../data/types';
 import { clampStat } from './simulation';
+
+function prependDiary(diary: DiaryEntry[], entry: DiaryEntry): DiaryEntry[] {
+  return [entry, ...diary].slice(0, 100);
+}
 
 export function createInitialSave(nowMs: number = Date.now()): SaveData {
   return {
@@ -44,8 +53,121 @@ function replaceCat(save: SaveData, updated: CatRecord, nowMs: number): SaveData
   };
 }
 
-function prependDiary(diary: DiaryEntry[], entry: DiaryEntry): DiaryEntry[] {
-  return [entry, ...diary].slice(0, 100);
+export const PET_XP_COOLDOWN_MS = 15_000;
+export const PET_FISH_COOLDOWN_MS = 60_000;
+export const CARE_REWARD_COOLDOWN_MS = 30_000;
+export const PLAY_REWARD_COOLDOWN_MS = 20_000;
+export const FREE_FEED_XP_COOLDOWN_MS = 20_000;
+
+export function applyLuckyFishBonus(baseFish: number, level: number): number {
+  if (baseFish <= 0 || level < 9) return baseFish;
+  return Math.max(baseFish + 1, Math.round(baseFish * 1.15));
+}
+
+export function reconcileIntimacyMilestones(
+  save: SaveData,
+  timeOfDay: TimeOfDay,
+  nowMs: number = Date.now(),
+): { save: SaveData; announcements: string[] } {
+  let changed = false;
+  let bonusFish = 0;
+  let nextUnlockedAccessories = save.unlockedAccessories;
+  let nextDiary = save.diary;
+  const announcements: string[] = [];
+
+  const nextCats = save.cats.map((cat) => {
+    const info = getIntimacyInfo(cat.intimacyXp);
+    const prevLevel = cat.claimedIntimacyLevel ?? 0;
+    const prevStarlight = cat.claimedStarlightCount ?? 0;
+
+    if (info.level <= prevLevel && info.starlightCount <= prevStarlight) {
+      return cat;
+    }
+
+    changed = true;
+    let updatedCat = { ...cat };
+
+    if (info.level > prevLevel) {
+      let gainedFish = 0;
+      for (const def of INTIMACY_LEVELS) {
+        if (def.level > prevLevel && def.level <= info.level) {
+          gainedFish += def.rewardFish;
+        }
+      }
+      bonusFish += gainedFish;
+
+      const unlockedCrownNow =
+        info.level >= 10 && !nextUnlockedAccessories.includes(STARLIGHT_CROWN_ID);
+      if (unlockedCrownNow) {
+        nextUnlockedAccessories = [...nextUnlockedAccessories, STARLIGHT_CROWN_ID];
+      }
+
+      if (gainedFish > 0 || unlockedCrownNow) {
+        const crownText = unlockedCrownNow ? '，並免費解鎖限定頭飾「✨ 永恆星光桂冠」' : '';
+        const fishText = gainedFish > 0 ? `，獲得晉升賀禮 +${gainedFish} 🐟` : '';
+        announcements.push(
+          `${cat.name} 親密度升到 Lv.${info.level}「${info.title}」${fishText}${crownText}！`,
+        );
+        nextDiary = prependDiary(nextDiary, {
+          id: `diary-lvl-${cat.id}-${info.level}-${nowMs}`,
+          catId: cat.id,
+          catName: cat.name,
+          breed: cat.breed,
+          timestamp: nowMs,
+          timeOfDay,
+          tag: '羈絆晉升',
+          content: `你與${cat.name}的親密度達成 Lv.${info.level}「${info.title}」！${info.unlockNote}`,
+        });
+      }
+
+      updatedCat = {
+        ...updatedCat,
+        claimedIntimacyLevel: info.level,
+      };
+    }
+
+    if (info.starlightCount > prevStarlight) {
+      const delta = info.starlightCount - prevStarlight;
+      const starlightFish = delta * STARLIGHT_MILESTONE_FISH;
+      bonusFish += starlightFish;
+      announcements.push(
+        `✨ ${cat.name} 達成第 ${info.starlightCount} 次星辰里程碑！贈送 +${starlightFish} 🐟`,
+      );
+      nextDiary = prependDiary(nextDiary, {
+        id: `diary-star-${cat.id}-${info.starlightCount}-${nowMs}`,
+        catId: cat.id,
+        catName: cat.name,
+        breed: cat.breed,
+        timestamp: nowMs,
+        timeOfDay,
+        tag: '星辰里程碑',
+        content: `與${cat.name}的陪伴突破第 ${info.starlightCount} 次永恆星辰里程碑，在窗邊留下了 +${starlightFish} 條紀念小魚乾！`,
+      });
+      updatedCat = {
+        ...updatedCat,
+        claimedStarlightCount: info.starlightCount,
+      };
+    }
+
+    return updatedCat;
+  });
+
+  if (!changed) {
+    return { save, announcements: [] };
+  }
+
+  return {
+    save: {
+      ...save,
+      cats: nextCats,
+      fishCoins: save.fishCoins + bonusFish,
+      totalFishEarned: save.totalFishEarned + bonusFish,
+      unlockedAccessories: nextUnlockedAccessories,
+      diary: nextDiary,
+      lastUpdatedAt: Math.max(save.lastUpdatedAt, nowMs),
+    },
+    announcements,
+  };
 }
 
 export function adoptCat(
@@ -74,6 +196,13 @@ export function adoptCat(
       energy: 90,
     },
     intimacyXp: 0,
+    lastPetXpAt: 0,
+    lastPetFishAt: 0,
+    lastCareRewardAt: 0,
+    lastPlayRewardAt: 0,
+    lastFreeFeedXpAt: 0,
+    claimedIntimacyLevel: 1,
+    claimedStarlightCount: 0,
     equippedAccessories: [],
     gifts: [],
   };
@@ -117,6 +246,7 @@ export interface PetResult {
   zoneOutcome: 'purr' | 'relax' | 'airplane-ears' | 'belly-trust';
   unlockedGift: GiftRecord | null;
   fishBonus: number;
+  milestoneAnnouncements: string[];
 }
 
 export function petCat(
@@ -143,7 +273,7 @@ export function petCat(
   const xpMult = breed.petXpMultiplier * timeMult * starterMult;
 
   let moodDelta = 0;
-  let xpDelta = 0;
+  let baseXp = 0;
   let zoneOutcome: PetResult['zoneOutcome'] = 'purr';
   let transient: TransientAction;
   let feedbackText = '';
@@ -151,13 +281,13 @@ export function petCat(
 
   if (zone === 'head') {
     moodDelta = 8 * timeMult;
-    xpDelta = Math.round(9 * xpMult);
+    baseXp = 3;
     zoneOutcome = 'purr';
     transient = { pose: 'happy', until: nowMs + 2800, reason: 'purring' };
     feedbackText = cat.breed === 'tabby' ? '大聲呼嚕♪ 親密度↑' : '最喜歡摸頭下巴了♪';
   } else if (zone === 'back') {
     moodDelta = 6 * timeMult;
-    xpDelta = Math.round(7 * xpMult);
+    baseXp = 2;
     zoneOutcome = 'relax';
     transient = { pose: 'happy', until: nowMs + 2400, reason: 'purring' };
     feedbackText = '背背好舒服，心情放鬆了';
@@ -165,39 +295,44 @@ export function petCat(
     // Belly zone: Lv < 3 triggers cute airplane-ears reminder; Lv >= 3 triggers belly-trust!
     if (level < 3) {
       moodDelta = 2;
-      xpDelta = Math.round(3 * xpMult);
+      baseXp = 1;
       zoneOutcome = 'airplane-ears';
       transient = { pose: 'idle', until: nowMs + 2600, reason: 'airplane-ears' };
       feedbackText = '飛機耳警示！親密度 Lv.3 解鎖翻肚肚';
     } else {
       moodDelta = 12 * timeMult;
-      xpDelta = Math.round(14 * xpMult);
+      baseXp = 5;
       zoneOutcome = 'belly-trust';
       transient = { pose: 'happy', until: nowMs + 3000, reason: 'belly-trust' };
       feedbackText = '翻肚肚撒嬌！完全信任你了 ♥';
     }
   }
 
-  // Cooldown gentle fish coin trickle for petting (every 20s)
-  if (nowMs - cat.lastPettedAt >= 20_000) {
-    fishBonus = 2;
+  const canGainXp = nowMs - (cat.lastPetXpAt ?? 0) >= PET_XP_COOLDOWN_MS;
+  const xpDelta = canGainXp ? Math.max(1, Math.round(baseXp * xpMult)) : 0;
+
+  // Gentle fish coin trickle for petting (every 60s, +15% lucky boost at Lv.9+)
+  const canGainFish = nowMs - (cat.lastPetFishAt ?? 0) >= PET_FISH_COOLDOWN_MS;
+  if (canGainFish) {
+    fishBonus = applyLuckyFishBonus(1, level);
   }
 
-  // Calico Lv.3+ secret gift on cushion egg
+  // Calico Lv.3+ & all breeds Lv.6+ secret gift egg
   let unlockedGift: GiftRecord | null = null;
   let nextGifts = cat.gifts;
   let nextDiary = save.diary;
 
-  if (
-    cat.breed === 'calico' &&
-    level >= 3 &&
+  const canDropGift =
     zone !== 'belly' &&
-    giftRoll < 0.22
-  ) {
-    const uncollected = CALICO_GIFTS.filter(
+    ((cat.breed === 'calico' && level >= 3 && giftRoll < 0.22) ||
+      (cat.breed !== 'calico' && level >= 6 && giftRoll < 0.18));
+
+  if (canDropGift) {
+    const breedPool = BREED_GIFTS[cat.breed];
+    const uncollected = breedPool.filter(
       (g) => !cat.gifts.some((owned) => owned.id === g.id),
     );
-    const pool = uncollected.length > 0 ? uncollected : CALICO_GIFTS;
+    const pool = uncollected.length > 0 ? uncollected : breedPool;
     const picked = pool[Math.floor((giftRoll * 100) % pool.length)];
     if (!cat.gifts.some((owned) => owned.id === picked.id)) {
       unlockedGift = {
@@ -214,8 +349,8 @@ export function petCat(
         breed: cat.breed,
         timestamp: nowMs,
         timeOfDay,
-        tag: '三花回禮',
-        content: `${cat.name}悄悄在墊子上放了一個「${picked.emoji} ${picked.name}」，嘴上說不是特地送你的，尾巴卻開心地搖來搖去。`,
+        tag: cat.breed === 'calico' ? '三花回禮' : '暖心回禮',
+        content: `${cat.name}悄悄在墊子上放了一個「${picked.emoji} ${picked.name}」，尾巴開心地輕輕晃動。`,
       });
     }
   }
@@ -228,22 +363,29 @@ export function petCat(
     },
     intimacyXp: cat.intimacyXp + xpDelta,
     lastPettedAt: nowMs,
+    lastPetXpAt: canGainXp ? nowMs : cat.lastPetXpAt,
+    lastPetFishAt: canGainFish ? nowMs : cat.lastPetFishAt,
     updatedAt: nowMs,
     gifts: nextGifts,
   };
 
+  const baseResultSave: SaveData = {
+    ...replaceCat(save, updatedCat, nowMs),
+    fishCoins: save.fishCoins + fishBonus,
+    totalFishEarned: save.totalFishEarned + fishBonus,
+    diary: nextDiary,
+  };
+
+  const reconciled = reconcileIntimacyMilestones(baseResultSave, timeOfDay, nowMs);
+
   return {
-    save: {
-      ...replaceCat(save, updatedCat, nowMs),
-      fishCoins: save.fishCoins + fishBonus,
-      totalFishEarned: save.totalFishEarned + fishBonus,
-      diary: nextDiary,
-    },
+    save: reconciled.save,
     transient,
     feedbackText,
     zoneOutcome,
     unlockedGift,
     fishBonus,
+    milestoneAnnouncements: reconciled.announcements,
   };
 }
 
@@ -251,6 +393,7 @@ export interface FeedResult {
   save: SaveData;
   transient: TransientAction;
   feedbackText: string;
+  milestoneAnnouncements: string[];
 }
 
 export function feedCat(
@@ -280,6 +423,10 @@ export function feedCat(
   );
 
   const snackBoostGain = snack.price > 0 ? 45 : 22;
+  const isFreeSnack = snack.price === 0;
+  const canGainFreeXp =
+    !isFreeSnack || nowMs - (cat.lastFreeFeedXpAt ?? 0) >= FREE_FEED_XP_COOLDOWN_MS;
+  const xpGain = canGainFreeXp ? Math.round(snack.xpGain * timeMult) : 0;
 
   const updatedCat: CatRecord = {
     ...cat,
@@ -290,8 +437,9 @@ export function feedCat(
       energy: clampStat(cat.stats.energy + 6, 0, 100),
     },
     recentSnackBoost: clampStat(cat.recentSnackBoost + snackBoostGain, 0, 100),
-    intimacyXp: cat.intimacyXp + Math.round(snack.xpGain * timeMult),
+    intimacyXp: cat.intimacyXp + xpGain,
     lastFedAt: nowMs,
+    lastFreeFeedXpAt: isFreeSnack && canGainFreeXp ? nowMs : cat.lastFreeFeedXpAt,
     updatedAt: nowMs,
   };
 
@@ -309,17 +457,21 @@ export function feedCat(
     });
   }
 
+  const baseResultSave: SaveData = {
+    ...replaceCat(save, updatedCat, nowMs),
+    fishCoins: save.fishCoins - snack.price,
+    diary: nextDiary,
+  };
+  const reconciled = reconcileIntimacyMilestones(baseResultSave, timeOfDay, nowMs);
+
   return {
-    save: {
-      ...replaceCat(save, updatedCat, nowMs),
-      fishCoins: save.fishCoins - snack.price,
-      diary: nextDiary,
-    },
+    save: reconciled.save,
     transient: { pose: 'eating', until: nowMs + 3400, reason: 'eating' },
     feedbackText:
       cat.breed === 'orange' && updatedCat.stats.hunger >= 85
         ? '大橘吃飽飽變圓滾滾麻糬了！'
         : `${cat.name}開心地吃完了${snack.name}！`,
+    milestoneAnnouncements: reconciled.announcements,
   };
 }
 
@@ -328,10 +480,17 @@ export function performCare(
   action: CareActionType,
   timeOfDay: TimeOfDay,
   nowMs: number = Date.now(),
-): { save: SaveData; transient: TransientAction; feedbackText: string; fishReward: number } | null {
+): {
+  save: SaveData;
+  transient: TransientAction;
+  feedbackText: string;
+  fishReward: number;
+  milestoneAnnouncements: string[];
+} | null {
   const cat = getActiveCat(save);
   if (!cat) return null;
 
+  const { level } = getIntimacyInfo(cat.intimacyXp);
   const timeMult =
     cat.breed === 'black' && (timeOfDay === 'evening' || timeOfDay === 'night')
       ? BREEDS[cat.breed].nightBonusMultiplier
@@ -340,31 +499,35 @@ export function performCare(
   let hungerDelta = 0;
   let cleanDelta = 0;
   let moodDelta = 0;
-  let xpDelta = 8;
+  let xpDelta = 3;
   let feedbackText = '';
-  let pose: TransientAction['pose'] = 'happy';
+  const pose: TransientAction['pose'] = 'happy';
 
   if (action === 'water') {
     hungerDelta = 10;
     cleanDelta = 8;
     moodDelta = 8;
+    xpDelta = 3;
     feedbackText = '換上冰涼甜美的山泉清水 💧';
   } else if (action === 'litter') {
     cleanDelta = 28;
     moodDelta = 10;
-    xpDelta = 10;
+    xpDelta = 4;
     feedbackText = '貓砂盆變得乾爽又香噴噴 ✨';
   } else {
     cleanDelta = 24;
     moodDelta = 14;
-    xpDelta = 12;
+    xpDelta = 4;
     feedbackText =
       cat.breed === 'white'
         ? '白毛梳得像雲朵一樣蓬鬆發亮 ☁️'
         : '輕柔梳毛讓廢毛通通掰掰～';
   }
 
-  const fishReward = 4;
+  const canGainReward = nowMs - (cat.lastCareRewardAt ?? 0) >= CARE_REWARD_COOLDOWN_MS;
+  const fishReward = canGainReward ? applyLuckyFishBonus(2, level) : 0;
+  const xpEarned = canGainReward ? Math.round(xpDelta * timeMult) : 0;
+
   const updatedCat: CatRecord = {
     ...cat,
     stats: {
@@ -373,19 +536,24 @@ export function performCare(
       cleanliness: clampStat(cat.stats.cleanliness + cleanDelta, 0, 100),
       mood: clampStat(cat.stats.mood + moodDelta * timeMult, 0, 100),
     },
-    intimacyXp: cat.intimacyXp + Math.round(xpDelta * timeMult),
+    intimacyXp: cat.intimacyXp + xpEarned,
+    lastCareRewardAt: canGainReward ? nowMs : cat.lastCareRewardAt,
     updatedAt: nowMs,
   };
 
+  const baseResultSave: SaveData = {
+    ...replaceCat(save, updatedCat, nowMs),
+    fishCoins: save.fishCoins + fishReward,
+    totalFishEarned: save.totalFishEarned + fishReward,
+  };
+  const reconciled = reconcileIntimacyMilestones(baseResultSave, timeOfDay, nowMs);
+
   return {
-    save: {
-      ...replaceCat(save, updatedCat, nowMs),
-      fishCoins: save.fishCoins + fishReward,
-      totalFishEarned: save.totalFishEarned + fishReward,
-    },
+    save: reconciled.save,
     transient: { pose, until: nowMs + 2500, reason: 'purring' },
     feedbackText,
     fishReward,
+    milestoneAnnouncements: reconciled.announcements,
   };
 }
 
@@ -395,7 +563,7 @@ export function buyAccessory(
   nowMs: number = Date.now(),
 ): SaveData | null {
   const item = ACCESSORIES.find((a) => a.id === accessoryId);
-  if (!item) return null;
+  if (!item || item.exclusiveNote) return null;
   if (save.unlockedAccessories.includes(accessoryId)) return save;
   if (save.fishCoins < item.price) return null;
 
@@ -500,6 +668,7 @@ export function completeMinigame(
   fishEarned: number;
   xpEarned: number;
   transient: TransientAction;
+  milestoneAnnouncements: string[];
 } {
   const cat = getActiveCat(save);
   if (!cat) {
@@ -508,18 +677,23 @@ export function completeMinigame(
       fishEarned: 0,
       xpEarned: 0,
       transient: { pose: 'playful', until: nowMs + 2500, reason: 'playful' },
+      milestoneAnnouncements: [],
     };
   }
 
   const breed = BREEDS[cat.breed];
-  const baseFish = Math.max(8, Math.round(hits * 1.4 + maxCombo * 1.2));
-  const fishEarned = Math.round(baseFish * breed.minigameFishMultiplier);
+  const { level } = getIntimacyInfo(cat.intimacyXp);
+  const baseFish = Math.max(4, Math.round(hits * 0.6 + maxCombo * 0.5));
+  const fishEarned = applyLuckyFishBonus(
+    Math.round(baseFish * breed.minigameFishMultiplier),
+    level,
+  );
 
   const timeMult =
     cat.breed === 'black' && (timeOfDay === 'evening' || timeOfDay === 'night')
       ? breed.nightBonusMultiplier
       : 1.0;
-  const xpEarned = Math.round(Math.max(12, hits * 1.5 + 8) * timeMult);
+  const xpEarned = Math.round(Math.max(5, hits * 0.6 + 3) * timeMult);
 
   const updatedCat: CatRecord = {
     ...cat,
@@ -545,16 +719,20 @@ export function completeMinigame(
     content: `${cat.name}全力追逐${toyLabel}，成功撲抓 ${hits} 次（最高 ${maxCombo} 連擊），抱回 ${fishEarned} 條小魚乾！`,
   });
 
+  const baseResultSave: SaveData = {
+    ...replaceCat(save, updatedCat, nowMs),
+    fishCoins: save.fishCoins + fishEarned,
+    totalFishEarned: save.totalFishEarned + fishEarned,
+    diary: nextDiary,
+  };
+  const reconciled = reconcileIntimacyMilestones(baseResultSave, timeOfDay, nowMs);
+
   return {
-    save: {
-      ...replaceCat(save, updatedCat, nowMs),
-      fishCoins: save.fishCoins + fishEarned,
-      totalFishEarned: save.totalFishEarned + fishEarned,
-      diary: nextDiary,
-    },
+    save: reconciled.save,
     fishEarned,
     xpEarned,
     transient: { pose: 'playful', until: nowMs + 3000, reason: 'playful' },
+    milestoneAnnouncements: reconciled.announcements,
   };
 }
 
@@ -564,7 +742,8 @@ export type InteractivePlayKind =
   | 'ball-catch'
   | 'furniture'
   | 'hand-feed'
-  | 'hand-brush';
+  | 'hand-brush'
+  | 'cuddle-request';
 
 export interface InteractivePlayResult {
   save: SaveData;
@@ -572,6 +751,7 @@ export interface InteractivePlayResult {
   feedbackText: string;
   fishReward: number;
   xpReward: number;
+  milestoneAnnouncements: string[];
 }
 
 export function rewardInteractivePlay(
@@ -596,8 +776,8 @@ export function rewardInteractivePlay(
   let hungerDelta = 0;
   let cleanDelta = 0;
   let moodDelta = 0;
-  let baseXp = 6;
-  let fishReward = 0;
+  let baseXp = 2;
+  let baseFish = 0;
   let snackBoostDelta = 0;
   let pose: TransientAction['pose'] = 'happy';
   let reason: TransientAction['reason'] = 'purring';
@@ -606,30 +786,28 @@ export function rewardInteractivePlay(
   switch (kind) {
     case 'call':
       moodDelta = 5;
-      baseXp = 5;
+      baseXp = 2;
       pose = 'happy';
       reason = 'purring';
       feedbackText = `${cat.name}聽到呼喚立刻跑過來蹭你了！`;
       break;
     case 'highfive':
       moodDelta = 10;
-      baseXp = 10;
-      fishReward = 3;
+      baseXp = 4;
+      baseFish = 2;
       pose = 'playful';
       reason = 'playful';
-      feedbackText = `啪！和 ${cat.name} 擊掌成功！(+3 🐟)`;
       break;
     case 'ball-catch':
       moodDelta = 8;
-      baseXp = 8;
-      fishReward = 2;
+      baseXp = 3;
+      baseFish = 1;
       pose = 'playful';
       reason = 'playful';
-      feedbackText = `${cat.name}飛撲接住毛線球踢回來了！(+2 🐟)`;
       break;
     case 'furniture':
       moodDelta = 6;
-      baseXp = 5;
+      baseXp = 2;
       pose = 'playful';
       reason = 'playful';
       feedbackText = `${cat.name}開心地在家具旁玩耍！`;
@@ -637,7 +815,7 @@ export function rewardInteractivePlay(
     case 'hand-feed':
       hungerDelta = 28 * breed.feedBonusMultiplier;
       moodDelta = 14 * breed.feedBonusMultiplier;
-      baseXp = 12;
+      baseXp = 5;
       snackBoostDelta = 28;
       pose = 'eating';
       reason = 'eating';
@@ -646,15 +824,45 @@ export function rewardInteractivePlay(
     case 'hand-brush':
       cleanDelta = 24;
       moodDelta = 16;
-      baseXp = 12;
-      fishReward = 4;
+      baseXp = 5;
+      baseFish = 2;
       pose = 'happy';
       reason = 'purring';
-      feedbackText = `親手梳毛完成！毛髮蓬鬆發亮 (+4 🐟)`;
+      break;
+    case 'cuddle-request':
+      moodDelta = 12;
+      baseXp = 5;
+      baseFish = 3;
+      pose = 'happy';
+      reason = 'purring';
       break;
   }
 
-  const xpReward = Math.max(1, Math.round(baseXp * xpMult));
+  const canGainReward =
+    kind === 'cuddle-request' ||
+    nowMs - (cat.lastPlayRewardAt ?? 0) >= PLAY_REWARD_COOLDOWN_MS;
+  const fishReward = canGainReward ? applyLuckyFishBonus(baseFish, level) : 0;
+  const xpReward = canGainReward ? Math.max(1, Math.round(baseXp * xpMult)) : 0;
+
+  if (kind === 'highfive') {
+    feedbackText =
+      fishReward > 0
+        ? `啪！和 ${cat.name} 擊掌成功！(+${fishReward} 🐟)`
+        : `啪！和 ${cat.name} 擊掌成功！`;
+  } else if (kind === 'ball-catch') {
+    feedbackText =
+      fishReward > 0
+        ? `${cat.name}飛撲接住毛線球踢回來了！(+${fishReward} 🐟)`
+        : `${cat.name}飛撲接住毛線球踢回來了！`;
+  } else if (kind === 'hand-brush') {
+    feedbackText =
+      fishReward > 0
+        ? `親手梳毛完成！毛髮蓬鬆發亮 (+${fishReward} 🐟)`
+        : '親手梳毛完成！毛髮蓬鬆發亮 ✨';
+  } else if (kind === 'cuddle-request') {
+    feedbackText = `${cat.name}心滿意足地蹭進你手心！(＋${fishReward} 🐟)`;
+  }
+
   const updatedCat: CatRecord = {
     ...cat,
     stats: {
@@ -665,19 +873,25 @@ export function rewardInteractivePlay(
     },
     recentSnackBoost: clampStat(cat.recentSnackBoost + snackBoostDelta, 0, 100),
     intimacyXp: cat.intimacyXp + xpReward,
+    lastPlayRewardAt:
+      kind !== 'cuddle-request' && canGainReward ? nowMs : cat.lastPlayRewardAt,
     updatedAt: nowMs,
   };
 
+  const baseResultSave: SaveData = {
+    ...replaceCat(save, updatedCat, nowMs),
+    fishCoins: save.fishCoins + fishReward,
+    totalFishEarned: save.totalFishEarned + fishReward,
+  };
+  const reconciled = reconcileIntimacyMilestones(baseResultSave, timeOfDay, nowMs);
+
   return {
-    save: {
-      ...replaceCat(save, updatedCat, nowMs),
-      fishCoins: save.fishCoins + fishReward,
-      totalFishEarned: save.totalFishEarned + fishReward,
-    },
+    save: reconciled.save,
     transient: { pose, until: nowMs + 2400, reason },
     feedbackText,
     fishReward,
     xpReward,
+    milestoneAnnouncements: reconciled.announcements,
   };
 }
 

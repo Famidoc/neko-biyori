@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { clampFloorBottomPct, ROOM_SPOTS } from '../../data/catBehaviors';
+import { getIntimacyInfo, STARLIGHT_CROWN_ID } from '../../data/intimacy';
 import {
   adoptCat,
+  applyLuckyFishBonus,
   buyAccessory,
   buyFurniture,
   completeMinigame,
   createInitialSave,
   feedCat,
+  performCare,
   petCat,
+  PLAY_REWARD_COOLDOWN_MS,
+  reconcileIntimacyMilestones,
   resetFurnitureLayout,
   rewardInteractivePlay,
   toggleFurniture,
@@ -69,7 +74,7 @@ describe('Neko Biyori Core Engine', () => {
     // 1. Tabby gets 1.25x pet XP compared to baseline
     const tabbyInit = adoptCat(createInitialSave(t0), 'tabby', '茶茶', 'afternoon', t0);
     const tabbyPet = petCat(tabbyInit.save, 'head', 'afternoon', t0 + 1000);
-    expect(tabbyPet!.save.cats[0].intimacyXp).toBe(Math.round(9 * 1.25));
+    expect(tabbyPet!.save.cats[0].intimacyXp).toBe(Math.round(3 * 1.25));
 
     // 2. Orange cat becomes chubby when fed above 85 hunger
     const orangeInit = adoptCat(createInitialSave(t0), 'orange', '阿橘', 'afternoon', t0);
@@ -89,7 +94,7 @@ describe('Neko Biyori Core Engine', () => {
     const calicoInit = adoptCat(createInitialSave(t0), 'calico', '麻糬', 'afternoon', t0);
     const lv3Save = {
       ...calicoInit.save,
-      cats: [{ ...calicoInit.cat, intimacyXp: 300 }],
+      cats: [{ ...calicoInit.cat, intimacyXp: 350 }],
     };
     const giftPet = petCat(lv3Save, 'head', 'afternoon', t0 + 1000, 0.05);
     expect(giftPet!.unlockedGift).not.toBeNull();
@@ -98,8 +103,8 @@ describe('Neko Biyori Core Engine', () => {
     // 4. Tuxedo gets +30% fish in toy minigame
     const tuxInit = adoptCat(createInitialSave(t0), 'tuxedo', '賓士', 'afternoon', t0);
     const tuxGame = completeMinigame(tuxInit.save, 10, 5, 'feather', 'afternoon', t0 + 1000);
-    // baseFish = round(10*1.4 + 5*1.2) = 20; 20 * 1.3 = 26
-    expect(tuxGame.fishEarned).toBe(26);
+    // baseFish = round(10*0.6 + 5*0.5) = 9; round(9 * 1.3) = 12
+    expect(tuxGame.fishEarned).toBe(12);
 
     // 5. White cat sunlit aura during morning/afternoon when clean >= 80
     const whiteInit = adoptCat(createInitialSave(t0), 'white', '雪球', 'morning', t0);
@@ -116,7 +121,7 @@ describe('Neko Biyori Core Engine', () => {
     // 6. Black cat night bonus & glowing eyes when lamp is off at night
     const blackInit = adoptCat(createInitialSave(t0), 'black', '煤球', 'night', t0);
     const blackPet = petCat(blackInit.save, 'head', 'night', t0 + 1000);
-    expect(blackPet!.save.cats[0].intimacyXp).toBe(Math.round(9 * 1.25));
+    expect(blackPet!.save.cats[0].intimacyXp).toBe(Math.round(3 * 1.25));
     const blackState = resolveCatDisplayState(
       blackInit.cat,
       'night',
@@ -139,7 +144,7 @@ describe('Neko Biyori Core Engine', () => {
 
     const lv3Save = {
       ...save,
-      cats: [{ ...save.cats[0], intimacyXp: 280 }],
+      cats: [{ ...save.cats[0], intimacyXp: 320 }],
     };
     const lv3Belly = petCat(lv3Save, 'belly', 'afternoon', t0 + 2000);
     expect(lv3Belly!.zoneOutcome).toBe('belly-trust');
@@ -173,7 +178,7 @@ describe('Neko Biyori Core Engine', () => {
     expect(merged.cats.length).toBe(2);
     expect(merged.unlockedAccessories).toContain('straw-hat');
     expect(merged.unlockedFurniture).toContain('plush-cushion');
-    expect(merged.totalFishEarned).toBe(202); // 200 + 2 from petting
+    expect(merged.totalFishEarned).toBe(201); // 200 + 1 from petting
     const mergedTabby = merged.cats.find((c) => c.breed === 'tabby')!;
     expect(mergedTabby.intimacyXp).toBe(devA2.cats[0].intimacyXp);
   });
@@ -183,19 +188,29 @@ describe('Neko Biyori Core Engine', () => {
     const { save } = adoptCat(createInitialSave(t0), 'black', '煤球', 'night', t0);
 
     const hf = rewardInteractivePlay(save, 'highfive', 'night', t0 + 1000)!;
-    expect(hf.fishReward).toBe(3);
-    expect(hf.xpReward).toBe(Math.round(10 * 1.25));
-    expect(hf.save.fishCoins).toBe(63);
+    expect(hf.fishReward).toBe(2);
+    expect(hf.xpReward).toBe(Math.round(4 * 1.25));
+    expect(hf.save.fishCoins).toBe(62);
 
-    const ball = rewardInteractivePlay(hf.save, 'ball-catch', 'night', t0 + 2000)!;
-    expect(ball.fishReward).toBe(2);
-    expect(ball.save.fishCoins).toBe(65);
+    const ball = rewardInteractivePlay(hf.save, 'ball-catch', 'night', t0 + 1000 + PLAY_REWARD_COOLDOWN_MS)!;
+    expect(ball.fishReward).toBe(1);
+    expect(ball.save.fishCoins).toBe(63);
 
-    const feed = rewardInteractivePlay(ball.save, 'hand-feed', 'afternoon', t0 + 3000)!;
+    const feed = rewardInteractivePlay(
+      ball.save,
+      'hand-feed',
+      'afternoon',
+      t0 + 1000 + PLAY_REWARD_COOLDOWN_MS * 2,
+    )!;
     expect(feed.save.cats[0].stats.hunger).toBe(100);
 
-    const brush = rewardInteractivePlay(feed.save, 'hand-brush', 'afternoon', t0 + 4000)!;
-    expect(brush.fishReward).toBe(4);
+    const brush = rewardInteractivePlay(
+      feed.save,
+      'hand-brush',
+      'afternoon',
+      t0 + 1000 + PLAY_REWARD_COOLDOWN_MS * 3,
+    )!;
+    expect(brush.fishReward).toBe(2);
     expect(brush.save.cats[0].stats.cleanliness).toBe(100);
   });
 
@@ -376,12 +391,12 @@ describe('Neko Biyori Core Engine', () => {
     expect(s0.companionDays).toBe(1);
     expect(s0.lastVisitDateKey).toBe(getLocalDateKey(day1));
 
-    // Complete interact goal & claim +15 fish once
+    // Complete interact goal & claim +10 fish once
     const s1 = markDailyGoalCompleted(s0, 'interact', day1 + 1000);
     expect(countUnclaimedGoals(s1, day1 + 1000)).toBe(1);
     const claimed = claimDailyGoalReward(s1, 'interact', day1 + 2000)!;
-    expect(claimed.rewardFish).toBe(15);
-    expect(claimed.save.fishCoins).toBe(s0.fishCoins + 15);
+    expect(claimed.rewardFish).toBe(10);
+    expect(claimed.save.fishCoins).toBe(s0.fishCoins + 10);
     expect(claimDailyGoalReward(claimed.save, 'interact', day1 + 3000)).toBeNull();
 
     // Skipping days never breaks streak; increments companionDays monotonically on new visit
@@ -421,5 +436,111 @@ describe('Neko Biyori Core Engine', () => {
     expect(mobile.bounds.minY).toBeGreaterThanOrEqual(0);
     expect(mobile.bounds.width).toBeGreaterThan(100);
     expect(mobile.bounds.height).toBeGreaterThan(150);
+  });
+
+  it('throttles rapid repeated petting, care, interactive play, and free feeding while allowing paid snacks', () => {
+    const t0 = 1_700_000_000_000;
+    const { save } = adoptCat(createInitialSave(t0), 'orange', '阿橘', 'afternoon', t0);
+
+    // Rapid petting grants XP & fish on first pet, then throttles within cooldown
+    const p1 = petCat(save, 'head', 'afternoon', t0 + 1000)!;
+    expect(p1.save.cats[0].intimacyXp).toBe(3);
+    expect(p1.fishBonus).toBe(1);
+
+    const p2 = petCat(p1.save, 'head', 'afternoon', t0 + 3000)!;
+    expect(p2.save.cats[0].intimacyXp).toBe(3);
+    expect(p2.fishBonus).toBe(0);
+
+    // Rapid care grants +2 fish & XP once, then throttles reward while still restoring stats
+    const c1 = performCare(p2.save, 'brush', 'afternoon', t0 + 5000)!;
+    expect(c1.fishReward).toBe(2);
+    const c2 = performCare(c1.save, 'water', 'afternoon', t0 + 7000)!;
+    expect(c2.fishReward).toBe(0);
+    expect(c2.save.cats[0].intimacyXp).toBe(c1.save.cats[0].intimacyXp);
+
+    // Rapid interactive play throttles fish/XP within cooldown
+    const play1 = rewardInteractivePlay(c2.save, 'highfive', 'afternoon', t0 + 9000)!;
+    expect(play1.fishReward).toBe(2);
+    const play2 = rewardInteractivePlay(play1.save, 'highfive', 'afternoon', t0 + 11000)!;
+    expect(play2.fishReward).toBe(0);
+    expect(play2.xpReward).toBe(0);
+
+    // Free kibble throttles XP within cooldown, paid fish-can always grants XP
+    const f1 = feedCat(play2.save, 'basic-kibble', 'afternoon', t0 + 12000)!;
+    const xpAfterFree1 = f1.save.cats[0].intimacyXp;
+    const f2 = feedCat(f1.save, 'basic-kibble', 'afternoon', t0 + 14000)!;
+    expect(f2.save.cats[0].intimacyXp).toBe(xpAfterFree1);
+    const fPaid = feedCat(f2.save, 'fish-can', 'afternoon', t0 + 15000)!;
+    expect(fPaid.save.cats[0].intimacyXp).toBe(xpAfterFree1 + 6);
+  });
+
+  it('reconciles Lv.5-10+ intimacy milestones retroactively, unlocks exclusive wreath, and triggers all-breed gifts & perks', () => {
+    const t0 = 1_700_000_000_000;
+    const base = createInitialSave(t0);
+    const { save, cat } = adoptCat(base, 'tabby', 'Nana', 'afternoon', t0);
+
+    // Simulate legacy Lv.5 cat with 3617 XP (now Lv.8)
+    const legacySave = {
+      ...save,
+      cats: [{ ...cat, intimacyXp: 3617, claimedIntimacyLevel: undefined }],
+    };
+    const rec1 = reconcileIntimacyMilestones(legacySave, 'afternoon', t0 + 1000);
+    const info8 = getIntimacyInfo(3617);
+    expect(info8.level).toBe(8);
+    expect(info8.title).toBe('歲月靜好');
+    // Lv.5 (+25) + Lv.6 (+30) + Lv.7 (+40) + Lv.8 (+50) = +145 fish
+    expect(rec1.save.fishCoins).toBe(save.fishCoins + 145);
+    expect(rec1.save.cats[0].claimedIntimacyLevel).toBe(8);
+    expect(rec1.announcements.length).toBe(1);
+
+    // Idempotent on second reconciliation
+    const rec2 = reconcileIntimacyMilestones(rec1.save, 'afternoon', t0 + 2000);
+    expect(rec2.save.fishCoins).toBe(rec1.save.fishCoins);
+    expect(rec2.announcements).toHaveLength(0);
+
+    // Exclusive starlight wreath cannot be bought directly in shop
+    expect(buyAccessory({ ...rec2.save, fishCoins: 999 }, STARLIGHT_CROWN_ID, t0 + 2500)).toBeNull();
+
+    // Lv.6+ non-calico breed drops breed-specific gift; Lv.7 has starlight aura; Lv.8 cuddle-request works
+    const lv8Display = resolveCatDisplayState(
+      rec2.save.cats[0],
+      'afternoon',
+      true,
+      null,
+      t0 + 3000,
+      false,
+    );
+    expect(lv8Display.hasStarlightAura).toBe(true);
+
+    const tabbyGiftPet = petCat(rec2.save, 'head', 'afternoon', t0 + 4000, 0.05)!;
+    expect(tabbyGiftPet.unlockedGift).not.toBeNull();
+    expect(tabbyGiftPet.save.cats[0].gifts[0].fromCatName).toBe('Nana');
+
+    const cuddle = rewardInteractivePlay(tabbyGiftPet.save, 'cuddle-request', 'afternoon', t0 + 5000)!;
+    expect(cuddle.fishReward).toBe(3);
+
+    // Lv.9 lucky fish bonus (+15%) and Lv.10 + Starlight Milestones (+50 fish per +1000 XP)
+    expect(applyLuckyFishBonus(1, 9)).toBe(2);
+    expect(applyLuckyFishBonus(10, 9)).toBe(12);
+
+    const lv10MilestoneSave = {
+      ...cuddle.save,
+      cats: [{ ...cuddle.save.cats[0], intimacyXp: 8600 }], // Lv.10 (6500) + 2*1000 starlight
+    };
+    const recLv10 = reconcileIntimacyMilestones(lv10MilestoneSave, 'afternoon', t0 + 6000);
+    expect(recLv10.save.unlockedAccessories).toContain(STARLIGHT_CROWN_ID);
+    // Lv.9 (+60) + Lv.10 (+80) + 2 starlight milestones (+100) = +240 fish
+    expect(recLv10.save.fishCoins).toBe(cuddle.save.fishCoins + 240);
+    expect(recLv10.save.cats[0].claimedStarlightCount).toBe(2);
+
+    const info10 = getIntimacyInfo(8600);
+    expect(info10.isMaxLevel).toBe(true);
+    expect(info10.starlightCount).toBe(2);
+    expect(info10.nextMilestoneXp).toBe(9500);
+
+    // Cross-device merge preserves claimedIntimacyLevel & claimedStarlightCount monotonically
+    const merged = mergeSaveData(rec1.save, recLv10.save);
+    expect(merged.cats[0].claimedIntimacyLevel).toBe(10);
+    expect(merged.cats[0].claimedStarlightCount).toBe(2);
   });
 });

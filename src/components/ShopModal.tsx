@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Eye, Fish, RotateCcw, ShoppingBag } from 'lucide-react';
+import { Check, Eye, Fish, Lock, RotateCcw, ShoppingBag } from 'lucide-react';
 import { ACCESSORIES, FURNITURE, SNACKS, type AccessoryItem } from '../data/shop';
 import type { CatRecord, SaveData } from '../data/types';
 import { AccessoryOverlay, AccessoryPreview } from './AccessoryOverlay';
@@ -47,6 +47,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         ? ACCESSORIES
         : ACCESSORIES.filter((a) => a.slot === slotFilter),
     [slotFilter],
+  );
+
+  const slotCounts = useMemo(
+    () => ({
+      head: ACCESSORIES.filter((a) => a.slot === 'head').length,
+      neck: ACCESSORIES.filter((a) => a.slot === 'neck').length,
+      face: ACCESSORIES.filter((a) => a.slot === 'face').length,
+    }),
+    [],
   );
 
   // Merge active cat's equipped accessories with temporary fitting-room preview slots
@@ -217,9 +226,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               {(
                 [
                   ['all', `全部 (${ACCESSORIES.length})`],
-                  ['head', '👒 頭飾 (5)'],
-                  ['neck', '🧣 頸飾 (5)'],
-                  ['face', '👓 臉飾 (2)'],
+                  ['head', `👒 頭飾 (${slotCounts.head})`],
+                  ['neck', `🧣 頸飾 (${slotCounts.neck})`],
+                  ['face', `👓 臉飾 (${slotCounts.face})`],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -308,23 +317,30 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               <span>{isPreviewing ? '取消試戴' : '試戴'}</span>
                             </button>
                           )}
-                          <button
-                            type="button"
-                            disabled={!canAfford}
-                            onClick={() => {
-                              if (onBuyAccessory(acc.id)) {
-                                setPreviewMap((prev) => {
-                                  const next = { ...prev };
-                                  delete next[acc.slot];
-                                  return next;
-                                });
-                              }
-                            }}
-                            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D97B34] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#C36823] disabled:opacity-45"
-                          >
-                            <ShoppingBag className="h-4 w-4" />
-                            <span>🐟 {acc.price} 購買</span>
-                          </button>
+                          {acc.exclusiveNote ? (
+                            <span className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#E7C68E] bg-[#FFF4DC] px-3 py-2 text-xs font-bold text-[#9C5722]">
+                              <Lock className="h-3.5 w-3.5 shrink-0" />
+                              <span>{acc.exclusiveNote}</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!canAfford}
+                              onClick={() => {
+                                if (onBuyAccessory(acc.id)) {
+                                  setPreviewMap((prev) => {
+                                    const next = { ...prev };
+                                    delete next[acc.slot];
+                                    return next;
+                                  });
+                                }
+                              }}
+                              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D97B34] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#C36823] disabled:opacity-45"
+                            >
+                              <ShoppingBag className="h-4 w-4" />
+                              <span>🐟 {acc.price} 購買</span>
+                            </button>
+                          )}
                         </>
                       )}
                     </div>

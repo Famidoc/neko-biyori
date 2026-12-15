@@ -292,6 +292,43 @@ function drawAccessoryOnCanvas(
     ctx.beginPath();
     ctx.arc(0, 4, 8, 0, Math.PI * 2);
     ctx.fill();
+  } else if (accId === 'starlight-wreath') {
+    ctx.translate(hx, hy + 8);
+    ctx.rotate(((anchor.headTiltDeg - 4) * Math.PI) / 180);
+    ctx.strokeStyle = '#C98A24';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(-84, 14);
+    ctx.quadraticCurveTo(0, -18, 84, 14);
+    ctx.stroke();
+    [-58, -28, 28, 58].forEach((lxPos, i) => {
+      const lyPos = i === 1 || i === 2 ? 0 : 8;
+      ctx.fillStyle = '#F2C14E';
+      ctx.strokeStyle = '#4E342E';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(lxPos, lyPos, 13, 6.5, (lxPos < 0 ? -0.45 : 0.45), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    [
+      [0, -16, 15],
+      [-46, -2, 10],
+      [46, -2, 10],
+    ].forEach(([sx, sy, sr]) => {
+      ctx.fillStyle = '#FFF4B8';
+      ctx.strokeStyle = '#4E342E';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - sr);
+      ctx.quadraticCurveTo(sx + sr * 0.25, sy - sr * 0.25, sx + sr, sy);
+      ctx.quadraticCurveTo(sx + sr * 0.25, sy + sr * 0.25, sx, sy + sr);
+      ctx.quadraticCurveTo(sx - sr * 0.25, sy + sr * 0.25, sx - sr, sy);
+      ctx.quadraticCurveTo(sx - sr * 0.25, sy - sr * 0.25, sx, sy - sr);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
   } else if (accId === 'round-glasses') {
     const r = Math.max(28, eyeDist * 0.34);
     ctx.translate((lx + rx) / 2, (ly + ry) / 2);
@@ -460,10 +497,44 @@ async function drawSnapshotCatToPolaroid(
     ctx.clip();
   }
 
-  ctx.drawImage(catImg, -catSize / 2, -catSize / 2, catSize, catSize);
+  if (snap.hasStarlightAura) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(255, 212, 102, 0.72)';
+    ctx.shadowBlur = 22;
+    ctx.drawImage(catImg, -catSize / 2, -catSize / 2, catSize, catSize);
+    ctx.restore();
+  } else {
+    ctx.drawImage(catImg, -catSize / 2, -catSize / 2, catSize, catSize);
+  }
 
   for (const accId of snap.cat.equippedAccessories ?? []) {
     drawAccessoryOnCanvas(ctx, snap.cat.breed, snap.pose, accId, catSize);
+  }
+
+  if (snap.hasStarlightAura) {
+    const sparks = [
+      [-catSize * 0.34, -catSize * 0.26, 9],
+      [catSize * 0.33, -catSize * 0.24, 8],
+      [-catSize * 0.4, catSize * 0.04, 7],
+      [catSize * 0.38, catSize * 0.08, 9],
+      [-catSize * 0.22, -catSize * 0.4, 6],
+      [catSize * 0.22, -catSize * 0.38, 7],
+    ];
+    sparks.forEach(([sx, sy, sr]) => {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 232, 138, 0.92)';
+      ctx.shadowColor = '#FFD466';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - sr);
+      ctx.quadraticCurveTo(sx + sr * 0.22, sy - sr * 0.22, sx + sr, sy);
+      ctx.quadraticCurveTo(sx + sr * 0.22, sy + sr * 0.22, sx, sy + sr);
+      ctx.quadraticCurveTo(sx - sr * 0.22, sy + sr * 0.22, sx - sr, sy);
+      ctx.quadraticCurveTo(sx - sr * 0.22, sy - sr * 0.22, sx, sy - sr);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
   }
 
   const anchor = CAT_ANCHORS[snap.cat.breed];
@@ -727,7 +798,7 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
 
   ctx.fillStyle = '#B59B84';
   ctx.font = '500 20px "Zen Maru Gothic", "Noto Sans TC", sans-serif';
-  ctx.fillText('貓咪日和 Neko Biyori', 58, 1024);
+  ctx.fillText('寵貓的日子 Neko Biyori', 58, 1024);
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     try {

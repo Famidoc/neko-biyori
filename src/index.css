@@ -291,6 +291,11 @@ dialog.nb-dialog::backdrop {
   .nb-paw-ripple {
     animation: nb-paw-ripple 0.9s ease-out forwards;
   }
+
+  .nb-starlight-spark {
+    animation: nb-starlight-twinkle var(--dur, 2.8s) ease-in-out infinite;
+    animation-delay: var(--delay, 0s);
+  }
 }
 
 @keyframes nb-walk-bob {
@@ -565,5 +570,17 @@ dialog.nb-dialog::backdrop {
   75% {
     transform: translate3d(-14px, -16px, 0) scale(0.95);
     opacity: 0.55;
+  }
+}
+
+@keyframes nb-starlight-twinkle {
+  0%,
+  100% {
+    transform: scale(0.75) rotate(0deg);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.18) rotate(12deg);
+    opacity: 0.95;
   }
 }
