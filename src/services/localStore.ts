@@ -29,6 +29,14 @@ export function saveLocalSave(data: SaveData): void {
   }
 }
 
+export function clearLocalSave(): void {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function parseImportedSave(jsonText: string): SaveData {
   const parsed = JSON.parse(jsonText) as Partial<SaveData>;
   if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.cats)) {

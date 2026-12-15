@@ -1373,6 +1373,15 @@ export function App() {
           onGoogleLogout={store.handleGoogleLogout}
           onForceSync={store.handleForceSync}
           onImportSave={store.handleImportSave}
+          onResetSave={async (opts) => {
+            sound.playPop();
+            const res = await store.handleResetSave(opts);
+            if (res.ok && opts.clearPhotos) {
+              setLatestPolaroidPreview(null);
+              setPhotoRefreshKey((k) => k + 1);
+            }
+            return res;
+          }}
         />
 
         <QrShareModal open={modal === 'qr'} onClose={() => setModal(null)} />

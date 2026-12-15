@@ -77,12 +77,29 @@ function unionStrings(a: string[], b: string[]): string[] {
   return Array.from(new Set([...a, ...b]));
 }
 
+function isEmptyFreshSave(s: SaveData): boolean {
+  return (
+    s.cats.length === 0 &&
+    s.diary.length === 0 &&
+    s.unlockedAccessories.length === 0 &&
+    s.totalFishEarned <= 60
+  );
+}
+
 /**
  * 跨裝置溫和合併策略：
+ * - 若其中一方為尚未領養貓咪的空白初始存檔，直接沿用另一方進度（方便清空本機後還原雲端）
  * - 貓咪清單取聯集，同隻貓取最高親密度與較新的即時狀態、禮物聯集
  * - 總賺取小魚乾、已解鎖穿搭與傢俱皆採單調遞增聯集，不因離線切換裝置而倒退
  */
 export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
+  if (isEmptyFreshSave(local) && !isEmptyFreshSave(remote)) {
+    return { ...remote };
+  }
+  if (isEmptyFreshSave(remote) && !isEmptyFreshSave(local)) {
+    return { ...local };
+  }
+
   const catMap = new Map<string, CatRecord>();
   for (const c of local.cats) {
     catMap.set(c.id, c);

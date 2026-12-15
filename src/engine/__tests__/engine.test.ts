@@ -53,7 +53,9 @@ import {
   extractVisitParams,
   generateHouseCode,
   ingestIncomingGuestbook,
+  normalizeCustomHouseCode,
   recordOutgoingVisitReward,
+  updateHouseProfile,
   VISIT_GIFT_FISH,
 } from '../social';
 
@@ -727,5 +729,41 @@ describe('Neko Biyori Core Engine', () => {
     expect(merged.guestbook).toHaveLength(1);
     expect(merged.visitProgress?.visitedKeys).toContain('NEKO-TWRT');
     expect(merged.visitProgress?.visitedKeys).toContain('NEKO-XYZ1');
+  });
+
+  it('normalizes custom house codes and rejects invalid or NPC-reserved codes', () => {
+    const validLower = normalizeCustomHouseCode('famidoc');
+    expect(validLower.ok).toBe(true);
+    expect(validLower.houseCode).toBe('NEKO-FAMIDOC');
+    expect(validLower.suffix).toBe('FAMIDOC');
+
+    const withPrefix = normalizeCustomHouseCode('  neko-nana88 ');
+    expect(withPrefix.ok).toBe(true);
+    expect(withPrefix.houseCode).toBe('NEKO-NANA88');
+
+    expect(normalizeCustomHouseCode('abc').ok).toBe(false);
+    expect(normalizeCustomHouseCode('TOO-LONG-99').ok).toBe(false);
+    expect(normalizeCustomHouseCode('NEKO-CAFE').ok).toBe(false);
+    expect(normalizeCustomHouseCode('TWRT').ok).toBe(false);
+  });
+
+  it('restores remote cloud progress cleanly when merging with a freshly reset local save', () => {
+    const t0 = 1_700_000_000_000;
+    const { save: adopted } = adoptCat(createInitialSave(t0), 'black', '黑嚕', 'afternoon', t0);
+    const cloudSave = updateHouseProfile(
+      { ...adopted, fishCoins: 420, totalFishEarned: 520, activeRoom: 'cat-cafe', unlockedRooms: ['warm-wood', 'cat-cafe'] },
+      { ownerNickname: 'Famidoc', houseCode: 'NEKO-FAMIDOC', houseGreeting: '歡迎來喝咖啡！' },
+      t0 + 1000,
+    );
+
+    // Local device was reset at a newer timestamp
+    const resetLocal = ensureDailyVisit(createInitialSave(t0 + 999_999), t0 + 999_999);
+
+    const restored = mergeSaveData(resetLocal, cloudSave);
+    expect(restored.cats).toHaveLength(1);
+    expect(restored.cats[0].name).toBe('黑嚕');
+    expect(restored.activeRoom).toBe('cat-cafe');
+    expect(restored.houseCode).toBe('NEKO-FAMIDOC');
+    expect(restored.ownerNickname).toBe('Famidoc');
   });
 });

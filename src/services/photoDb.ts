@@ -69,3 +69,19 @@ export async function deletePolaroid(id: string): Promise<void> {
     };
   });
 }
+
+export async function clearAllPolaroids(): Promise<void> {
+  const db = await openPhotoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).clear();
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
+}

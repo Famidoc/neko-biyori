@@ -23,6 +23,7 @@ import {
   buyFurniture,
   buyRoomTheme,
   completeMinigame,
+  createInitialSave,
   feedCat,
   getActiveCat,
   performCare,
@@ -52,13 +53,16 @@ import {
   extractVisitParams,
   generateHouseCode,
   ingestIncomingGuestbook,
+  normalizeCustomHouseCode,
   NPC_NEIGHBOR_HOUSES,
   recordOutgoingVisitReward,
   updateHouseProfile,
   VISIT_GIFT_FISH,
 } from '../engine/social';
-import { loadLocalSave, saveLocalSave } from '../services/localStore';
+import { clearLocalSave, loadLocalSave, saveLocalSave } from '../services/localStore';
+import { clearAllPolaroids } from '../services/photoDb';
 import {
+  deletePublicHouse,
   fetchIncomingGuestbook,
   fetchPublicHouseByCode,
   isFirebaseConfigured,
@@ -77,7 +81,8 @@ export type SyncStatus = 'offline-only' | 'idle' | 'syncing' | 'synced' | 'error
 
 export interface UpdateHouseProfileResult {
   saved: boolean;
-  cloudStatus: 'published' | 'private' | 'local-only' | 'error';
+  cloudStatus: 'published' | 'private' | 'local-only' | 'error' | 'conflict' | 'invalid';
+  houseCode?: string;
   error?: string;
 }
 
@@ -85,6 +90,15 @@ export interface RefreshGuestbookResult {
   ok: boolean;
   newCount: number;
   totalGiftFish: number;
+  error?: string;
+}
+
+export type ResetSaveScope = 'local-only' | 'local-and-cloud';
+
+export interface ResetSaveResult {
+  ok: boolean;
+  scope: ResetSaveScope;
+  clearedPhotos: boolean;
   error?: string;
 }
 
@@ -574,19 +588,25 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       const u = await signInWithGoogle();
       if (u) {
         const remote = await pullSaveFromCloud(u.uid);
-        if (remote) {
-          commitSave((local) => mergeSaveData(local, remote));
-        } else {
-          await pushSaveToCloud(u.uid, save);
-        }
+        const now = Date.now();
+        const localNow = saveRef.current;
+        const merged = remote
+          ? reconcileIntimacyMilestones(mergeSaveData(localNow, remote), timeOfDay, now).save
+          : localNow;
+        saveRef.current = merged;
+        saveLocalSave(merged);
+        setSave(merged);
+        lastPushedTsRef.current = merged.lastUpdatedAt;
+        await pushSaveToCloud(u.uid, merged);
         setSyncStatus('synced');
+        setSyncError(null);
         showToast('Google 雲端同步已連線！');
       }
     } catch (err) {
       setSyncStatus('error');
       setSyncError(err instanceof Error ? err.message : '登入失敗');
     }
-  }, [commitSave, save, showToast]);
+  }, [showToast, timeOfDay]);
 
   const handleGoogleLogout = useCallback(async () => {
     await signOutGoogle();
@@ -888,9 +908,50 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       ownerNickname?: string;
       houseGreeting?: string;
       housePublic?: boolean;
+      houseCode?: string;
     }): Promise<UpdateHouseProfileResult> => {
+      const prevHouseCode = saveRef.current.houseCode?.trim().toUpperCase();
+      let nextHouseCode = prevHouseCode;
+
+      if (patch.houseCode !== undefined) {
+        const normalized = normalizeCustomHouseCode(patch.houseCode);
+        if (!normalized.ok || !normalized.houseCode) {
+          return {
+            saved: false,
+            cloudStatus: 'invalid',
+            error: normalized.error || '門牌格式不正確',
+          };
+        }
+        nextHouseCode = normalized.houseCode;
+      }
+
+      if (nextHouseCode && nextHouseCode !== prevHouseCode && user && isFirebaseConfigured) {
+        const existing = await fetchPublicHouseByCode(nextHouseCode);
+        if (existing && existing.ownerUid && existing.ownerUid !== user.uid) {
+          return {
+            saved: false,
+            cloudStatus: 'conflict',
+            error: `門牌「${nextHouseCode}」已被其他貓友使用，請換一個代號喔！`,
+          };
+        }
+        if (existing && !existing.ownerUid) {
+          return {
+            saved: false,
+            cloudStatus: 'conflict',
+            error: `門牌「${nextHouseCode}」已被使用，請換一個代號喔！`,
+          };
+        }
+      }
+
       const now = Date.now();
-      const updatedSave = updateHouseProfile(saveRef.current, patch, now);
+      const updatedSave = updateHouseProfile(
+        saveRef.current,
+        {
+          ...patch,
+          houseCode: nextHouseCode,
+        },
+        now,
+      );
       commitSave(() => updatedSave);
 
       let cloudStatus: UpdateHouseProfileResult['cloudStatus'] = 'local-only';
@@ -912,21 +973,97 @@ export function usePetStore(timeOfDay: TimeOfDay) {
             } else {
               cloudStatus = 'published';
               setCloudSocialError(null);
+              if (prevHouseCode && nextHouseCode && prevHouseCode !== nextHouseCode) {
+                void deletePublicHouse(prevHouseCode);
+              }
             }
           }
         } else {
           cloudStatus = 'private';
+          if (updatedSave.houseCode) {
+            void deletePublicHouse(updatedSave.houseCode);
+          }
+          if (prevHouseCode && prevHouseCode !== updatedSave.houseCode) {
+            void deletePublicHouse(prevHouseCode);
+          }
         }
       }
 
-      showToast('已更新你的小屋名片與歡迎語 ✨');
+      showToast('已更新你的小屋名片與門牌 ✨');
       return {
         saved: true,
         cloudStatus,
+        houseCode: updatedSave.houseCode,
         error: cloudError,
       };
     },
     [commitSave, user, showToast],
+  );
+
+  const handleResetSave = useCallback(
+    async ({
+      scope,
+      clearPhotos,
+    }: {
+      scope: ResetSaveScope;
+      clearPhotos: boolean;
+    }): Promise<ResetSaveResult> => {
+      try {
+        const now = Date.now();
+        const prevHouseCode = saveRef.current.houseCode?.trim().toUpperCase();
+        const fresh = ensureDailyVisit(createInitialSave(now), now);
+
+        if (scope === 'local-and-cloud' && user && isFirebaseConfigured) {
+          setSyncStatus('syncing');
+          if (prevHouseCode) {
+            await deletePublicHouse(prevHouseCode);
+          }
+          lastPushedTsRef.current = fresh.lastUpdatedAt;
+          await pushSaveToCloud(user.uid, fresh);
+          setSyncStatus('synced');
+          setSyncError(null);
+        } else if (scope === 'local-only' && user && isFirebaseConfigured) {
+          await signOutGoogle();
+          setUser(null);
+          setSyncStatus('idle');
+          setSyncError(null);
+        }
+
+        clearLocalSave();
+        saveLocalSave(fresh);
+        saveRef.current = fresh;
+        setSave(fresh);
+        setVisitingHouse(null);
+        setTransient(null);
+        setCloudSocialError(null);
+
+        if (clearPhotos) {
+          await clearAllPolaroids();
+        }
+
+        showToast(
+          scope === 'local-and-cloud'
+            ? '已清空本機與雲端存檔，歡迎重新領養小奶貓 🌱'
+            : '已清空本機存檔，現在可以重新開始或重新登入同步 🌱',
+        );
+        return {
+          ok: true,
+          scope,
+          clearedPhotos: clearPhotos,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '清空存檔失敗';
+        setSyncStatus('error');
+        setSyncError(msg);
+        return {
+          ok: false,
+          scope,
+          clearedPhotos: false,
+          error: msg,
+        };
+      }
+    },
+    [user, showToast],
   );
 
   return {
@@ -951,6 +1088,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     handleRefreshPlaza,
     handleRefreshGuestbook,
     handleUpdateHouseProfile,
+    handleResetSave,
     handleAdopt,
     handleSwitchCat,
     handlePet,

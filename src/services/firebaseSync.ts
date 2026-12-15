@@ -167,6 +167,26 @@ export async function publishPublicHouse(
   }
 }
 
+export async function deletePublicHouse(
+  houseCode: string,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { db } = await getFirebaseServicesAsync();
+    if (!db) return { ok: false, error: '尚未啟用雲端服務' };
+    const code = houseCode.trim().toUpperCase();
+    if (!code) return { ok: true };
+    const { deleteDoc, doc } = await import('firebase/firestore');
+    const ref = doc(db, 'publicRooms', code);
+    await deleteDoc(ref);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : '移除公開小屋失敗',
+    };
+  }
+}
+
 export async function fetchPublicHouseByCode(
   houseCode: string,
 ): Promise<PublicHouseSnapshot | null> {

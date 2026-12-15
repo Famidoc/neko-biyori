@@ -21,7 +21,9 @@ import {
   buildPublicHouseSnapshot,
   buildVisitShareUrl,
   ensureVisitProgress,
+  extractHouseCodeSuffix,
   MAX_DAILY_VISIT_REWARDS,
+  normalizeCustomHouseCode,
   NPC_NEIGHBOR_HOUSES,
   VISIT_GIFT_FISH,
 } from '../engine/social';
@@ -51,6 +53,7 @@ interface FriendsModalProps {
     ownerNickname?: string;
     houseGreeting?: string;
     housePublic?: boolean;
+    houseCode?: string;
   }) => Promise<UpdateHouseProfileResult>;
 }
 
@@ -81,6 +84,9 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const [nicknameDraft, setNicknameDraft] = useState(save.ownerNickname || '愛貓主人');
   const [greetingDraft, setGreetingDraft] = useState(
     save.houseGreeting || '歡迎來窗邊小屋坐坐，一起摸摸貓咪放鬆吧！',
+  );
+  const [houseCodeSuffixDraft, setHouseCodeSuffixDraft] = useState(
+    extractHouseCodeSuffix(save.houseCode),
   );
   const [publicDraft, setPublicDraft] = useState(save.housePublic ?? true);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -121,13 +127,14 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       setGreetingDraft(
         save.houseGreeting || '歡迎來窗邊小屋坐坐，一起摸摸貓咪放鬆吧！',
       );
+      setHouseCodeSuffixDraft(extractHouseCodeSuffix(save.houseCode));
       setPublicDraft(save.housePublic ?? true);
       setVisitError(null);
       setProfileStatus(null);
       setSavedJustNow(false);
       setGuestbookStatus(null);
     }
-  }, [open, save.ownerNickname, save.houseGreeting, save.housePublic]);
+  }, [open, save.ownerNickname, save.houseGreeting, save.housePublic, save.houseCode]);
 
   useEffect(() => {
     if (open && isFirebaseConfigured && tab === 'visit') {
@@ -135,11 +142,17 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     }
   }, [open, isFirebaseConfigured, tab, onRefreshPlaza]);
 
+  const effectiveDraftHouseCode = useMemo(() => {
+    const check = normalizeCustomHouseCode(houseCodeSuffixDraft);
+    return check.ok && check.houseCode ? check.houseCode : save.houseCode;
+  }, [houseCodeSuffixDraft, save.houseCode]);
+
   const mySnapshot = useMemo(
     () =>
       buildPublicHouseSnapshot(
         {
           ...save,
+          houseCode: effectiveDraftHouseCode,
           ownerNickname: nicknameDraft,
           houseGreeting: greetingDraft,
           housePublic: publicDraft,
@@ -147,7 +160,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
         nicknameDraft,
         ownerUid,
       ),
-    [save, nicknameDraft, greetingDraft, publicDraft, ownerUid],
+    [save, effectiveDraftHouseCode, nicknameDraft, greetingDraft, publicDraft, ownerUid],
   );
 
   const inviteUrl = useMemo(() => {
@@ -229,11 +242,26 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     setGreetingDraft(normalizedGreeting);
 
     try {
+      const prevCode = save.houseCode?.trim().toUpperCase();
       const res = await onUpdateHouseProfile({
+        houseCode: houseCodeSuffixDraft,
         ownerNickname: normalizedNickname,
         houseGreeting: normalizedGreeting,
         housePublic: publicDraft,
       });
+
+      if (!res.saved) {
+        setSavedJustNow(false);
+        setProfileStatus({
+          tone: 'warn',
+          text: res.error || '門牌格式不正確或已被使用，請換一個代號再試一次。',
+        });
+        return;
+      }
+
+      if (res.houseCode) {
+        setHouseCodeSuffixDraft(extractHouseCodeSuffix(res.houseCode));
+      }
 
       setSavedJustNow(true);
       if (savedTimerRef.current !== null) {
@@ -243,25 +271,30 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
         setSavedJustNow(false);
       }, 2800);
 
+      const codeChangedNote =
+        res.houseCode && prevCode && res.houseCode !== prevCode
+          ? `門牌已更新為 ${res.houseCode}！`
+          : '';
+
       if (res.cloudStatus === 'published') {
         setProfileStatus({
           tone: 'ok',
-          text: '✓ 已儲存並同步至雲端名片！下方的邀請連結與 QR Code 也已即時更新。',
+          text: `✓ ${codeChangedNote}已儲存並同步至雲端名片！下方的邀請連結與 QR Code 也已即時更新。`,
         });
       } else if (res.cloudStatus === 'private') {
         setProfileStatus({
           tone: 'ok',
-          text: '✓ 已儲存名片（設為僅限門牌／連結拜訪），下方邀請連結與 QR Code 已更新。',
+          text: `✓ ${codeChangedNote}已儲存名片（設為僅限門牌／連結拜訪），下方邀請連結與 QR Code 已更新。`,
         });
       } else if (res.cloudStatus === 'error') {
         setProfileStatus({
           tone: 'warn',
-          text: '✓ 已儲存至本機與邀請連結，但雲端廣場寫入受限（請確認 Firestore publicRooms 規則）。',
+          text: `✓ ${codeChangedNote}已儲存至本機與邀請連結，但雲端廣場寫入受限（請確認登入或 Firestore 規則）。`,
         });
       } else {
         setProfileStatus({
           tone: 'ok',
-          text: '✓ 已儲存名片並更新下方邀請連結與 QR Code！（登入 Google 同步後即可公開到鄰居廣場）',
+          text: `✓ ${codeChangedNote}已儲存名片並更新下方邀請連結與 QR Code！（登入 Google 同步後即可公開到鄰居廣場）`,
         });
       }
     } finally {
@@ -543,6 +576,42 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                     {publicDraft ? '已公開至鄰居廣場 ✓' : '僅限門牌／連結拜訪'}
                   </button>
                 )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="custom-house-code-input"
+                  className="block text-xs font-bold text-[#5C4433]"
+                >
+                  自訂小屋門牌碼（4～8 碼英數字）
+                </label>
+                <div className="mt-1 flex items-center gap-2">
+                  <div className="flex flex-1 items-center overflow-hidden rounded-xl border border-[#DFCBB3] bg-white focus-within:border-[#D97B34]">
+                    <span className="select-none bg-[#FAF2E7] px-3 py-2 font-mono text-sm font-black tracking-wider text-[#9C5722] border-r border-[#EFE3D3]">
+                      NEKO-
+                    </span>
+                    <input
+                      id="custom-house-code-input"
+                      type="text"
+                      maxLength={8}
+                      value={houseCodeSuffixDraft}
+                      onChange={(e) => {
+                        const sanitized = e.target.value
+                          .toUpperCase()
+                          .replace(/^NEKO-/, '')
+                          .replace(/[^A-Z0-9]/g, '')
+                          .slice(0, 8);
+                        setHouseCodeSuffixDraft(sanitized);
+                        setSavedJustNow(false);
+                      }}
+                      placeholder="例如 FAMIDOC"
+                      className="min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-sm font-bold tracking-wider text-[#4A3728] focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <p className="mt-1 text-[11px] text-[#8A705C]">
+                  可改成好記的英數代號（如 FAMIDOC、NANA88），按下方儲存會自動檢查雲端是否撞名。
+                </p>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">

@@ -1,8 +1,17 @@
 import React, { useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Cloud, CloudOff, Download, RefreshCw, Upload } from 'lucide-react';
+import {
+  AlertTriangle,
+  Cloud,
+  CloudOff,
+  Download,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { SaveData } from '../data/types';
-import type { SyncStatus } from '../hooks/usePetStore';
+import type { ResetSaveResult, ResetSaveScope, SyncStatus } from '../hooks/usePetStore';
 import { parseImportedSave } from '../services/localStore';
 import { ModalDialog } from './ModalDialog';
 
@@ -18,6 +27,7 @@ interface SyncModalProps {
   onGoogleLogout: () => Promise<void>;
   onForceSync: () => Promise<void>;
   onImportSave: (imported: SaveData) => void;
+  onResetSave: (opts: { scope: ResetSaveScope; clearPhotos: boolean }) => Promise<ResetSaveResult>;
 }
 
 export const SyncModal: React.FC<SyncModalProps> = ({
@@ -32,9 +42,17 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   onGoogleLogout,
   onForceSync,
   onImportSave,
+  onResetSave,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [pendingReset, setPendingReset] = useState<ResetSaveScope | null>(null);
+  const [clearPhotosChecked, setClearPhotosChecked] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetFeedback, setResetFeedback] = useState<{
+    tone: 'ok' | 'warn';
+    text: string;
+  } | null>(null);
 
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify(save, null, 2)], { type: 'application/json' });
@@ -60,6 +78,33 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     } finally {
       e.target.value = '';
     }
+  };
+
+  const handleConfirmReset = async () => {
+    if (!pendingReset || resetBusy) return;
+    setResetBusy(true);
+    setResetFeedback(null);
+    const res = await onResetSave({
+      scope: pendingReset,
+      clearPhotos: clearPhotosChecked,
+    });
+    setResetBusy(false);
+    if (!res.ok) {
+      setResetFeedback({
+        tone: 'warn',
+        text: res.error || '清空存檔時遇到問題，請稍後再試一次。',
+      });
+      return;
+    }
+    setPendingReset(null);
+    setClearPhotosChecked(false);
+    setResetFeedback({
+      tone: 'ok',
+      text:
+        res.scope === 'local-and-cloud'
+          ? '✓ 已清空本機與雲端存檔，恢復為初始狀態！關閉此視窗即可領養新小奶貓。'
+          : '✓ 已清空這台裝置的本機存檔（雲端資料完整保留）！現在可點上方「Google 一鍵登入同步」乾淨還原雲端進度，或關閉視窗重新領養。',
+    });
   };
 
   return (
@@ -170,6 +215,105 @@ export const SyncModal: React.FC<SyncModalProps> = ({
             />
           </div>
           {importError && <p className="mt-2 text-xs font-bold text-[#B84A4A]">{importError}</p>}
+        </div>
+
+        <div className="rounded-2xl border border-[#F0D5C8] bg-[#FFF9F6] p-4 space-y-3">
+          <div className="flex items-start gap-2.5">
+            <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-[#B85D43]" />
+            <div>
+              <h3 className="font-bold text-[#6E3B2B]">重置與清空存檔（復原初始值）</h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-[#8B6253]">
+                想重新從小奶貓開始玩，或想讓電腦／手機乾淨同步、不再與舊進度混在一起時使用。建議操作前先點上方「匯出備份 JSON」留存！
+              </p>
+            </div>
+          </div>
+
+          {!pendingReset ? (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setResetFeedback(null);
+                  setPendingReset('local-only');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6C5B5] bg-white px-3.5 py-2 text-xs font-bold text-[#7A4432] transition hover:bg-[#FCEEE7]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>僅清空這台裝置（保留雲端）</span>
+              </button>
+
+              {isFirebaseConfigured && user && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetFeedback(null);
+                    setPendingReset('local-and-cloud');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#C25343] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#A94233]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>清空本機與雲端（徹底重玩）</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-[#E5B8A8] bg-white p-3.5 space-y-3">
+              <div className="flex items-start gap-2 text-xs font-bold text-[#9E3D2E]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  {pendingReset === 'local-and-cloud'
+                    ? '確定要清空本機與 Google 雲端上的所有貓咪、點數、傢俱與小屋紀錄嗎？此動作無法復原！'
+                    : '確定要清空這台裝置的本機存檔並先登出雲端嗎？（你 Google 雲端上的進度會完整保留，之後重新登入就能單向同步回來）'}
+                </span>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#6B5340]">
+                <input
+                  type="checkbox"
+                  checked={clearPhotosChecked}
+                  onChange={(e) => setClearPhotosChecked(e.target.checked)}
+                  className="h-4 w-4 rounded border-[#DFCBB3] accent-[#C25343]"
+                />
+                <span>同時清空這台裝置的「拍立得相簿」照片</span>
+              </label>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={resetBusy}
+                  onClick={() => void handleConfirmReset()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#C25343] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#A94233] disabled:opacity-60"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{resetBusy ? '清空中...' : '確認清空並復原初始值'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={resetBusy}
+                  onClick={() => {
+                    setPendingReset(null);
+                    setClearPhotosChecked(false);
+                  }}
+                  className="rounded-xl bg-[#F3E7D8] px-4 py-2 text-xs font-bold text-[#4A3728] hover:bg-[#E7D4BE]"
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          )}
+
+          {resetFeedback && (
+            <p
+              role="status"
+              className={`rounded-xl px-3 py-2 text-xs font-medium ${
+                resetFeedback.tone === 'ok'
+                  ? 'border border-[#CFE3CC] bg-[#EEF5ED] text-[#3F6B3B]'
+                  : 'border border-[#F0D5C8] bg-[#FFF8F4] text-[#9C5722]'
+              }`}
+            >
+              {resetFeedback.text}
+            </p>
+          )}
         </div>
       </div>
     </ModalDialog>

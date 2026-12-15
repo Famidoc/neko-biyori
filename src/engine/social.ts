@@ -131,6 +131,42 @@ export const NPC_NEIGHBOR_HOUSES: PublicHouseSnapshot[] = [
   },
 ];
 
+export const RESERVED_NPC_HOUSE_CODES: ReadonlySet<string> = new Set(
+  NPC_NEIGHBOR_HOUSES.map((h) => h.houseCode.toUpperCase()),
+);
+
+export function extractHouseCodeSuffix(houseCode?: string): string {
+  if (!houseCode) return '';
+  return houseCode.trim().toUpperCase().replace(/^NEKO-/, '');
+}
+
+export function normalizeCustomHouseCode(raw: string): {
+  ok: boolean;
+  houseCode?: string;
+  suffix?: string;
+  error?: string;
+} {
+  const cleaned = raw.trim().toUpperCase().replace(/^NEKO-/, '');
+  if (!/^[A-Z0-9]{4,8}$/.test(cleaned)) {
+    return {
+      ok: false,
+      error: '門牌代號需為 4～8 碼英文字母或數字（例如 FAMIDOC、NANA88）。',
+    };
+  }
+  const full = `NEKO-${cleaned}`;
+  if (RESERVED_NPC_HOUSE_CODES.has(full)) {
+    return {
+      ok: false,
+      error: `「${full}」為示範鄰居的保留門牌，請換一個代號喔！`,
+    };
+  }
+  return {
+    ok: true,
+    houseCode: full,
+    suffix: cleaned,
+  };
+}
+
 export function generateHouseCode(seed?: string): string {
   const len = HOUSE_CODE_ALPHABET.length;
   if (seed) {
