@@ -107,6 +107,7 @@ interface RoomStageProps {
   roomTheme?: RoomThemeId;
   lampOn: boolean;
   isVisiting?: boolean;
+  guestCatId?: string;
   placedFurniture: string[];
   furnitureLayout?: Record<string, FurniturePlacement>;
   sound: typeof soundEngine;
@@ -187,6 +188,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   roomTheme = DEFAULT_ROOM_ID,
   lampOn,
   isVisiting = false,
+  guestCatId,
   placedFurniture,
   furnitureLayout,
   sound,
@@ -1162,19 +1164,26 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     if (nearby) {
       lastMutualNuzzleRef.current = now;
       sound.playPurr();
+      const isGuestPlaydate = isVisiting && guestCatId && nearby.cat.id === guestCatId;
       spawnParticleAtStagePct(
         (nearby.xPct + renderCatPos.xPct) / 2,
         renderCatPos.bottomPct + 12,
-        '💕 互蹭打招呼',
+        isGuestPlaydate ? '💕 兩家貓咪交朋友' : '💕 互蹭打招呼',
         'rose',
       );
-      setPetFeedback(`「${cat.name}和 ${nearby.cat.name} 輕輕碰鼻子打招呼💕」`);
+      setPetFeedback(
+        isGuestPlaydate
+          ? `「${cat.name}和來作客的 ${nearby.cat.name} 輕輕碰鼻子交朋友💕」`
+          : `「${cat.name}和 ${nearby.cat.name} 輕輕碰鼻子打招呼💕」`,
+      );
     }
   }, [
     cat,
     displayState,
     lampOn,
     isInsideBox,
+    isVisiting,
+    guestCatId,
     resolvedCompanions,
     catPos.surface,
     renderCatPos.xPct,
@@ -1829,61 +1838,95 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       )}
 
       {/* Companion Cats Coexistence Layer (z-[16]) */}
-      {resolvedCompanions.map((comp) => (
-        <div
-          key={comp.cat.id}
-          style={{
-            left: `${comp.xPct}%`,
-            bottom: `${comp.bottomPct}%`,
-            width: `${comp.widthPx}px`,
-            transition: 'left 1100ms ease, bottom 900ms ease',
-          }}
-          className="group pointer-events-none absolute z-[16] -translate-x-1/2"
-        >
-          <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#E5D3BD] bg-[#FFFDF9]/90 px-2 py-0.5 text-[10px] font-bold text-[#6B5340] opacity-85 shadow-xs transition group-hover:scale-105 group-hover:opacity-100">
-            {comp.cat.name}
-          </span>
+      {resolvedCompanions.map((comp) => {
+        const isGuest = Boolean(guestCatId && comp.cat.id === guestCatId);
+        return (
           <div
-            className="relative aspect-square w-full"
+            key={comp.cat.id}
             style={{
-              transform: comp.facingRight ? 'scaleX(-1)' : 'scaleX(1)',
-              filter: 'drop-shadow(0 4px 6px rgba(58, 38, 22, 0.16))',
+              left: `${comp.xPct}%`,
+              bottom: `${comp.bottomPct}%`,
+              width: `${comp.widthPx}px`,
+              transition: 'left 1100ms ease, bottom 900ms ease',
             }}
+            className="group pointer-events-none absolute z-[16] -translate-x-1/2"
           >
-            <AnimatedCat
-              breed={comp.cat.breed}
-              pose={comp.pose}
-              alt={comp.cat.name}
-              isKitten={comp.isKitten}
-              microAction="none"
-              highFiveReady={false}
-              tailExcited={false}
-              isAirplaneEars={false}
-              isSleeping={comp.pose === 'sleeping'}
-              paused={particlesPaused}
-            />
-            <AccessoryOverlay
-              breed={comp.cat.breed}
-              pose={comp.pose}
-              equipped={comp.cat.equippedAccessories}
-              hasNightEyes={comp.hasNightEyes}
-              isKitten={comp.isKitten}
-            />
-            <button
-              type="button"
-              title={`點擊切換照顧 ${comp.cat.name}`}
-              aria-label={`房間夥伴 ${comp.cat.name}，點擊設為主角`}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (!onSwitchCat) return;
-                sound.playMeow(1.08 * comp.meowPitchMult);
-                onSwitchCat(comp.cat.id);
+            <span
+              className={`pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold shadow-xs transition group-hover:scale-105 group-hover:opacity-100 ${
+                isGuest
+                  ? 'border-[#E8B87D] bg-[#FFF4E2]/95 text-[#9C5722] opacity-95'
+                  : 'border-[#E5D3BD] bg-[#FFFDF9]/90 text-[#6B5340] opacity-85'
+              }`}
+            >
+              {isGuest ? `🎒 ${comp.cat.name}（作客）` : comp.cat.name}
+            </span>
+            <div
+              className="relative aspect-square w-full"
+              style={{
+                transform: comp.facingRight ? 'scaleX(-1)' : 'scaleX(1)',
+                filter: 'drop-shadow(0 4px 6px rgba(58, 38, 22, 0.16))',
               }}
-              className="pointer-events-auto absolute inset-[16%] z-30 cursor-pointer rounded-full bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34]"
-            />
+            >
+              <AnimatedCat
+                breed={comp.cat.breed}
+                pose={comp.pose}
+                alt={comp.cat.name}
+                isKitten={comp.isKitten}
+                microAction="none"
+                highFiveReady={false}
+                tailExcited={false}
+                isAirplaneEars={false}
+                isSleeping={comp.pose === 'sleeping'}
+                paused={particlesPaused}
+              />
+              <AccessoryOverlay
+                breed={comp.cat.breed}
+                pose={comp.pose}
+                equipped={comp.cat.equippedAccessories}
+                hasNightEyes={comp.hasNightEyes}
+                isKitten={comp.isKitten}
+              />
+              <button
+                type="button"
+                title={
+                  isVisiting
+                    ? isGuest
+                      ? `摸摸來作客的 ${comp.cat.name}`
+                      : `摸摸屋主夥伴 ${comp.cat.name}`
+                    : `點擊切換照顧 ${comp.cat.name}`
+                }
+                aria-label={
+                  isVisiting
+                    ? `${comp.cat.name}，點擊互動`
+                    : `房間夥伴 ${comp.cat.name}，點擊設為主角`
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isVisiting) {
+                    sound.playMeow(1.12 * comp.meowPitchMult);
+                    spawnParticleAtStagePct(
+                      comp.xPct,
+                      comp.bottomPct + 14,
+                      isGuest ? '🎒 開心作客中！' : '💕 喵嗚～',
+                      isGuest ? 'amber' : 'rose',
+                    );
+                    setPetFeedback(
+                      isGuest
+                        ? `「${comp.cat.name}開心地在朋友家到處聞聞探險🎒」`
+                        : `「${comp.cat.name}蹭蹭你的手歡迎你來作客💕」`,
+                    );
+                    return;
+                  }
+                  if (!onSwitchCat) return;
+                  sound.playMeow(1.08 * comp.meowPitchMult);
+                  onSwitchCat(comp.cat.id);
+                }}
+                className="pointer-events-auto absolute inset-[16%] z-30 cursor-pointer rounded-full bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34]"
+              />
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
 
       {/* Active Cat Stage */}
       {cat && displayState ? (

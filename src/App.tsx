@@ -166,13 +166,20 @@ export function App() {
     () => (visitingHouse ? snapshotToCatRecord(visitingHouse.activeCat) : null),
     [visitingHouse],
   );
-  const visitedCompanions = useMemo(
-    () =>
-      visitingHouse
-        ? visitingHouse.companions.map((c) => snapshotToCatRecord(c))
-        : [],
-    [visitingHouse],
-  );
+  const visitingGuestCatId =
+    visitingHouse && store.activeCat ? `guest-${store.activeCat.id}` : undefined;
+  const visitedCompanions = useMemo(() => {
+    if (!visitingHouse) return [];
+    const hostCompanions = visitingHouse.companions.map((c) => snapshotToCatRecord(c));
+    if (store.activeCat) {
+      const guestCat = {
+        ...store.activeCat,
+        id: `guest-${store.activeCat.id}`,
+      };
+      return [guestCat, ...hostCompanions].slice(0, 2);
+    }
+    return hostCompanions;
+  }, [visitingHouse, store.activeCat]);
   const visitedDisplayState = useMemo(() => {
     if (!visitedActiveCat || !visitingHouse) return null;
     return resolveCatDisplayState(
@@ -235,7 +242,11 @@ export function App() {
   }, [store, sound]);
 
   const handleTakePolaroid = useCallback(async () => {
-    if (!store.activeCat || !store.displayState || isCapturingPolaroid) return;
+    const isVisitShot = Boolean(visitingHouse && visitedActiveCat && visitedDisplayState);
+    const targetCat = isVisitShot ? visitedActiveCat : store.activeCat;
+    const targetDisplay = isVisitShot ? visitedDisplayState : store.displayState;
+    if (!targetCat || !targetDisplay || isCapturingPolaroid) return;
+
     setIsCapturingPolaroid(true);
     try {
       sound.playShutter();
@@ -248,19 +259,42 @@ export function App() {
     try {
       const now = Date.now();
       const liveScene = sceneSnapshotRef.current?.() ?? null;
-      const weather = store.save.weather ?? 'clear';
+      const photoWeather = visitingHouse ? visitingHouse.weather : (store.save.weather ?? 'clear');
+      const photoRoomTheme = visitingHouse
+        ? visitingHouse.roomTheme
+        : (store.save.activeRoom ?? 'warm-wood');
+      const photoFurniture = visitingHouse
+        ? visitingHouse.placedFurniture
+        : store.save.placedFurniture;
+      const photoLayout = visitingHouse
+        ? visitingHouse.furnitureLayout
+        : store.save.furnitureLayout;
+      const photoLampOn = visitingHouse ? true : store.save.lampOn;
+      const visitCaption = visitingHouse
+        ? store.activeCat
+          ? `帶 ${store.activeCat.name} 到「${visitingHouse.ownerName}」小屋跟 ${targetCat.name} 串門子合照！`
+          : `到「${visitingHouse.ownerName}」小屋跟 ${targetCat.name} 串門子！`
+        : undefined;
+      const albumCatName =
+        visitingHouse && store.activeCat
+          ? `${store.activeCat.name}×${targetCat.name}`
+          : targetCat.name;
+      const albumCatId = visitingHouse ? (store.activeCat?.id ?? targetCat.id) : targetCat.id;
+      const albumBreed = visitingHouse ? (store.activeCat?.breed ?? targetCat.breed) : targetCat.breed;
+
       const { blob, caption } = await renderPolaroidBlob({
-        cat: store.activeCat,
-        pose: liveScene?.active?.pose ?? store.displayState.pose,
+        cat: targetCat,
+        pose: liveScene?.active?.pose ?? targetDisplay.pose,
         timeOfDay,
-        placedFurniture: store.save.placedFurniture,
-        furnitureLayout: store.save.furnitureLayout,
+        placedFurniture: photoFurniture,
+        furnitureLayout: photoLayout,
         liveScene,
-        weather,
-        roomTheme: store.save.activeRoom ?? 'warm-wood',
-        lampOn: store.save.lampOn,
-        isChubbyOrange: store.displayState.isChubbyOrange,
-        hasNightEyes: store.displayState.hasNightEyes,
+        weather: photoWeather,
+        roomTheme: photoRoomTheme,
+        lampOn: photoLampOn,
+        isChubbyOrange: targetDisplay.isChubbyOrange,
+        hasNightEyes: targetDisplay.hasNightEyes,
+        caption: visitCaption,
         nowMs: now,
       });
 
@@ -268,9 +302,9 @@ export function App() {
       try {
         await savePolaroid({
           id: `polaroid-${now}`,
-          catId: store.activeCat.id,
-          catName: store.activeCat.name,
-          breed: store.activeCat.breed,
+          catId: albumCatId,
+          catName: albumCatName,
+          breed: albumBreed,
           caption,
           timeOfDay,
           createdAt: now,
@@ -285,7 +319,7 @@ export function App() {
       setLatestPolaroidPreview({
         url: previewUrl,
         caption,
-        catName: store.activeCat.name,
+        catName: albumCatName,
         createdAt: now,
         savedToAlbum,
       });
@@ -293,7 +327,11 @@ export function App() {
       if (savedToAlbum) {
         setPhotoRefreshKey((k) => k + 1);
         store.handleRecordPhotoGoal();
-        store.showToast('咔嚓！已捕捉此刻實景收進相簿 📸');
+        store.showToast(
+          visitingHouse
+            ? '咔嚓！已捕捉兩家貓咪串門子合照收進相簿 📸'
+            : '咔嚓！已捕捉此刻實景收進相簿 📸',
+        );
       } else {
         store.handleRecordPhotoGoal();
         store.showToast('咔嚓！已拍好實景拍立得，請點右下預覽卡直接下載 📸');
@@ -304,7 +342,15 @@ export function App() {
     } finally {
       setIsCapturingPolaroid(false);
     }
-  }, [store, timeOfDay, sound, isCapturingPolaroid]);
+  }, [
+    store,
+    timeOfDay,
+    sound,
+    isCapturingPolaroid,
+    visitingHouse,
+    visitedActiveCat,
+    visitedDisplayState,
+  ]);
 
   const companionCats = useMemo(() => {
     if (!(store.save.showCompanions ?? true)) return [];
@@ -348,6 +394,7 @@ export function App() {
           }
           lampOn={visitingHouse ? true : store.save.lampOn}
           isVisiting={Boolean(visitingHouse)}
+          guestCatId={visitingGuestCatId}
           placedFurniture={
             visitingHouse ? visitingHouse.placedFurniture : store.save.placedFurniture
           }
@@ -526,7 +573,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void handleTakePolaroid()}
-                disabled={!store.activeCat || isCapturingPolaroid}
+                disabled={(!store.activeCat && !visitingHouse) || isCapturingPolaroid}
                 aria-label="拍一張拍立得"
                 title="實景拍立得拍照"
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] disabled:opacity-45 sm:h-9 sm:w-9"
@@ -649,7 +696,10 @@ export function App() {
         {visitingHouse && (
           <>
             <div className="pointer-events-auto absolute top-24 left-1/2 z-35 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-[#D97B34]/60 bg-[#FFFDF9]/95 px-3.5 py-1.5 text-xs font-bold text-[#4A3728] shadow-xl backdrop-blur-md lg:top-16">
-              <span>🏠 正在串門子：{visitingHouse.ownerName} 的小屋</span>
+              <span>
+                🏠 {store.activeCat ? `帶 ${store.activeCat.name} 串門子` : '正在串門子'}：
+                {visitingHouse.ownerName} 的小屋
+              </span>
               <button
                 type="button"
                 onClick={() => {
