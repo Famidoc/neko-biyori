@@ -20,12 +20,13 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { CAT_ANCHORS } from '../data/catAnchors';
+import { getCatAnchor } from '../data/catAnchors';
 import {
   MICRO_ACTION_META,
   ROOM_SPOTS,
   type CatMicroAction,
 } from '../data/catBehaviors';
+import { getCatGrowthInfo } from '../data/growth';
 import {
   AFFECTION_BUBBLE_QUOTES,
   getIntimacyInfo,
@@ -279,9 +280,18 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const lastMutualNuzzleRef = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
 
+  const activeGrowth = useMemo(
+    () => (cat ? getCatGrowthInfo(cat) : null),
+    [cat],
+  );
+  const isKitten = activeGrowth?.isKittenAppearance ?? false;
+  const activeAnchor = cat ? getCatAnchor(cat.breed, isKitten) : null;
+  const activeSizeScale = activeGrowth?.sizeScale ?? 1;
+  const activeMeowPitchMult = activeGrowth?.meowPitchMult ?? 1;
+
   const resolvedCatWidthPx = useMemo(
-    () => getCatWidthPx(stageSize.viewportW, catPos.scale),
-    [stageSize.viewportW, catPos.scale],
+    () => getCatWidthPx(stageSize.viewportW, catPos.scale * activeSizeScale),
+    [stageSize.viewportW, catPos.scale, activeSizeScale],
   );
 
   const renderCatPos = useMemo(() => {
@@ -789,7 +799,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         b.vy = 62 + Math.random() * 20;
         b.vx = (Math.random() > 0.5 ? 1 : -1) * (24 + Math.random() * 26);
         sound.playBounce();
-        sound.playMeow(1.18);
+        sound.playMeow(1.18 * activeMeowPitchMult);
         triggerMicroAction('jumping', '「喵哈哈！接到毛線球拍回去給你！」');
         const res = onInteractivePlay('ball-catch');
         const fishText = res && res.fishReward > 0 ? ` +${res.fishReward}🐟` : '';
@@ -809,7 +819,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [ball.active, cat, microAction, sound, triggerMicroAction, spawnParticleAtStagePct, onInteractivePlay]);
+  }, [ball.active, cat, microAction, sound, triggerMicroAction, spawnParticleAtStagePct, onInteractivePlay, activeMeowPitchMult]);
 
   const launchBall = useCallback(
     (xPct: number, bottomPct: number) => {
@@ -983,7 +993,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     setBall((b) => ({ ...b, active: false }));
     setTool('pet');
     sound.playCall();
-    sound.playMeow();
+    sound.playMeow(activeMeowPitchMult);
     const wasHigh = catPosRef.current.bottomPct > 25;
     moveCatTo(ROOM_SPOTS.center, 'call-wave', wasHigh, `「喵！${cat.name}跑過來跟你揮手打招呼♪」`);
     onInteractivePlay('call');
@@ -995,7 +1005,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     setTool('pet');
     moveCatTo(ROOM_SPOTS.center, 'none', catPosRef.current.bottomPct > 25);
     setHighFiveReady(true);
-    sound.playMeow(1.1);
+    sound.playMeow(1.1 * activeMeowPitchMult);
     setPetFeedback('「來擊掌吧！快點擊我的肉球手手 🐾」');
   };
 
@@ -1099,7 +1109,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         facingRight: false,
         pose: lampOn ? 'idle' : 'sleeping',
       };
-      const scale = st.surface === 'windowsill' ? 0.64 : 0.86;
+      const growth = getCatGrowthInfo(comp);
+      const baseScale = st.surface === 'windowsill' ? 0.64 : 0.86;
+      const scale = baseScale * growth.sizeScale;
       const widthPx = getCatWidthPx(stageSize.viewportW, scale);
       let xPct = st.xPct;
       let bottomPct = st.bottomPct;
@@ -1126,6 +1138,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         bottomPct,
         scale,
         widthPx,
+        isKitten: growth.isKittenAppearance,
+        meowPitchMult: growth.meowPitchMult,
         facingRight: st.facingRight,
         pose: effectiveCompPose,
         hasNightEyes: comp.breed === 'black' && timeOfDay === 'night' && !lampOn,
@@ -1388,11 +1402,14 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               pose: effectivePose,
               xPct: isInsideBox ? activeBoxLeftPct : renderCatPos.xPct,
               bottomPct: isInsideBox ? peekCatBottomPct : renderCatPos.bottomPct,
-              scale: isInsideBox ? peekCatWidthPx / baseCatWidthPx : renderCatPos.scale,
+              scale: isInsideBox
+                ? peekCatWidthPx / baseCatWidthPx
+                : renderCatPos.scale * activeSizeScale,
               surface: isInsideBox ? 'floor' : catPos.surface,
               sillImgX: activeSillImgX,
               facingRight,
               isInsideBox,
+              isKitten,
               hasSunlitAura: displayState.hasSunlitAura,
               hasStarlightAura: displayState.hasStarlightAura,
               isChubbyOrange: displayState.isChubbyOrange,
@@ -1409,6 +1426,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         sillImgX: c.sillImgX,
         facingRight: c.facingRight,
         isInsideBox: false,
+        isKitten: c.isKitten,
         hasSunlitAura: false,
         isChubbyOrange: false,
         hasNightEyes: c.hasNightEyes,
@@ -1429,6 +1447,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     renderCatPos.xPct,
     renderCatPos.bottomPct,
     renderCatPos.scale,
+    activeSizeScale,
+    isKitten,
     activeBoxLeftPct,
     peekCatBottomPct,
     peekCatWidthPx,
@@ -1830,6 +1850,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               breed={comp.cat.breed}
               pose={comp.pose}
               alt={comp.cat.name}
+              isKitten={comp.isKitten}
               microAction="none"
               highFiveReady={false}
               tailExcited={false}
@@ -1842,6 +1863,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               pose={comp.pose}
               equipped={comp.cat.equippedAccessories}
               hasNightEyes={comp.hasNightEyes}
+              isKitten={comp.isKitten}
             />
             <button
               type="button"
@@ -1850,7 +1872,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               onClick={(e) => {
                 e.stopPropagation();
                 if (!onSwitchCat) return;
-                sound.playMeow(1.08);
+                sound.playMeow(1.08 * comp.meowPitchMult);
                 onSwitchCat(comp.cat.id);
               }}
               className="pointer-events-auto absolute inset-[16%] z-30 cursor-pointer rounded-full bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97B34]"
@@ -1911,17 +1933,17 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           )}
 
           {/* Interactive High-Five Paw Target aligned to raised watercolor paw */}
-          {highFiveReady && (
+          {highFiveReady && activeAnchor && (
             <button
               type="button"
               onClick={handleConfirmHighFive}
               style={{
                 left: `${
                   facingRight
-                    ? 100 - (CAT_ANCHORS[cat.breed].leftPawPos[0] - 52) / 7.68
-                    : (CAT_ANCHORS[cat.breed].leftPawPos[0] - 52) / 7.68
+                    ? 100 - (activeAnchor.leftPawPos[0] - 52) / 7.68
+                    : (activeAnchor.leftPawPos[0] - 52) / 7.68
                 }%`,
-                top: `${(CAT_ANCHORS[cat.breed].leftPawPos[1] - 122) / 7.68}%`,
+                top: `${(activeAnchor.leftPawPos[1] - 122) / 7.68}%`,
               }}
               className="pointer-events-auto absolute z-40 flex h-13 w-13 -translate-x-1/2 -translate-y-1/2 animate-bounce cursor-pointer items-center justify-center rounded-full border-2 border-[#D97B34] bg-[#FFF4E0]/90 text-xl shadow-xl ring-4 ring-[#D97B34]/30 transition hover:scale-110 active:scale-90"
               aria-label="點擊貓咪肉球完成擊掌"
@@ -2018,6 +2040,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 breed={cat.breed}
                 pose={effectivePose}
                 alt={cat.name}
+                isKitten={isKitten}
                 microAction={microAction}
                 highFiveReady={highFiveReady}
                 tailExcited={tailExcitedUntil > nowTick}
@@ -2033,6 +2056,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 pose={effectivePose}
                 equipped={cat.equippedAccessories}
                 hasNightEyes={displayState.hasNightEyes}
+                isKitten={isKitten}
               />
 
               {/* Interactive petting zones placed inside flipped wrapper so they always match anatomy */}
@@ -2107,7 +2131,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 type="button"
                 aria-label="摸摸貓咪尾巴"
                 className={`pointer-events-auto absolute bottom-[10%] h-[28%] w-[24%] cursor-pointer rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] ${
-                  CAT_ANCHORS[cat.breed].tailSide === 'left' ? 'left-[10%]' : 'right-[10%]'
+                  (activeAnchor?.tailSide ?? 'right') === 'left' ? 'left-[10%]' : 'right-[10%]'
                 }`}
                 onPointerDown={(e) => {
                   e.stopPropagation();

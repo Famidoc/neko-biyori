@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, HeartHandshake, Plus, Users } from 'lucide-react';
 import { BREED_LIST, BREEDS } from '../data/breeds';
+import { getCatGrowthInfo, getCatSpritePath } from '../data/growth';
 import { getIntimacyInfo } from '../data/intimacy';
 import type { CatBreedId, CatRecord } from '../data/types';
 import { ModalDialog } from './ModalDialog';
@@ -94,6 +95,7 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
               {cats.map((cat) => {
                 const isActive = cat.id === activeCatId;
                 const info = getIntimacyInfo(cat.intimacyXp);
+                const growth = getCatGrowthInfo(cat);
                 return (
                   <button
                     key={cat.id}
@@ -109,7 +111,7 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
                     }`}
                   >
                     <img
-                      src={`./assets/cats/${cat.breed}/idle.webp`}
+                      src={getCatSpritePath(cat.breed, 'idle', growth.isKittenAppearance)}
                       alt={cat.name}
                       loading="lazy"
                       fetchPriority="low"
@@ -125,7 +127,8 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
                         )}
                       </div>
                       <p className="text-xs text-[#8A705C]">
-                        {BREEDS[cat.breed].name} · Lv.{info.level} {info.title}
+                        {BREEDS[cat.breed].name} · {growth.emoji} {growth.label} · Lv.{info.level}{' '}
+                        {info.title}
                       </p>
                     </div>
                   </button>
@@ -137,7 +140,9 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
 
         {(showAdoptForm || isFirstTime) && (
           <form onSubmit={handleSubmit} className="space-y-4">
-            <h3 className="text-sm font-bold text-[#5C4433]">選擇花色與個性（7 大經典米克斯）</h3>
+            <h3 className="text-sm font-bold text-[#5C4433]">
+              選擇花色與個性（🍼 從小奶貓開始陪伴長大）
+            </h3>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {BREED_LIST.map((b) => {
                 const selected = b.id === selectedBreed;
@@ -153,8 +158,8 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
                     }`}
                   >
                     <img
-                      src={`./assets/cats/${b.id}/idle.webp`}
-                      alt={b.name}
+                      src={getCatSpritePath(b.id, 'idle', true)}
+                      alt={`${b.name}小奶貓`}
                       loading="lazy"
                       fetchPriority="low"
                       className="h-20 w-20 object-contain"

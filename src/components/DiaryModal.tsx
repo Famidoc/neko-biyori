@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Camera, CheckCircle2, Download, Gift, Lock, Share2, Trash2 } from 'lucide-react';
 import { BREEDS } from '../data/breeds';
+import { getCatGrowthInfo } from '../data/growth';
 import { getIntimacyInfo, INTIMACY_LEVELS } from '../data/intimacy';
 import type { CatRecord, DiaryEntry, PolaroidRecord } from '../data/types';
 import { TIME_LABELS } from '../engine/timeOfDay';
@@ -14,6 +15,7 @@ interface DiaryModalProps {
   activeCat: CatRecord | null;
   diary: DiaryEntry[];
   photoRefreshKey: number;
+  onToggleKittenRecall?: (catId: string) => void;
 }
 
 export const DiaryModal: React.FC<DiaryModalProps> = ({
@@ -23,6 +25,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
   activeCat,
   diary,
   photoRefreshKey,
+  onToggleKittenRecall,
 }) => {
   const [tab, setTab] = useState<'diary' | 'album' | 'gifts'>(initialTab);
   const [photos, setPhotos] = useState<Array<PolaroidRecord & { url: string }>>([]);
@@ -54,6 +57,10 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
 
   const intimacy = useMemo(
     () => (activeCat ? getIntimacyInfo(activeCat.intimacyXp) : null),
+    [activeCat],
+  );
+  const growth = useMemo(
+    () => (activeCat ? getCatGrowthInfo(activeCat) : null),
     [activeCat],
   );
 
@@ -273,6 +280,33 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
                     )}
                   </div>
                 </div>
+                {growth && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FAF2E7] px-3 py-2">
+                    <div className="text-xs font-bold text-[#5C4433]">
+                      <span>
+                        成長階段：{growth.emoji} {growth.label}
+                      </span>
+                      {growth.nextStageNote && (
+                        <span className="ml-2 font-medium text-[#8A705C]">
+                          （{growth.nextStageNote}）
+                        </span>
+                      )}
+                    </div>
+                    {growth.naturalStage !== 'kitten' && onToggleKittenRecall && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleKittenRecall(activeCat.id)}
+                        className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                          growth.isRecallingKitten
+                            ? 'bg-[#D97B34] text-white shadow-xs'
+                            : 'bg-[#FFF3DC] text-[#9C5722] hover:bg-[#FCE6BE]'
+                        }`}
+                      >
+                        {growth.isRecallingKitten ? '👑 恢復原本模樣' : '🍼 回憶小奶貓'}
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-[#F1E3D2]">
                   <div
                     className="h-full rounded-full bg-[#D97B34] transition-all"

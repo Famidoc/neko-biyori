@@ -9,6 +9,8 @@ export type CatBreedId =
 
 export type CatPose = 'idle' | 'happy' | 'eating' | 'sleeping' | 'playful';
 
+export type CatGrowthStage = 'kitten' | 'junior' | 'adult';
+
 export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
 
 export type TimeOverride = 'auto' | TimeOfDay;
@@ -77,6 +79,7 @@ export interface CatRecord {
   recentSnackBoost: number; // 0..100, decays over time (triggers chubby orange egg)
   stats: CatStats;
   intimacyXp: number;
+  appearanceOverride?: 'auto' | 'kitten';
   lastPetXpAt?: number;
   lastPetFishAt?: number;
   lastCareRewardAt?: number;
@@ -155,6 +158,7 @@ export interface LiveCatSnapshot {
   sillImgX?: number;
   facingRight: boolean;
   isInsideBox: boolean;
+  isKitten?: boolean;
   hasSunlitAura: boolean;
   hasStarlightAura?: boolean;
   isChubbyOrange: boolean;

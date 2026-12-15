@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, Trophy } from 'lucide-react';
 import { BREEDS } from '../data/breeds';
+import { getCatGrowthInfo, getCatSpritePath } from '../data/growth';
 import type { CatRecord } from '../data/types';
 import { ModalDialog } from './ModalDialog';
 
@@ -52,7 +53,8 @@ export const ToyMinigame: React.FC<ToyMinigameProps> = ({
     setCombo(0);
     setSummary(null);
     const img = new Image();
-    img.src = `./assets/cats/${cat.breed}/playful.webp`;
+    const isKitten = getCatGrowthInfo(cat).isKittenAppearance;
+    img.src = getCatSpritePath(cat.breed, 'playful', isKitten);
     catImgRef.current = img;
   }, [open, cat]);
 
@@ -140,11 +142,18 @@ export const ToyMinigame: React.FC<ToyMinigameProps> = ({
           }
 
           // Draw cat sprite
+          const spriteSize = cat && getCatGrowthInfo(cat).isKittenAppearance ? 104 : 124;
           ctx.save();
           ctx.translate(c.x, c.y);
           if (c.vx > 0.6) ctx.scale(-1, 1);
           if (catImgRef.current && catImgRef.current.complete) {
-            ctx.drawImage(catImgRef.current, -62, -62, 124, 124);
+            ctx.drawImage(
+              catImgRef.current,
+              -spriteSize / 2,
+              -spriteSize / 2,
+              spriteSize,
+              spriteSize,
+            );
           } else {
             ctx.fillStyle = '#D97B34';
             ctx.beginPath();

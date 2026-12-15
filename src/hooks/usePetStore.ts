@@ -14,6 +14,7 @@ import type {
   WeatherMode,
 } from '../data/types';
 import { getRoomTheme } from '../data/rooms';
+import { getCatGrowthInfo } from '../data/growth';
 import {
   adoptCat,
   buyAccessory,
@@ -30,6 +31,7 @@ import {
   selectRoomTheme,
   switchActiveCat,
   toggleAccessory,
+  toggleCatKittenRecall,
   toggleFurniture,
   updateFurniturePosition,
   type InteractivePlayKind,
@@ -416,6 +418,26 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     [commitSave, showToast],
   );
 
+  const handleToggleKittenRecall = useCallback(
+    (catId: string) => {
+      const target = saveRef.current.cats.find((c) => c.id === catId);
+      if (!target) return;
+      const now = Date.now();
+      const nextSave = toggleCatKittenRecall(saveRef.current, catId, now);
+      commitSave(() => nextSave);
+      const updated = nextSave.cats.find((c) => c.id === catId);
+      if (updated) {
+        const info = getCatGrowthInfo(updated);
+        showToast(
+          info.isRecallingKitten
+            ? `已切換為「🍼 回憶 ${updated.name} 小奶貓時光」`
+            : `已恢復 ${updated.name} 原本的「${info.emoji} ${info.label}」模樣 ✨`,
+        );
+      }
+    },
+    [commitSave, showToast],
+  );
+
   const handleCompleteMinigame = useCallback(
     (hits: number, maxCombo: number, toyMode: 'feather' | 'laser') => {
       const now = Date.now();
@@ -580,6 +602,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     handleResetFurnitureLayout,
     handleBuyRoom,
     handleSelectRoom,
+    handleToggleKittenRecall,
     handleCompleteMinigame,
     handleInteractivePlay,
     handleRecordPhotoGoal,

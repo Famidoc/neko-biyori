@@ -1,4 +1,5 @@
 import { BREEDS } from '../data/breeds';
+import { getCatGrowthInfo, KITTEN_QUOTES } from '../data/growth';
 import { getIntimacyInfo, SOULMATE_QUOTES } from '../data/intimacy';
 import type {
   CatPose,
@@ -88,6 +89,7 @@ export function resolveCatDisplayState(
 ): CatDisplayState {
   const breed = BREEDS[cat.breed];
   const { level } = getIntimacyInfo(cat.intimacyXp);
+  const growth = getCatGrowthInfo(cat);
 
   // Orange cat chubby egg: full belly + recent snacking
   const isChubbyOrange =
@@ -105,8 +107,11 @@ export function resolveCatDisplayState(
   let moodStatus: MoodStatus = 'content';
   let isHidingInBox = false;
   let statusLabel = '悠哉陪伴中';
-  const defaultQuotePool =
-    level >= 5 ? [...breed.idleQuotes, ...SOULMATE_QUOTES] : breed.idleQuotes;
+  const defaultQuotePool = growth.isKittenAppearance
+    ? [...KITTEN_QUOTES, ...breed.idleQuotes]
+    : level >= 5
+      ? [...breed.idleQuotes, ...SOULMATE_QUOTES]
+      : breed.idleQuotes;
   let quote = defaultQuotePool[Math.floor(nowMs / 15000) % defaultQuotePool.length];
 
   if (isTransientActive && transientAction) {

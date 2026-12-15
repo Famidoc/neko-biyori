@@ -1,5 +1,6 @@
 import { BREEDS } from '../data/breeds';
-import { CAT_ANCHORS } from '../data/catAnchors';
+import { getCatAnchor } from '../data/catAnchors';
+import { getCatGrowthInfo, getCatSpritePath } from '../data/growth';
 import { DEFAULT_ROOM_ID, getRoomImagePath } from '../data/rooms';
 import type {
   CatBreedId,
@@ -30,11 +31,15 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-async function loadCatSprite(breed: CatBreedId, pose: CatPose): Promise<HTMLImageElement> {
+async function loadCatSprite(
+  breed: CatBreedId,
+  pose: CatPose,
+  isKitten = false,
+): Promise<HTMLImageElement> {
   try {
-    return await loadImage(`./assets/cats/${breed}/${pose}.webp`);
+    return await loadImage(getCatSpritePath(breed, pose, isKitten));
   } catch {
-    return loadImage(`./assets/cats/${breed}/idle.webp`);
+    return loadImage(getCatSpritePath(breed, 'idle', isKitten));
   }
 }
 
@@ -81,8 +86,9 @@ function drawAccessoryOnCanvas(
   pose: CatPose,
   accId: string,
   size: number,
+  isKitten = false,
 ): void {
-  const anchor = CAT_ANCHORS[breed];
+  const anchor = getCatAnchor(breed, isKitten);
   const s = size / 768;
   const [nx, ny] = anchor.neck;
   const [hx, hy] = anchor.hat;
@@ -467,7 +473,8 @@ async function drawSnapshotCatToPolaroid(
   catSize: number,
   boxBounds?: { x: number; y: number; size: number },
 ): Promise<void> {
-  const catImg = await loadCatSprite(snap.cat.breed, snap.pose);
+  const isKitten = snap.isKitten ?? getCatGrowthInfo(snap.cat).isKittenAppearance;
+  const catImg = await loadCatSprite(snap.cat.breed, snap.pose, isKitten);
   let resolvedXPct = snap.xPct;
   let resolvedBottomPct = snap.bottomPct;
   if (snap.surface === 'windowsill' && typeof snap.sillImgX === 'number') {
@@ -511,7 +518,7 @@ async function drawSnapshotCatToPolaroid(
   }
 
   for (const accId of snap.cat.equippedAccessories ?? []) {
-    drawAccessoryOnCanvas(ctx, snap.cat.breed, snap.pose, accId, catSize);
+    drawAccessoryOnCanvas(ctx, snap.cat.breed, snap.pose, accId, catSize, isKitten);
   }
 
   if (snap.hasStarlightAura) {
@@ -540,7 +547,7 @@ async function drawSnapshotCatToPolaroid(
     });
   }
 
-  const anchor = CAT_ANCHORS[snap.cat.breed];
+  const anchor = getCatAnchor(snap.cat.breed, isKitten);
   if (snap.hasNightEyes && anchor) {
     const s = catSize / 768;
     ctx.fillStyle = '#FFE066';

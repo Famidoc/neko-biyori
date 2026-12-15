@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clampFloorBottomPct, ROOM_SPOTS } from '../../data/catBehaviors';
+import { CAT_ANCHORS, getCatAnchor, KITTEN_ANCHORS } from '../../data/catAnchors';
+import { getCatGrowthInfo, getCatSpritePath } from '../../data/growth';
 import { getIntimacyInfo, STARLIGHT_CROWN_ID } from '../../data/intimacy';
 import { getRoomImagePath } from '../../data/rooms';
 import {
@@ -18,6 +20,7 @@ import {
   resetFurnitureLayout,
   rewardInteractivePlay,
   selectRoomTheme,
+  toggleCatKittenRecall,
   toggleFurniture,
   updateFurniturePosition,
 } from '../actions';
@@ -586,5 +589,55 @@ describe('Neko Biyori Core Engine', () => {
     expect(merged.unlockedRooms).toContain('taiwan-retro');
     expect(merged.unlockedRooms).toContain('cat-cafe');
     expect(merged.activeRoom).toBe('cat-cafe');
+  });
+
+  it('tracks cat growth stages, kitten sprite/anchor resolution, recall toggle, and growth diary milestones', () => {
+    const t0 = 1_700_000_000_000;
+    const { save, cat } = adoptCat(createInitialSave(t0), 'calico', '麻糬', 'afternoon', t0);
+
+    // Newly adopted Lv.1 cat starts as baby kitten
+    const g1 = getCatGrowthInfo(cat);
+    expect(g1.naturalStage).toBe('kitten');
+    expect(g1.isKittenAppearance).toBe(true);
+    expect(g1.sizeScale).toBe(0.78);
+    expect(g1.meowPitchMult).toBe(1.32);
+    expect(getCatSpritePath('calico', 'idle', true)).toBe('./assets/cats/calico/kitten/idle.webp');
+    expect(getCatAnchor('calico', true)).toBe(KITTEN_ANCHORS.calico);
+    expect(getCatAnchor('calico', false)).toBe(CAT_ANCHORS.calico);
+
+    // Growing from Lv.1 -> Lv.3 transitions to junior & logs 成長紀念 diary
+    const lv3Save = {
+      ...save,
+      cats: [{ ...cat, intimacyXp: 320 }],
+    };
+    const recJunior = reconcileIntimacyMilestones(lv3Save, 'afternoon', t0 + 1000);
+    const g3 = getCatGrowthInfo(recJunior.save.cats[0]);
+    expect(g3.naturalStage).toBe('junior');
+    expect(g3.isKittenAppearance).toBe(false);
+    expect(g3.sizeScale).toBe(0.86);
+    expect(g3.meowPitchMult).toBe(1.15);
+    expect(recJunior.save.diary.some((d) => d.tag === '成長紀念')).toBe(true);
+
+    // Growing from Lv.3 -> Lv.5 transitions to adult & logs 成長紀念 diary
+    const lv5Save = {
+      ...recJunior.save,
+      cats: [{ ...recJunior.save.cats[0], intimacyXp: 1100 }],
+    };
+    const recAdult = reconcileIntimacyMilestones(lv5Save, 'afternoon', t0 + 2000);
+    const g5 = getCatGrowthInfo(recAdult.save.cats[0]);
+    expect(g5.naturalStage).toBe('adult');
+    expect(g5.sizeScale).toBe(1.0);
+    expect(g5.meowPitchMult).toBe(1.0);
+    expect(recAdult.save.diary.filter((d) => d.tag === '成長紀念')).toHaveLength(2);
+
+    // Kitten recall toggle switches appearance without modifying XP
+    const recalled = toggleCatKittenRecall(recAdult.save, cat.id, t0 + 3000);
+    const gRecalled = getCatGrowthInfo(recalled.cats[0]);
+    expect(gRecalled.isKittenAppearance).toBe(true);
+    expect(gRecalled.isRecallingKitten).toBe(true);
+    expect(recalled.cats[0].intimacyXp).toBe(1100);
+
+    const restored = toggleCatKittenRecall(recalled, cat.id, t0 + 4000);
+    expect(getCatGrowthInfo(restored.cats[0]).isKittenAppearance).toBe(false);
   });
 });

@@ -106,6 +106,35 @@ export function reconcileIntimacyMilestones(
         nextUnlockedAccessories = [...nextUnlockedAccessories, STARLIGHT_CROWN_ID];
       }
 
+      if (prevLevel > 0 && prevLevel < 3 && info.level >= 3) {
+        announcements.push(
+          `🎉 ${cat.name} 長高了一圈，變成活潑的「🐾 少年貓」囉！`,
+        );
+        nextDiary = prependDiary(nextDiary, {
+          id: `diary-grow-junior-${cat.id}-${nowMs}`,
+          catId: cat.id,
+          catName: cat.name,
+          breed: cat.breed,
+          timestamp: nowMs,
+          timeOfDay,
+          tag: '成長紀念',
+          content: `${cat.name}褪去了剛回家時的奶貓稚氣，抽高成活潑好奇的「🐾 少年貓」了！`,
+        });
+      }
+
+      if (prevLevel > 0 && prevLevel < 5 && info.level >= 5) {
+        nextDiary = prependDiary(nextDiary, {
+          id: `diary-grow-adult-${cat.id}-${nowMs}`,
+          catId: cat.id,
+          catName: cat.name,
+          breed: cat.breed,
+          timestamp: nowMs + 1,
+          timeOfDay,
+          tag: '成長紀念',
+          content: `在你的細心陪伴下，${cat.name}終於長成毛色亮麗又優雅的「👑 成貓」囉！`,
+        });
+      }
+
       if (gainedFish > 0 || unlockedCrownNow) {
         const crownText = unlockedCrownNow ? '，並免費解鎖限定頭飾「✨ 永恆星光桂冠」' : '';
         const fishText = gainedFish > 0 ? `，獲得晉升賀禮 +${gainedFish} 🐟` : '';
@@ -200,6 +229,7 @@ export function adoptCat(
       energy: 90,
     },
     intimacyXp: 0,
+    appearanceOverride: 'auto',
     lastPetXpAt: 0,
     lastPetFishAt: 0,
     lastCareRewardAt: 0,
@@ -219,7 +249,7 @@ export function adoptCat(
     timestamp: nowMs,
     timeOfDay,
     tag: '領養紀念',
-    content: `歡迎${cleanName}（${BREEDS[breed].name}）來到這個溫暖的窗邊小屋！這段療癒的日常故事正式開始了。`,
+    content: `歡迎剛來到小屋的軟萌小奶貓${cleanName}（${BREEDS[breed].name}）！這段從小陪牠長大的療癒故事正式開始了。`,
   };
 
   return {
@@ -982,4 +1012,20 @@ export function selectRoomTheme(
     activeRoom: roomId,
     lastUpdatedAt: nowMs,
   };
+}
+
+export function toggleCatKittenRecall(
+  save: SaveData,
+  catId: string,
+  nowMs: number = Date.now(),
+): SaveData {
+  const target = save.cats.find((c) => c.id === catId);
+  if (!target) return save;
+  const nextOverride: 'auto' | 'kitten' =
+    target.appearanceOverride === 'kitten' ? 'auto' : 'kitten';
+  return replaceCat(
+    save,
+    { ...target, appearanceOverride: nextOverride, updatedAt: nowMs },
+    nowMs,
+  );
 }

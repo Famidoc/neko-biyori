@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CAT_ANCHORS, type PawPalette } from '../data/catAnchors';
+import { getCatAnchor, type PawPalette } from '../data/catAnchors';
 import type { CatMicroAction } from '../data/catBehaviors';
+import { getCatSpritePath } from '../data/growth';
 import type { CatBreedId, CatPose } from '../data/types';
 
 interface AnimatedCatProps {
   breed: CatBreedId;
   pose: CatPose;
   alt: string;
+  isKitten?: boolean;
   microAction: CatMicroAction;
   highFiveReady: boolean;
   tailExcited: boolean;
@@ -117,6 +119,7 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   breed,
   pose,
   alt,
+  isKitten = false,
   microAction,
   highFiveReady,
   tailExcited,
@@ -132,6 +135,7 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   const stateRef = useRef({
     breed,
     pose,
+    isKitten,
     microAction,
     highFiveReady,
     tailExcited,
@@ -141,6 +145,7 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   stateRef.current = {
     breed,
     pose,
+    isKitten,
     microAction,
     highFiveReady,
     tailExcited,
@@ -157,18 +162,18 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  const src = `./assets/cats/${breed}/${pose}.webp`;
+  const src = getCatSpritePath(breed, pose, isKitten);
   const loadedImg = getOrLoadCatImage(src, () => setImgReadyTick((t) => t + 1));
 
-  // Eagerly preload all 5 poses for the current breed so rapid transitions never lag behind AccessoryOverlay
+  // Eagerly preload all 5 poses for the current breed & growth appearance
   useEffect(() => {
     const poses: CatPose[] = ['idle', 'happy', 'eating', 'sleeping', 'playful'];
     poses.forEach((p) => {
-      getOrLoadCatImage(`./assets/cats/${breed}/${p}.webp`, () =>
+      getOrLoadCatImage(getCatSpritePath(breed, p, isKitten), () =>
         setImgReadyTick((t) => t + 1),
       );
     });
-  }, [breed]);
+  }, [breed, isKitten]);
 
   useEffect(() => {
     if (paused || reducedMotion) return;
@@ -179,7 +184,7 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
     const renderFrame = (now: number) => {
       const canvas = canvasRef.current;
       const st = stateRef.current;
-      const curSrc = `./assets/cats/${st.breed}/${st.pose}.webp`;
+      const curSrc = getCatSpritePath(st.breed, st.pose, st.isKitten);
       const img = getOrLoadCatImage(curSrc, () => setImgReadyTick((t) => t + 1));
 
       if (canvas && img) {
@@ -188,7 +193,7 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
           const S = 768;
           ctx.clearRect(0, 0, S, S);
 
-          const anchor = CAT_ANCHORS[st.breed];
+          const anchor = getCatAnchor(st.breed, st.isKitten);
           const tSec = now / 1000;
           const headMidX = (anchor.leftEye[0] + anchor.rightEye[0]) / 2;
 
@@ -203,13 +208,15 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
             ? Math.sin(((twitchSchedule.until - now) / 380) * Math.PI * 2) * 0.08
             : 0;
 
-          // 1. EARS REGION (y: 0..152) with ear twitch or airplane-ears
-          const earSplitY = 152;
+          // 1. EARS REGION (avoid slicing upper eye edge on big-eyed kittens)
+          const earSplitY = st.isKitten
+            ? Math.max(115, Math.min(185, Math.round(Math.min(anchor.leftEye[1], anchor.rightEye[1]) - 42)))
+            : 152;
           const drawEarHalf = (leftHalf: boolean) => {
             const sx = leftHalf ? 0 : headMidX;
             const sw = leftHalf ? headMidX : S - headMidX;
             const pivotX = leftHalf ? headMidX - 58 : headMidX + 58;
-            const pivotY = 148;
+            const pivotY = earSplitY - 4;
             let rot = 0;
             let scaleY = 1;
             if (st.isAirplaneEars) {

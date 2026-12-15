@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Eye, Fish, Lock, RotateCcw, ShoppingBag } from 'lucide-react';
+import { getCatGrowthInfo, getCatSpritePath } from '../data/growth';
 import { DEFAULT_ROOM_ID, getRoomImagePath, ROOM_THEMES } from '../data/rooms';
 import { ACCESSORIES, FURNITURE, SNACKS, type AccessoryItem } from '../data/shop';
 import type { CatRecord, RoomThemeId, SaveData, TimeOfDay } from '../data/types';
@@ -188,17 +189,25 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-[#EADBC8] bg-gradient-to-r from-[#FFF8EE] to-[#FDF2E2] p-3.5 sm:flex-row">
                 <div className="flex items-center gap-3">
                   <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-[#E5D3BD] bg-[#F7EFE5]">
-                    <img
-                      src={`./assets/cats/${activeCat.breed}/idle.webp`}
-                      alt={activeCat.name}
-                      className="h-full w-full object-contain"
-                    />
-                    <AccessoryOverlay
-                      breed={activeCat.breed}
-                      pose="idle"
-                      equipped={previewEquipped}
-                      hasNightEyes={false}
-                    />
+                    {(() => {
+                      const isKitten = getCatGrowthInfo(activeCat).isKittenAppearance;
+                      return (
+                        <>
+                          <img
+                            src={getCatSpritePath(activeCat.breed, 'idle', isKitten)}
+                            alt={activeCat.name}
+                            className="h-full w-full object-contain"
+                          />
+                          <AccessoryOverlay
+                            breed={activeCat.breed}
+                            pose="idle"
+                            equipped={previewEquipped}
+                            hasNightEyes={false}
+                            isKitten={isKitten}
+                          />
+                        </>
+                      );
+                    })()}
                   </div>
                   <div>
                     <div className="flex items-center gap-2">

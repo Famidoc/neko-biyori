@@ -443,6 +443,7 @@ def paint_closed_eyes(
     right_eye: tuple[int, int],
     happy: bool,
     breed: str,
+    eye_scale: float = 1.0,
 ) -> Image.Image:
     """
     Smoothly replace open eyes with surrounding fur tone and draw expressive
@@ -454,9 +455,11 @@ def paint_closed_eyes(
     yy, xx = np.mgrid[0:h, 0:w]
 
     rng = np.random.default_rng(7)
+    rx_cov = 26.0 * eye_scale
+    ry_cov = 21.0 * eye_scale
     for ex, ey in (left_eye, right_eye):
         # Sample surrounding fur ring (favoring brighter cheek/brow fur around eye)
-        dist = np.sqrt(((xx - ex) / 26.0) ** 2 + ((yy - ey) / 21.0) ** 2)
+        dist = np.sqrt(((xx - ex) / rx_cov) ** 2 + ((yy - ey) / ry_cov) ** 2)
         ring = (dist >= 1.15) & (dist <= 1.60) & (arr[:, :, 3] > 200)
         if ring.any():
             fur_samples = arr[ring, :3]
@@ -477,18 +480,21 @@ def paint_closed_eyes(
 
     ink_color = (52, 36, 26, 245) if breed != "black" else (245, 224, 175, 220)
     highlight_color = (255, 240, 210, 90) if breed == "black" else (88, 60, 44, 180)
+    arc_rx = int(round(18 * eye_scale))
+    arc_ry_top = int(round(10 * eye_scale))
+    arc_ry_bot = int(round(16 * eye_scale))
 
     for ex, ey in (left_eye, right_eye):
         if happy:
             # Happy crescent upward arch (◠)
-            bbox = (ex - 18, ey - 10, ex + 18, ey + 16)
+            bbox = (ex - arc_rx, ey - arc_ry_top, ex + arc_rx, ey + arc_ry_bot)
             draw.arc(bbox, start=195, end=345, fill=ink_color, width=5)
-            draw.line((ex + 16, ey + 2, ex + 21, ey - 2), fill=highlight_color, width=3)
+            draw.line((ex + arc_rx - 2, ey + 2, ex + arc_rx + 3, ey - 2), fill=highlight_color, width=3)
         else:
             # Sleeping downward peaceful eyelid curve (◡)
-            bbox = (ex - 18, ey - 8, ex + 18, ey + 14)
+            bbox = (ex - arc_rx, ey - int(round(8 * eye_scale)), ex + arc_rx, ey + int(round(14 * eye_scale)))
             draw.arc(bbox, start=15, end=165, fill=ink_color, width=5)
-            draw.line((ex + 16, ey + 4, ex + 21, ey + 6), fill=highlight_color, width=2)
+            draw.line((ex + arc_rx - 2, ey + 4, ex + arc_rx + 3, ey + 6), fill=highlight_color, width=2)
 
     return closed
 
@@ -601,6 +607,155 @@ def build_cats() -> list[Path]:
     return generated
 
 
+def build_kittens(check_sheet_path: Path | None = None) -> list[Path]:
+    """
+    Process 7 kitten masters -> 35 WebP sprites under public/assets/cats/{breed}/kitten/{pose}.webp
+    and print exact measured anchors for KITTEN_ANCHORS in src/data/catAnchors.ts.
+    """
+    generated: list[Path] = []
+    bowl = draw_ceramic_bowl()
+    bowl_kitten = bowl.resize((176, 102), Image.Resampling.LANCZOS)
+
+    KITTEN_EYE_OVERRIDES: dict[str, tuple[tuple[int, int], tuple[int, int]]] = {
+        "tuxedo": ((244, 256), (369, 259)),
+        "black": ((261, 256), (389, 271)),
+    }
+    sheet_tiles: list[Image.Image] = []
+
+    for breed in BREEDS:
+        raw = find_raw(RAW_DIR / "cats", f"kitten_{breed}_idle")
+        if not raw:
+            raise FileNotFoundError(f"Missing raw kitten image: kitten_{breed}_idle")
+
+        img = Image.open(raw)
+        rgba = remove_green_screen(img)
+        std = standardize_canvas(rgba, canvas_size=768, bottom_pad=48, side_pad=64, top_pad=48)
+
+        arr = np.array(std)
+        h, w, _ = arr.shape
+        rgb = arr[:, :, :3].astype(np.float32)
+        a = arr[:, :, 3]
+        lum = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+
+        # Locate head center and eyes in kitten upper-mid head region (y: 0.24..0.50, x: 0.20..0.80)
+        y0, y1 = int(h * 0.24), int(h * 0.50)
+        x0, x1 = int(w * 0.20), int(w * 0.80)
+        fg_head_xs = np.where(a[y0:y1, :] > 128)[1]
+        head_cx = int(np.median(fg_head_xs)) if len(fg_head_xs) else w // 2
+
+        sub_lum = lum[y0:y1, x0:x1]
+        sub_a = a[y0:y1, x0:x1] > 180
+        maxc = rgb[y0:y1, x0:x1].max(axis=2)
+        minc = rgb[y0:y1, x0:x1].min(axis=2)
+        sat = np.where(maxc > 1, (maxc - minc) / maxc, 0.0)
+        eye_score = ((sat > 0.20) & (sub_lum > 45) & (sub_lum < 215)) | ((sub_lum < 44) & sub_a)
+
+        def find_k_eye(side_left: bool) -> tuple[int, int]:
+            sx0 = max(x0, head_cx - 145) if side_left else max(x0, head_cx + 10)
+            sx1 = min(x1, head_cx - 10) if side_left else min(x1, head_cx + 145)
+            best_score = -1.0
+            best_pt = (head_cx - 56 if side_left else head_cx + 56, int(h * 0.36))
+            for cy in range(y0 + 16, y1 - 16, 2):
+                for cx in range(sx0 + 16, sx1 - 16, 2):
+                    patch = eye_score[cy - y0 - 13:cy - y0 + 13, cx - x0 - 15:cx - x0 + 15]
+                    lum_patch = sub_lum[cy - y0 - 9:cy - y0 + 9, cx - x0 - 9:cx - x0 + 9]
+                    score = float(patch.sum()) + float((lum_patch < 48).sum()) * 1.5
+                    if score > best_score:
+                        best_score = score
+                        best_pt = (cx, cy)
+            return best_pt
+
+        if breed in KITTEN_EYE_OVERRIDES:
+            le, re = KITTEN_EYE_OVERRIDES[breed]
+        else:
+            le, re = find_k_eye(True), find_k_eye(False)
+
+        eye_mid_x = int(round((le[0] + re[0]) / 2))
+        eye_mid_y = int(round((le[1] + re[1]) / 2))
+        hat_pt = (eye_mid_x, max(72, eye_mid_y - 118))
+        neck_pt = (eye_mid_x + 6, min(460, eye_mid_y + 138))
+        tilt_deg = round(float(np.degrees(np.arctan2(re[1] - le[1], re[0] - le[0]))), 1)
+        tail_side = "left" if breed in ("tabby", "orange") else "right"
+        tail_root_x = 278 if tail_side == "left" else 448
+        paw_split_x = eye_mid_x + 10
+        left_paw = (paw_split_x - 46, 560)
+        right_paw = (paw_split_x + 46, 560)
+
+        print(
+            f"  [kitten-anchor] {breed}: leftEye={le}, rightEye={re}, hat={hat_pt}, "
+            f"neck={neck_pt}, tilt={tilt_deg}, tail={tail_side}@{tail_root_x}, pawSplit={paw_split_x}"
+        )
+
+        out_dir = OUT_CATS / breed / "kitten"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        idle_path = out_dir / "idle.webp"
+        std.save(idle_path, "WEBP", quality=88, method=4)
+        generated.append(idle_path)
+
+        for pose in ("happy", "eating", "sleeping", "playful"):
+            out_path = out_dir / f"{pose}.webp"
+            if pose == "happy":
+                pose_img = paint_closed_eyes(std, le, re, happy=True, breed=breed, eye_scale=1.55)
+                pose_img = add_blush(pose_img, le, re, intensity=1.0)
+            elif pose == "sleeping":
+                pose_img = paint_closed_eyes(std, le, re, happy=False, breed=breed, eye_scale=1.55)
+                w_im, h_im = pose_img.size
+                squashed = pose_img.resize((w_im, int(round(h_im * 0.91))), Image.Resampling.LANCZOS)
+                canvas = Image.new("RGBA", (w_im, h_im), (0, 0, 0, 0))
+                canvas.paste(squashed, (0, h_im - squashed.height), squashed)
+                pose_img = ImageEnhance.Brightness(canvas).enhance(0.95)
+            elif pose == "eating":
+                happy_face = add_blush(
+                    paint_closed_eyes(std, le, re, happy=True, breed=breed, eye_scale=1.55),
+                    le,
+                    re,
+                    intensity=0.85,
+                )
+                tilted = happy_face.rotate(3.2, resample=Image.Resampling.BICUBIC, center=(384, 700))
+                pose_img = tilted.copy()
+                pose_img.alpha_composite(bowl_kitten, dest=(238, 646))
+            else:  # playful
+                sparkled = add_playful_sparkles(add_blush(std, le, re, intensity=0.75), le, re)
+                tilted = sparkled.rotate(-3.8, resample=Image.Resampling.BICUBIC, center=(384, 680))
+                canvas = Image.new("RGBA", (768, 768), (0, 0, 0, 0))
+                canvas.paste(tilted, (0, -14), tilted)
+                pose_img = canvas
+
+            pose_img.save(out_path, "WEBP", quality=88, method=4)
+            generated.append(out_path)
+
+        if check_sheet_path is not None:
+            tile = Image.new("RGBA", (384, 384), (247, 239, 229, 255))
+            thumb = std.resize((384, 384), Image.Resampling.LANCZOS)
+            tile.alpha_composite(thumb)
+            d = ImageDraw.Draw(tile, "RGBA")
+            for pt, color in (
+                (le, (255, 60, 60, 255)),
+                (re, (255, 60, 60, 255)),
+                (hat_pt, (40, 120, 255, 255)),
+                (neck_pt, (40, 180, 90, 255)),
+                (left_paw, (220, 130, 20, 255)),
+                (right_paw, (220, 130, 20, 255)),
+            ):
+                px, py = pt[0] // 2, pt[1] // 2
+                d.ellipse((px - 5, py - 5, px + 5, py + 5), fill=color)
+            d.text((10, 10), f"{breed} (tilt {tilt_deg})", fill=(60, 40, 25, 255))
+            sheet_tiles.append(tile)
+
+    if check_sheet_path is not None and sheet_tiles:
+        check_sheet_path.parent.mkdir(parents=True, exist_ok=True)
+        cols = 4
+        rows = 2
+        sheet = Image.new("RGBA", (384 * cols, 384 * rows), (247, 239, 229, 255))
+        for idx, tile in enumerate(sheet_tiles):
+            r, c = divmod(idx, cols)
+            sheet.alpha_composite(tile, dest=(c * 384, r * 384))
+        sheet.convert("RGB").save(check_sheet_path, "PNG")
+        print(f"Saved anchor verification sheet to {check_sheet_path}")
+
+    return generated
+
+
 def build_icons() -> list[Path]:
     OUT_ICONS.mkdir(parents=True, exist_ok=True)
     raw = find_raw(RAW_DIR, "app-icon")
@@ -646,15 +801,28 @@ def verify_outputs(paths: list[Path]) -> None:
 def main() -> None:
     import sys
 
-    rooms_only = "--rooms-only" in sys.argv[1:]
+    args = sys.argv[1:]
+    rooms_only = "--rooms-only" in args
+    kittens_only = "--kittens-only" in args
+    sheet_arg = next((a.split("=", 1)[1] for a in args if a.startswith("--sheet=")), None)
+    sheet_path = Path(sheet_arg) if sheet_arg else None
+
     all_paths: list[Path] = []
-    print("Building room backgrounds...")
-    all_paths.extend(build_rooms())
-    if not rooms_only:
+    if kittens_only:
+        print("Building 7 kitten breeds x 5 poses...")
+        all_paths.extend(build_kittens(check_sheet_path=sheet_path))
+    elif rooms_only:
+        print("Building room backgrounds...")
+        all_paths.extend(build_rooms())
+    else:
+        print("Building room backgrounds...")
+        all_paths.extend(build_rooms())
         print("Building furniture items...")
         all_paths.extend(build_items())
         print("Building 7 breeds x 5 poses...")
         all_paths.extend(build_cats())
+        print("Building 7 kitten breeds x 5 poses...")
+        all_paths.extend(build_kittens(check_sheet_path=sheet_path))
         print("Building PWA icons...")
         all_paths.extend(build_icons())
     verify_outputs(all_paths)

@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { CAT_ANCHORS } from '../data/catAnchors';
+import { getCatAnchor } from '../data/catAnchors';
 import type { CatBreedId, CatPose } from '../data/types';
 
 interface AccessoryOverlayProps {
@@ -7,6 +7,7 @@ interface AccessoryOverlayProps {
   pose: CatPose;
   equipped: string[];
   hasNightEyes: boolean;
+  isKitten?: boolean;
 }
 
 const INK = '#4E342E';
@@ -706,9 +707,10 @@ export const AccessoryOverlay: React.FC<AccessoryOverlayProps> = ({
   pose,
   equipped,
   hasNightEyes,
+  isKitten = false,
 }) => {
   const uid = useId().replace(/:/g, '');
-  const anchor = CAT_ANCHORS[breed];
+  const anchor = getCatAnchor(breed, isKitten);
   const [nx, ny] = anchor.neck;
   const [hx, hy] = anchor.hat;
   const [lx, ly] = anchor.leftEye;

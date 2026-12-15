@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { BREEDS } from './data/breeds';
+import { getCatGrowthInfo } from './data/growth';
 import { getIntimacyInfo } from './data/intimacy';
 import type {
   AmbientAudioMode,
@@ -145,22 +146,27 @@ export function App() {
     () => (store.activeCat ? getIntimacyInfo(store.activeCat.intimacyXp) : null),
     [store.activeCat],
   );
+  const activeGrowth = useMemo(
+    () => (store.activeCat ? getCatGrowthInfo(store.activeCat) : null),
+    [store.activeCat],
+  );
 
   const handlePetZone = useCallback(
     (zone: PetZone) => {
       const res = store.handlePet(zone);
       if (!res) return null;
+      const pitchMult = activeGrowth?.meowPitchMult ?? 1;
       if (res.zoneOutcome === 'airplane-ears') {
-        sound.playMeow(1.15);
+        sound.playMeow(1.15 * pitchMult);
       } else {
         sound.playPurr(store.activeCat?.breed === 'tabby');
         if (Math.random() < 0.3) {
-          window.setTimeout(() => sound.playMeow(1.05), 60);
+          window.setTimeout(() => sound.playMeow(1.05 * pitchMult), 60);
         }
       }
       return { feedbackText: res.feedbackText, zoneOutcome: res.zoneOutcome };
     },
-    [store, sound],
+    [store, sound, activeGrowth],
   );
 
   const handleFeedSnack = useCallback(
@@ -650,9 +656,9 @@ export function App() {
               <>
                 {/* Cat Summary Card */}
                 <div className="rounded-2xl border border-[#EADBC8] bg-white/85 p-4 shadow-xs">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <h2 className="text-lg font-bold">{store.activeCat.name}</h2>
                         <span
                           className="rounded-full px-2 py-0.5 text-[11px] font-bold text-[#5C4433]"
@@ -662,11 +668,42 @@ export function App() {
                         >
                           {BREEDS[store.activeCat.breed].name}
                         </span>
+                        {activeGrowth && (
+                          <span className="rounded-full bg-[#FFF3DC] px-2 py-0.5 text-[11px] font-bold text-[#9C5722]">
+                            {activeGrowth.emoji} {activeGrowth.label}
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 text-xs font-medium text-[#8A705C]">
                         {store.displayState.statusLabel}
                       </p>
+                      {activeGrowth?.nextStageNote && (
+                        <p className="mt-0.5 text-[10px] font-medium text-[#A68971]">
+                          🌱 {activeGrowth.nextStageNote}
+                        </p>
+                      )}
                     </div>
+                    {activeGrowth && activeGrowth.naturalStage !== 'kitten' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playPop();
+                          store.handleToggleKittenRecall(store.activeCat!.id);
+                        }}
+                        title={
+                          activeGrowth.isRecallingKitten
+                            ? '恢復成原本成長模樣'
+                            : '切換成軟萌小奶貓外觀'
+                        }
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                          activeGrowth.isRecallingKitten
+                            ? 'bg-[#D97B34] text-white shadow-xs'
+                            : 'bg-[#FAF2E7] text-[#9C5722] hover:bg-[#F3E5D3]'
+                        }`}
+                      >
+                        {activeGrowth.isRecallingKitten ? '👑 恢復' : '🍼 回憶幼貓'}
+                      </button>
+                    )}
                   </div>
 
                   {/* Intimacy bar (clickable to open bond roadmap & gifts) */}
@@ -1050,7 +1087,7 @@ export function App() {
           onToggleShowCompanions={store.handleToggleShowCompanions}
           onAdopt={(breed, name) => {
             store.handleAdopt(breed, name);
-            sound.playMeow();
+            sound.playMeow(1.32);
           }}
           onSwitchCat={(id) => {
             store.handleSwitchCat(id);
@@ -1102,7 +1139,7 @@ export function App() {
             sound.playCoin();
             return store.handleCompleteMinigame(hits, maxCombo, toyMode);
           }}
-          onPlayHitSound={() => sound.playMeow(1.2)}
+          onPlayHitSound={() => sound.playMeow(1.2 * (activeGrowth?.meowPitchMult ?? 1))}
         />
 
         <DiaryModal
@@ -1114,6 +1151,7 @@ export function App() {
           activeCat={store.activeCat}
           diary={store.save.diary}
           photoRefreshKey={photoRefreshKey}
+          onToggleKittenRecall={store.handleToggleKittenRecall}
         />
 
         <SyncModal
