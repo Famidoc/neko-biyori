@@ -104,11 +104,18 @@ export async function pushSaveToCloud(uid: string, save: SaveData): Promise<void
 export async function pullSaveFromCloud(uid: string): Promise<SaveData | null> {
   const { db } = await getFirebaseServicesAsync();
   if (!db) return null;
-  const { doc, getDoc } = await import('firebase/firestore');
+  const { doc, getDoc, getDocFromServer } = await import('firebase/firestore');
   const ref = doc(db, 'users', uid, 'petSave', 'v1');
-  const snap = await getDoc(ref);
-  if (!snap.exists()) return null;
-  return snap.data() as SaveData;
+  try {
+    const snap = await getDocFromServer(ref);
+    if (!snap.exists()) return null;
+    return snap.data() as SaveData;
+  } catch {
+    // Fallback to default cache/server read when offline or server unreachable
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    return snap.data() as SaveData;
+  }
 }
 
 export function subscribeCloudSave(

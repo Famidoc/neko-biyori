@@ -77,7 +77,7 @@ function unionStrings(a: string[], b: string[]): string[] {
   return Array.from(new Set([...a, ...b]));
 }
 
-function isEmptyFreshSave(s: SaveData): boolean {
+export function isEmptyFreshSave(s: SaveData): boolean {
   return (
     s.cats.length === 0 &&
     s.diary.length === 0 &&

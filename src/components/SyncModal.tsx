@@ -11,7 +11,12 @@ import {
   Upload,
 } from 'lucide-react';
 import type { SaveData } from '../data/types';
-import type { ResetSaveResult, ResetSaveScope, SyncStatus } from '../hooks/usePetStore';
+import type {
+  ForceSyncResult,
+  ResetSaveResult,
+  ResetSaveScope,
+  SyncStatus,
+} from '../hooks/usePetStore';
 import { parseImportedSave } from '../services/localStore';
 import { ModalDialog } from './ModalDialog';
 
@@ -25,7 +30,7 @@ interface SyncModalProps {
   isFirebaseConfigured: boolean;
   onGoogleLogin: () => Promise<void>;
   onGoogleLogout: () => Promise<void>;
-  onForceSync: () => Promise<void>;
+  onForceSync: () => Promise<ForceSyncResult>;
   onImportSave: (imported: SaveData) => void;
   onResetSave: (opts: { scope: ResetSaveScope; clearPhotos: boolean }) => Promise<ResetSaveResult>;
 }
@@ -51,6 +56,11 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   const [resetBusy, setResetBusy] = useState(false);
   const [resetFeedback, setResetFeedback] = useState<{
     tone: 'ok' | 'warn';
+    text: string;
+  } | null>(null);
+  const [forceSyncBusy, setForceSyncBusy] = useState(false);
+  const [forceSyncFeedback, setForceSyncFeedback] = useState<{
+    tone: 'ok' | 'info' | 'warn';
     text: string;
   } | null>(null);
 
@@ -107,6 +117,32 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     });
   };
 
+  const handleClickForceSync = async () => {
+    if (forceSyncBusy) return;
+    setForceSyncBusy(true);
+    setForceSyncFeedback(null);
+    const res = await onForceSync();
+    setForceSyncBusy(false);
+    if (!res.ok) {
+      setForceSyncFeedback({
+        tone: 'warn',
+        text: res.error ? `同步失敗：${res.error}` : '同步遇到問題，請稍後再試一次。',
+      });
+      return;
+    }
+    if (res.catCount > 0) {
+      setForceSyncFeedback({
+        tone: 'ok',
+        text: `✓ 同步完成！目前已同步 ${res.catCount} 隻貓咪${res.activeCatName ? `（主貓：${res.activeCatName}）` : ''}。`,
+      });
+    } else {
+      setForceSyncFeedback({
+        tone: 'info',
+        text: '✓ 已與雲端連線，目前雲端尚未有已領養的貓咪（請先在主力裝置按一次「立即雙向同步」上傳）。',
+      });
+    }
+  };
+
   return (
     <ModalDialog
       open={open}
@@ -149,34 +185,60 @@ export const SyncModal: React.FC<SyncModalProps> = ({
               </p>
 
               {isFirebaseConfigured && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {user ? (
-                    <>
+                <div className="mt-3 space-y-2.5">
+                  <div className="flex flex-wrap gap-2">
+                    {user ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={forceSyncBusy}
+                          onClick={() => void handleClickForceSync()}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#D97B34] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#C36823] active:scale-95 disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 ${forceSyncBusy ? 'animate-spin' : ''}`}
+                          />
+                          <span>{forceSyncBusy ? '同步中...' : '立即雙向同步'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForceSyncFeedback(null);
+                            void onGoogleLogout();
+                          }}
+                          className="rounded-xl bg-[#F3E7D8] px-4 py-2 text-xs font-bold text-[#4A3728] hover:bg-[#E7D4BE]"
+                        >
+                          登出雲端帳號
+                        </button>
+                      </>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => void onForceSync()}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#D97B34] px-4 py-2 text-xs font-bold text-white hover:bg-[#C36823]"
+                        onClick={() => {
+                          setForceSyncFeedback(null);
+                          void onGoogleLogin();
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#D97B34] px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#C36823]"
                       >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        <span>立即雙向同步</span>
+                        <Cloud className="h-4 w-4" />
+                        <span>Google 一鍵登入同步</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void onGoogleLogout()}
-                        className="rounded-xl bg-[#F3E7D8] px-4 py-2 text-xs font-bold text-[#4A3728] hover:bg-[#E7D4BE]"
-                      >
-                        登出雲端帳號
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void onGoogleLogin()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#D97B34] px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#C36823]"
+                    )}
+                  </div>
+
+                  {forceSyncFeedback && (
+                    <p
+                      role="status"
+                      className={`rounded-xl px-3 py-1.5 text-xs font-medium ${
+                        forceSyncFeedback.tone === 'ok'
+                          ? 'border border-[#CFE3CC] bg-[#EEF5ED] text-[#3F6B3B]'
+                          : forceSyncFeedback.tone === 'warn'
+                            ? 'border border-[#F0D5C8] bg-[#FFF8F4] text-[#9C5722]'
+                            : 'border border-[#EADBC8] bg-[#FAF2E7] text-[#6B5340]'
+                      }`}
                     >
-                      <Cloud className="h-4 w-4" />
-                      <span>Google 一鍵登入同步</span>
-                    </button>
+                      {forceSyncFeedback.text}
+                    </p>
                   )}
                 </div>
               )}

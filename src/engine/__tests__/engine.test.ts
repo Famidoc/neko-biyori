@@ -43,7 +43,7 @@ import {
   SPRITE_BOTTOM_PAD_RATIO,
   stageToRoomImg,
 } from '../roomProjection';
-import { mergeSaveData } from '../saveMerge';
+import { isEmptyFreshSave, mergeSaveData } from '../saveMerge';
 import { MIN_STAT_FLOOR, resolveCatDisplayState, simulateElapsedTime } from '../simulation';
 import {
   buildPublicHouseSnapshot,
@@ -765,5 +765,16 @@ describe('Neko Biyori Core Engine', () => {
     expect(restored.activeRoom).toBe('cat-cafe');
     expect(restored.houseCode).toBe('NEKO-FAMIDOC');
     expect(restored.ownerNickname).toBe('Famidoc');
+
+    // Even if auto-profile patched houseCode/ownerNickname on reset device, it still counts as empty and restores Nana
+    const patchedEmpty = updateHouseProfile(
+      resetLocal,
+      { houseCode: 'NEKO-TEMP', ownerNickname: '新玩家' },
+      t0 + 1_200_000,
+    );
+    expect(isEmptyFreshSave(patchedEmpty)).toBe(true);
+    const restoredOverPatched = mergeSaveData(patchedEmpty, cloudSave);
+    expect(restoredOverPatched.cats[0].name).toBe('黑嚕');
+    expect(restoredOverPatched.houseCode).toBe('NEKO-FAMIDOC');
   });
 });
