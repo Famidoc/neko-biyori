@@ -735,78 +735,86 @@ export function App() {
               </div>
             </div>
           )}
-        </div>
-
-        {/* Live Visitor / Recent Visit Reminder Pill at Home */}
-        {!visitingHouse &&
-          (activeLiveVisitor ? (
-            <button
-              type="button"
-              onClick={() => {
-                sound.playPop();
-                setModal('friends-guestbook');
-              }}
-              className="pointer-events-auto absolute top-24 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#E8B4BC] bg-[#FFF2F4]/95 px-3.5 py-1.5 text-xs font-bold text-[#9B3D52] shadow-md backdrop-blur-md transition hover:bg-[#FFE6EA] lg:top-16"
-            >
-              <span className="truncate">
-                🐾 {activeLiveVisitor.visitorName} 正帶著 {activeLiveVisitor.cat.name} 來作客（
-                {(() => {
-                  const d = new Date(activeLiveVisitor.enteredAt);
-                  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-                })()}
-                ）
-              </span>
-            </button>
-          ) : (
-            latestVisitLog &&
-            dismissedVisitLogId !== latestVisitLog.id && (
-              <div className="pointer-events-auto absolute top-24 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#E5D3BD] bg-[#FFFDF9]/92 py-1 pr-1.5 pl-3 text-[11px] font-bold text-[#6B5340] shadow-md backdrop-blur-md lg:top-16">
+          {/* Live Visitor / Recent Visit Reminder Pill or Visiting Banner (flows cleanly below header & stat bars) */}
+          {!visitingHouse &&
+            (activeLiveVisitor ? (
+              <div className="flex justify-center">
                 <button
                   type="button"
                   onClick={() => {
                     sound.playPop();
                     setModal('friends-guestbook');
                   }}
-                  className="truncate text-left hover:text-[#9C5722]"
+                  className="pointer-events-auto flex w-max max-w-[92vw] items-center gap-1.5 rounded-full border border-[#E8B4BC] bg-[#FFF2F4]/95 px-3.5 py-1.5 text-xs font-bold text-[#9B3D52] shadow-md backdrop-blur-md transition hover:bg-[#FFE6EA]"
                 >
-                  🐾 {latestVisitLog.visitorName} 帶著 {latestVisitLog.catName} 於{' '}
-                  {(() => {
-                    const d = new Date(latestVisitLog.visitedAt);
-                    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-                  })()}{' '}
-                  來訪過
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDismissedVisitLogId(latestVisitLog.id)}
-                  aria-label="隱藏來訪提醒"
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F3E7D8] text-[#6B5340] hover:bg-[#E7D4BE]"
-                >
-                  <X className="h-3 w-3" />
+                  <span className="truncate">
+                    🐾 {activeLiveVisitor.visitorName} 正帶著 {activeLiveVisitor.cat.name} 來作客（
+                    {(() => {
+                      const d = new Date(activeLiveVisitor.enteredAt);
+                      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                    })()}
+                    ）
+                  </span>
                 </button>
               </div>
-            )
-          ))}
+            ) : (
+              latestVisitLog &&
+              dismissedVisitLogId !== latestVisitLog.id && (
+                <div className="flex justify-center">
+                  <div className="pointer-events-auto flex w-max max-w-[92vw] items-center gap-1.5 rounded-full border border-[#E5D3BD] bg-[#FFFDF9]/92 py-1 pr-1.5 pl-3 text-[11px] font-bold text-[#6B5340] shadow-md backdrop-blur-md">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playPop();
+                        setModal('friends-guestbook');
+                      }}
+                      className="truncate text-left hover:text-[#9C5722]"
+                    >
+                      🐾 {latestVisitLog.visitorName} 帶著 {latestVisitLog.catName} 於{' '}
+                      {(() => {
+                        const d = new Date(latestVisitLog.visitedAt);
+                        return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                      })()}{' '}
+                      來訪過
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedVisitLogId(latestVisitLog.id)}
+                      aria-label="隱藏來訪提醒"
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F3E7D8] text-[#6B5340] hover:bg-[#E7D4BE]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              )
+            ))}
 
-        {/* Visiting Neighbor Mode Banner & Blessing Dock */}
+          {visitingHouse && (
+            <div className="flex justify-center">
+              <div className="pointer-events-auto flex w-max max-w-[92vw] items-center gap-2 rounded-full border border-[#D97B34]/60 bg-[#FFFDF9]/95 px-3.5 py-1.5 text-xs font-bold text-[#4A3728] shadow-xl backdrop-blur-md">
+                <span>
+                  🏠 {store.activeCat ? `帶 ${store.activeCat.name} 串門子` : '正在串門子'}：
+                  {visitingHouse.ownerName} 的小屋
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playPop();
+                    store.leaveVisitHouse();
+                  }}
+                  className="rounded-full bg-[#D97B34] px-2.5 py-0.5 text-[11px] font-bold text-white transition hover:bg-[#C36823]"
+                >
+                  回自己家
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Visiting Neighbor Mode Blessing Dock */}
         {visitingHouse && (
           <>
-            <div className="pointer-events-auto absolute top-24 left-1/2 z-35 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-[#D97B34]/60 bg-[#FFFDF9]/95 px-3.5 py-1.5 text-xs font-bold text-[#4A3728] shadow-xl backdrop-blur-md lg:top-16">
-              <span>
-                🏠 {store.activeCat ? `帶 ${store.activeCat.name} 串門子` : '正在串門子'}：
-                {visitingHouse.ownerName} 的小屋
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playPop();
-                  store.leaveVisitHouse();
-                }}
-                className="rounded-full bg-[#D97B34] px-2.5 py-0.5 text-[11px] font-bold text-white transition hover:bg-[#C36823]"
-              >
-                回自己家
-              </button>
-            </div>
 
             <div
               className="pointer-events-auto absolute inset-x-3 z-35 mx-auto flex max-w-lg flex-col items-center gap-2"
