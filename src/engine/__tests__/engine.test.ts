@@ -45,6 +45,17 @@ import {
 } from '../roomProjection';
 import { mergeSaveData } from '../saveMerge';
 import { MIN_STAT_FLOOR, resolveCatDisplayState, simulateElapsedTime } from '../simulation';
+import {
+  buildPublicHouseSnapshot,
+  buildVisitShareUrl,
+  decodeHouseCard,
+  encodeHouseCard,
+  extractVisitParams,
+  generateHouseCode,
+  ingestIncomingGuestbook,
+  recordOutgoingVisitReward,
+  VISIT_GIFT_FISH,
+} from '../social';
 
 describe('Neko Biyori Core Engine', () => {
   it('maintains zero-stress floor even after 72 hours offline and calms down with premium puree', () => {
@@ -639,5 +650,82 @@ describe('Neko Biyori Core Engine', () => {
 
     const restored = toggleCatKittenRecall(recalled, cat.id, t0 + 4000);
     expect(getCatGrowthInfo(restored.cats[0]).isKittenAppearance).toBe(false);
+  });
+
+  it('encodes shareable house cards, enforces daily visit gift caps, ingests guestbook entries, and merges social state', () => {
+    const day1 = new Date(2026, 11, 15, 14, 0, 0).getTime();
+    const codeA = generateHouseCode('uid-alpha');
+    const codeB = generateHouseCode('uid-alpha');
+    expect(codeA).toMatch(/^NEKO-[A-Z0-9]{4}$/);
+    expect(codeA).toBe(codeB);
+
+    const { save } = adoptCat(createInitialSave(day1), 'orange', '碰柑', 'afternoon', day1);
+    const snap = buildPublicHouseSnapshot(
+      { ...save, houseCode: codeA, ownerNickname: '張醫師', houseGreeting: '歡迎喝茶！', activeRoom: 'taiwan-retro' },
+      '張醫師',
+    )!;
+    const encoded = encodeHouseCard(snap);
+    const decoded = decodeHouseCard(encoded)!;
+    expect(decoded.houseCode).toBe(codeA);
+    expect(decoded.ownerName).toBe('張醫師');
+    expect(decoded.roomTheme).toBe('taiwan-retro');
+    expect(decoded.activeCat.name).toBe('碰柑');
+
+    const shareUrl = buildVisitShareUrl('https://famidoc.github.io/neko-biyori/', snap, true);
+    const parsedFromUrl = extractVisitParams(shareUrl);
+    expect(parsedFromUrl.houseCode).toBe(codeA);
+    expect(parsedFromUrl.card).toBe(encoded);
+    expect(extractVisitParams('neko-7k3a').houseCode).toBe('NEKO-7K3A');
+
+    // Outgoing visit rewards: +5 fish per unique house, dedupes same house same day, caps at 3/day
+    const v1 = recordOutgoingVisitReward(save, 'NEKO-TWRT', '阿橘家', '碰柑', 'afternoon', day1 + 1000);
+    expect(v1.rewardedFish).toBe(VISIT_GIFT_FISH);
+    expect(v1.remainingToday).toBe(2);
+    expect(v1.save.diary[0].tag).toBe('出門串門子');
+
+    const v1Dup = recordOutgoingVisitReward(v1.save, 'NEKO-TWRT', '阿橘家', '碰柑', 'afternoon', day1 + 2000);
+    expect(v1Dup.rewardedFish).toBe(0);
+
+    const v2 = recordOutgoingVisitReward(v1Dup.save, 'NEKO-CAFE', '咖啡店', '歐蕾', 'afternoon', day1 + 3000);
+    const v3 = recordOutgoingVisitReward(v2.save, 'NEKO-LEAF', '花房', '棉花糖', 'afternoon', day1 + 4000);
+    expect(v3.rewardedFish).toBe(VISIT_GIFT_FISH);
+    expect(v3.remainingToday).toBe(0);
+
+    const v4 = recordOutgoingVisitReward(v3.save, 'NEKO-9999', '第四家', '咪咪', 'afternoon', day1 + 5000);
+    expect(v4.rewardedFish).toBe(0);
+
+    // Incoming guestbook idempotently rewards +5 fish and logs 貓友串門子 diary
+    const gEntry = {
+      id: 'visit-101',
+      visitorName: '小美',
+      visitorHouseCode: 'NEKO-ABCD',
+      message: '好可愛的碰柑！',
+      sticker: '🐾',
+      giftFish: 5,
+      createdAt: day1 + 6000,
+    };
+    const ing1 = ingestIncomingGuestbook(v4.save, [gEntry], 'afternoon', day1 + 7000);
+    expect(ing1.totalGiftFish).toBe(5);
+    expect(ing1.newlyClaimed).toHaveLength(1);
+    expect(ing1.save.diary[0].tag).toBe('貓友串門子');
+
+    const ing2 = ingestIncomingGuestbook(ing1.save, [gEntry], 'afternoon', day1 + 8000);
+    expect(ing2.totalGiftFish).toBe(0);
+    expect(ing2.newlyClaimed).toHaveLength(0);
+
+    // Merge preserves guestbook, claimedGuestbookIds, and same-day visitedKeys
+    const otherDevice = recordOutgoingVisitReward(
+      save,
+      'NEKO-XYZ1',
+      '朋友家',
+      '雪球',
+      'afternoon',
+      day1 + 9000,
+    ).save;
+    const merged = mergeSaveData(ing2.save, otherDevice);
+    expect(merged.claimedGuestbookIds).toContain('visit-101');
+    expect(merged.guestbook).toHaveLength(1);
+    expect(merged.visitProgress?.visitedKeys).toContain('NEKO-TWRT');
+    expect(merged.visitProgress?.visitedKeys).toContain('NEKO-XYZ1');
   });
 });

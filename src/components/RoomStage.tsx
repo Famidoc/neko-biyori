@@ -106,6 +106,7 @@ interface RoomStageProps {
   weather?: WeatherMode;
   roomTheme?: RoomThemeId;
   lampOn: boolean;
+  isVisiting?: boolean;
   placedFurniture: string[];
   furnitureLayout?: Record<string, FurniturePlacement>;
   sound: typeof soundEngine;
@@ -185,6 +186,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   weather = 'clear',
   roomTheme = DEFAULT_ROOM_ID,
   lampOn,
+  isVisiting = false,
   placedFurniture,
   furnitureLayout,
   sound,
@@ -484,6 +486,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   // Lv.8+ active cuddle solicitation bubble (gentle periodic affection prompt)
   useEffect(() => {
     if (
+      isVisiting ||
       !cat ||
       catIntimacyLevel < 8 ||
       !lampOn ||
@@ -1269,6 +1272,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     e: React.PointerEvent<HTMLButtonElement>,
   ) => {
     e.stopPropagation();
+    if (isVisiting) return;
     if (displayState?.isHidingInBox && id === 'cardboard-box') return;
     if (tool !== 'pet' && !arrangeMode) return;
     try {
@@ -2188,7 +2192,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       )}
 
       {/* Arrange Mode Active Hint Banner */}
-      {arrangeMode && (
+      {arrangeMode && !isVisiting && (
         <div
           className="pointer-events-auto absolute top-28 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-[#D97B34]/60 bg-[#FFFDF9]/95 px-3.5 py-1.5 text-xs font-bold text-[#4A3728] shadow-lg backdrop-blur-md lg:top-16"
           onPointerDown={(e) => e.stopPropagation()}
@@ -2223,7 +2227,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       )}
 
       {/* Desktop Quick Owner-Cat Interactive Toolbar (>= lg) */}
-      {cat && (
+      {cat && !isVisiting && (
         <div
           className={`pointer-events-auto absolute left-1/2 z-30 hidden w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center justify-center gap-1 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/92 px-2.5 py-1.5 shadow-lg backdrop-blur-md lg:flex ${
             sidebarOpen ? 'lg:bottom-4' : 'lg:bottom-8'
@@ -2351,7 +2355,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       )}
 
       {/* Mobile Collapsible Unified Trigger Pill & Expandable Drawer (< lg) */}
-      {(cat || mobileDockActions) && !mobileMenuOpen && (
+      {!isVisiting && (cat || mobileDockActions) && !mobileMenuOpen && (
         <div
           className="pointer-events-auto absolute right-3 z-30 flex items-center gap-1.5 lg:hidden"
           style={{ bottom: 'calc(1.9rem + env(safe-area-inset-bottom))' }}
@@ -2405,7 +2409,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         </div>
       )}
 
-      {(cat || mobileDockActions) && mobileMenuOpen && (
+      {!isVisiting && (cat || mobileDockActions) && mobileMenuOpen && (
         <div
           role="region"
           aria-label="互動工具與小屋選單"

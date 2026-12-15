@@ -6,7 +6,9 @@ import type {
   DailyGoalId,
   FurniturePlacement,
   GiftRecord,
+  GuestbookEntry,
   PetZone,
+  PublicHouseSnapshot,
   RoomThemeId,
   SaveData,
   TimeOfDay,
@@ -44,11 +46,27 @@ import {
 import { generateOfflineDiary } from '../engine/diary';
 import { mergeSaveData } from '../engine/saveMerge';
 import { resolveCatDisplayState, simulateElapsedTime } from '../engine/simulation';
+import {
+  buildPublicHouseSnapshot,
+  decodeHouseCard,
+  extractVisitParams,
+  generateHouseCode,
+  ingestIncomingGuestbook,
+  NPC_NEIGHBOR_HOUSES,
+  recordOutgoingVisitReward,
+  updateHouseProfile,
+  VISIT_GIFT_FISH,
+} from '../engine/social';
 import { loadLocalSave, saveLocalSave } from '../services/localStore';
 import {
+  fetchIncomingGuestbook,
+  fetchPublicHouseByCode,
   isFirebaseConfigured,
+  listRecentPublicHouses,
+  publishPublicHouse,
   pullSaveFromCloud,
   pushSaveToCloud,
+  sendGuestbookBlessing,
   signInWithGoogle,
   signOutGoogle,
   subscribeAuth,
@@ -69,10 +87,15 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     isFirebaseConfigured ? 'idle' : 'offline-only',
   );
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [visitingHouse, setVisitingHouse] = useState<PublicHouseSnapshot | null>(null);
+  const [publicPlaza, setPublicPlaza] = useState<PublicHouseSnapshot[]>([]);
+  const [plazaLoading, setPlazaLoading] = useState(false);
+  const [cloudSocialError, setCloudSocialError] = useState<string | null>(null);
   const saveRef = useRef<SaveData>(save);
   saveRef.current = save;
   const lastPushedTsRef = useRef<number>(0);
   const hasSimulatedStartupRef = useRef(false);
+  const hasCheckedUrlVisitRef = useRef(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -577,6 +600,285 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     }
   }, [user, save, showToast]);
 
+  // Ensure local houseCode exists even offline, and sync cloud social profile & incoming guestbook when signed in
+  useEffect(() => {
+    if (!save.houseCode) {
+      const generated = generateHouseCode(user?.uid || save.activeCatId || undefined);
+      setSave((prev) => {
+        if (prev.houseCode) return prev;
+        const next = updateHouseProfile(prev, { houseCode: generated }, Date.now());
+        saveLocalSave(next);
+        return next;
+      });
+    }
+  }, [save.houseCode, save.activeCatId, user?.uid]);
+
+  useEffect(() => {
+    if (!user || !isFirebaseConfigured) return;
+    let cancelled = false;
+    const desiredCode = saveRef.current.houseCode || generateHouseCode(user.uid);
+    const desiredName =
+      saveRef.current.ownerNickname || user.displayName || '愛貓主人';
+
+    if (!saveRef.current.houseCode || !saveRef.current.ownerNickname) {
+      commitSave((prev) =>
+        updateHouseProfile(
+          prev,
+          {
+            houseCode: prev.houseCode || desiredCode,
+            ownerNickname: prev.ownerNickname || desiredName,
+          },
+          Date.now(),
+        ),
+      );
+    }
+
+    const snap = buildPublicHouseSnapshot(
+      { ...saveRef.current, houseCode: desiredCode, ownerNickname: desiredName },
+      desiredName,
+      user.uid,
+    );
+    if (snap && saveRef.current.housePublic !== false) {
+      void publishPublicHouse(snap).then((res) => {
+        if (!cancelled && !res.ok && res.error) {
+          setCloudSocialError(res.error);
+        } else if (!cancelled && res.ok) {
+          setCloudSocialError(null);
+        }
+      });
+    }
+
+    void fetchIncomingGuestbook(desiredCode).then(({ entries, error }) => {
+      if (cancelled) return;
+      if (error) {
+        setCloudSocialError(error);
+        return;
+      }
+      if (entries.length === 0) return;
+      const ingested = ingestIncomingGuestbook(
+        saveRef.current,
+        entries,
+        timeOfDay,
+        Date.now(),
+      );
+      if (ingested.newlyClaimed.length > 0) {
+        commitSave(() => ingested.save);
+        showToast(
+          `🏠 有 ${ingested.newlyClaimed.length} 位貓友來串門子，收到 +${ingested.totalGiftFish} 🐟 伴手禮！`,
+        );
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, timeOfDay, commitSave, showToast]);
+
+  // Check URL ?visit= / ?card= invite on initial load
+  useEffect(() => {
+    if (hasCheckedUrlVisitRef.current || typeof window === 'undefined') return;
+    hasCheckedUrlVisitRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const visitCode = params.get('visit')?.trim().toUpperCase();
+    const cardRaw = params.get('card')?.trim();
+    if (!visitCode && !cardRaw) return;
+
+    const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+
+    void (async () => {
+      if (visitCode && isFirebaseConfigured) {
+        const cloud = await fetchPublicHouseByCode(visitCode);
+        if (cloud) {
+          setVisitingHouse(cloud);
+          showToast(`🚪 歡迎來到「${cloud.ownerName}」的小屋！`);
+          return;
+        }
+      }
+      if (cardRaw) {
+        const decoded = decodeHouseCard(cardRaw);
+        if (decoded) {
+          setVisitingHouse(decoded);
+          showToast(`🚪 歡迎來到「${decoded.ownerName}」的小屋！`);
+          return;
+        }
+      }
+      if (visitCode) {
+        const npc = NPC_NEIGHBOR_HOUSES.find((h) => h.houseCode === visitCode);
+        if (npc) {
+          setVisitingHouse(npc);
+          showToast(`🚪 歡迎來到「${npc.ownerName}」的小屋！`);
+        }
+      }
+    })();
+  }, [showToast]);
+
+  const enterVisitHouse = useCallback(
+    (house: PublicHouseSnapshot) => {
+      setVisitingHouse(house);
+      showToast(`🚪 進入「${house.ownerName}」的小屋串門子！`);
+    },
+    [showToast],
+  );
+
+  const leaveVisitHouse = useCallback(() => {
+    setVisitingHouse(null);
+    showToast('🏡 已經回到自己的溫馨小屋啦！');
+  }, [showToast]);
+
+  const handleVisitByInput = useCallback(
+    async (rawInput: string): Promise<{ ok: boolean; error?: string }> => {
+      const { houseCode, card } = extractVisitParams(rawInput);
+      if (!houseCode && !card) {
+        return { ok: false, error: '請輸入門牌碼（例如 NEKO-XXXX）或貼上邀請連結。' };
+      }
+      if (houseCode) {
+        const npc = NPC_NEIGHBOR_HOUSES.find((h) => h.houseCode === houseCode);
+        if (npc) {
+          enterVisitHouse(npc);
+          return { ok: true };
+        }
+        if (isFirebaseConfigured) {
+          const cloud = await fetchPublicHouseByCode(houseCode);
+          if (cloud) {
+            enterVisitHouse(cloud);
+            return { ok: true };
+          }
+        }
+      }
+      if (card) {
+        const decoded = decodeHouseCard(card);
+        if (decoded) {
+          enterVisitHouse(decoded);
+          return { ok: true };
+        }
+      }
+      return {
+        ok: false,
+        error: isFirebaseConfigured
+          ? '找不到這個門牌碼對應的小屋，請確認對方是否已開啟公開名片，或請對方分享串門子連結！'
+          : '目前為單機模式，請貼上對方分享的完整「串門子邀請連結」，或拜訪下方鄰居小屋！',
+      };
+    },
+    [enterVisitHouse],
+  );
+
+  const handleSendVisitBlessing = useCallback(
+    async (
+      message: string,
+      sticker: string,
+    ): Promise<{ rewardedFish: number; remainingToday: number; cloudSent: boolean }> => {
+      if (!visitingHouse) {
+        return { rewardedFish: 0, remainingToday: 0, cloudSent: false };
+      }
+      const now = Date.now();
+      const targetKey = visitingHouse.houseCode.toUpperCase();
+      const outgoing = recordOutgoingVisitReward(
+        saveRef.current,
+        targetKey,
+        visitingHouse.ownerName,
+        visitingHouse.activeCat.name,
+        timeOfDay,
+        now,
+      );
+      commitSave(() => outgoing.save);
+
+      let cloudSent = false;
+      if (isFirebaseConfigured && !visitingHouse.isNpc && visitingHouse.houseCode !== 'NEKO-CARD') {
+        const visitorName =
+          saveRef.current.ownerNickname || user?.displayName || '熱心貓友';
+        const entry: GuestbookEntry = {
+          id: `visit-${now}-${Math.random().toString(36).slice(2, 7)}`,
+          visitorName,
+          visitorHouseCode: saveRef.current.houseCode,
+          message: message.trim().slice(0, 60) || '來串門子摸摸貓咪啦！',
+          sticker: sticker || '🐾',
+          giftFish: VISIT_GIFT_FISH,
+          createdAt: now,
+        };
+        const sent = await sendGuestbookBlessing(visitingHouse.houseCode, entry);
+        cloudSent = sent.ok;
+        if (!sent.ok && sent.error) {
+          setCloudSocialError(sent.error);
+        }
+      }
+
+      if (outgoing.rewardedFish > 0) {
+        showToast(
+          `🐾 已送出祝福並留下貓掌印！帶回 +${outgoing.rewardedFish} 🐟 伴手禮`,
+        );
+      } else {
+        showToast('🐾 已把溫暖祝福送給小主人！');
+      }
+
+      return {
+        rewardedFish: outgoing.rewardedFish,
+        remainingToday: outgoing.remainingToday,
+        cloudSent,
+      };
+    },
+    [visitingHouse, timeOfDay, commitSave, user, showToast],
+  );
+
+  const handleRefreshPlaza = useCallback(async () => {
+    if (!isFirebaseConfigured) return;
+    setPlazaLoading(true);
+    const { houses, error } = await listRecentPublicHouses(saveRef.current.houseCode, 12);
+    setPlazaLoading(false);
+    if (error) {
+      setCloudSocialError(error);
+      return;
+    }
+    setCloudSocialError(null);
+    setPublicPlaza(houses);
+  }, []);
+
+  const handleRefreshGuestbook = useCallback(async () => {
+    if (!isFirebaseConfigured || !saveRef.current.houseCode) return;
+    const { entries, error } = await fetchIncomingGuestbook(saveRef.current.houseCode);
+    if (error) {
+      setCloudSocialError(error);
+      showToast('讀取雲端留言時遇到權限或連線問題');
+      return;
+    }
+    setCloudSocialError(null);
+    const ingested = ingestIncomingGuestbook(saveRef.current, entries, timeOfDay, Date.now());
+    if (ingested.newlyClaimed.length > 0) {
+      commitSave(() => ingested.save);
+      showToast(
+        `🎉 收到 ${ingested.newlyClaimed.length} 則新貓友留言，領取 +${ingested.totalGiftFish} 🐟！`,
+      );
+    } else {
+      showToast('目前沒有新的訪客留言喔～');
+    }
+  }, [timeOfDay, commitSave, showToast]);
+
+  const handleUpdateHouseProfile = useCallback(
+    async (patch: {
+      ownerNickname?: string;
+      houseGreeting?: string;
+      housePublic?: boolean;
+    }) => {
+      const now = Date.now();
+      const updatedSave = updateHouseProfile(saveRef.current, patch, now);
+      commitSave(() => updatedSave);
+
+      if (user && isFirebaseConfigured && updatedSave.housePublic !== false) {
+        const snap = buildPublicHouseSnapshot(updatedSave, updatedSave.ownerNickname, user.uid);
+        if (snap) {
+          const res = await publishPublicHouse(snap);
+          if (!res.ok && res.error) {
+            setCloudSocialError(res.error);
+          } else {
+            setCloudSocialError(null);
+          }
+        }
+      }
+      showToast('已更新你的小屋名片與歡迎語 ✨');
+    },
+    [commitSave, user, showToast],
+  );
+
   return {
     save,
     activeCat,
@@ -588,6 +890,17 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     syncStatus,
     syncError,
     isFirebaseConfigured,
+    visitingHouse,
+    publicPlaza,
+    plazaLoading,
+    cloudSocialError,
+    enterVisitHouse,
+    leaveVisitHouse,
+    handleVisitByInput,
+    handleSendVisitBlessing,
+    handleRefreshPlaza,
+    handleRefreshGuestbook,
+    handleUpdateHouseProfile,
     handleAdopt,
     handleSwitchCat,
     handlePet,

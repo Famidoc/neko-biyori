@@ -3,6 +3,7 @@ import type {
   DailyGoalId,
   DiaryEntry,
   GiftRecord,
+  GuestbookEntry,
   RoomThemeId,
   SaveData,
 } from '../data/types';
@@ -60,6 +61,16 @@ function mergeDiary(a: DiaryEntry[], b: DiaryEntry[]): DiaryEntry[] {
   return Array.from(map.values())
     .sort((x, y) => y.timestamp - x.timestamp)
     .slice(0, 100);
+}
+
+function mergeGuestbook(a: GuestbookEntry[] = [], b: GuestbookEntry[] = []): GuestbookEntry[] {
+  const map = new Map<string, GuestbookEntry>();
+  for (const g of [...a, ...b]) {
+    if (g && g.id) map.set(g.id, g);
+  }
+  return Array.from(map.values())
+    .sort((x, y) => y.createdAt - x.createdAt)
+    .slice(0, 50);
 }
 
 function unionStrings(a: string[], b: string[]): string[] {
@@ -138,6 +149,28 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
       }
       return rp.dateKey > lp.dateKey ? rp : lp;
     })(),
+    ownerNickname: newerSave.ownerNickname ?? local.ownerNickname ?? remote.ownerNickname,
+    houseCode: newerSave.houseCode ?? local.houseCode ?? remote.houseCode,
+    houseGreeting: newerSave.houseGreeting ?? local.houseGreeting ?? remote.houseGreeting,
+    housePublic: newerSave.housePublic ?? local.housePublic ?? remote.housePublic,
+    visitProgress: (() => {
+      const lv = local.visitProgress;
+      const rv = remote.visitProgress;
+      if (!lv) return rv;
+      if (!rv) return lv;
+      if (lv.dateKey === rv.dateKey) {
+        return {
+          dateKey: lv.dateKey,
+          visitedKeys: unionStrings(lv.visitedKeys, rv.visitedKeys),
+        };
+      }
+      return rv.dateKey > lv.dateKey ? rv : lv;
+    })(),
+    guestbook: mergeGuestbook(local.guestbook, remote.guestbook),
+    claimedGuestbookIds: unionStrings(
+      local.claimedGuestbookIds ?? [],
+      remote.claimedGuestbookIds ?? [],
+    ),
     diary: mergeDiary(local.diary, remote.diary),
     lampOn: newerSave.lampOn,
     lastUpdatedAt: Math.max(local.lastUpdatedAt, remote.lastUpdatedAt),

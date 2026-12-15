@@ -1,7 +1,7 @@
 import type { FirebaseApp } from 'firebase/app';
 import type { Auth, User } from 'firebase/auth';
 import type { Firestore, Unsubscribe } from 'firebase/firestore';
-import type { SaveData } from '../data/types';
+import type { GuestbookEntry, PublicHouseSnapshot, SaveData } from '../data/types';
 
 export interface FirebaseConfigState {
   configured: boolean;
@@ -142,4 +142,125 @@ export function subscribeCloudSave(
     cancelled = true;
     innerUnsub?.();
   };
+}
+
+function stripUndefined<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+export async function publishPublicHouse(
+  snapshot: PublicHouseSnapshot,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { db } = await getFirebaseServicesAsync();
+    if (!db) return { ok: false, error: '尚未啟用雲端服務' };
+    const { doc, setDoc } = await import('firebase/firestore');
+    const code = snapshot.houseCode.toUpperCase();
+    const ref = doc(db, 'publicRooms', code);
+    await setDoc(ref, stripUndefined({ ...snapshot, houseCode: code }), { merge: false });
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : '發布公開小屋失敗',
+    };
+  }
+}
+
+export async function fetchPublicHouseByCode(
+  houseCode: string,
+): Promise<PublicHouseSnapshot | null> {
+  try {
+    const { db } = await getFirebaseServicesAsync();
+    if (!db) return null;
+    const { doc, getDoc } = await import('firebase/firestore');
+    const ref = doc(db, 'publicRooms', houseCode.trim().toUpperCase());
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    return snap.data() as PublicHouseSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+export async function listRecentPublicHouses(
+  excludeCode?: string,
+  maxCount = 12,
+): Promise<{ houses: PublicHouseSnapshot[]; error?: string }> {
+  try {
+    const { db } = await getFirebaseServicesAsync();
+    if (!db) return { houses: [] };
+    const { collection, getDocs, limit, orderBy, query } = await import(
+      'firebase/firestore'
+    );
+    const q = query(
+      collection(db, 'publicRooms'),
+      orderBy('updatedAt', 'desc'),
+      limit(maxCount),
+    );
+    const snap = await getDocs(q);
+    const upperExclude = excludeCode?.toUpperCase();
+    const houses: PublicHouseSnapshot[] = [];
+    snap.forEach((d) => {
+      const data = d.data() as PublicHouseSnapshot;
+      if (!upperExclude || data.houseCode?.toUpperCase() !== upperExclude) {
+        houses.push(data);
+      }
+    });
+    return { houses };
+  } catch (err) {
+    return {
+      houses: [],
+      error: err instanceof Error ? err.message : '讀取鄰居廣場失敗',
+    };
+  }
+}
+
+export async function sendGuestbookBlessing(
+  targetHouseCode: string,
+  entry: GuestbookEntry,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { db } = await getFirebaseServicesAsync();
+    if (!db) return { ok: false, error: '尚未啟用雲端服務' };
+    const { doc, setDoc } = await import('firebase/firestore');
+    const code = targetHouseCode.trim().toUpperCase();
+    const ref = doc(db, 'publicRooms', code, 'guestbook', entry.id);
+    await setDoc(ref, stripUndefined(entry), { merge: false });
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : '送出留言失敗',
+    };
+  }
+}
+
+export async function fetchIncomingGuestbook(
+  houseCode: string,
+): Promise<{ entries: GuestbookEntry[]; error?: string }> {
+  try {
+    const { db } = await getFirebaseServicesAsync();
+    if (!db) return { entries: [] };
+    const { collection, getDocs, limit, orderBy, query } = await import(
+      'firebase/firestore'
+    );
+    const code = houseCode.trim().toUpperCase();
+    const q = query(
+      collection(db, 'publicRooms', code, 'guestbook'),
+      orderBy('createdAt', 'desc'),
+      limit(30),
+    );
+    const snap = await getDocs(q);
+    const entries: GuestbookEntry[] = [];
+    snap.forEach((d) => {
+      entries.push(d.data() as GuestbookEntry);
+    });
+    return { entries };
+  } catch (err) {
+    return {
+      entries: [],
+      error: err instanceof Error ? err.message : '讀取訪客留言失敗',
+    };
+  }
 }

@@ -109,6 +109,45 @@ export interface FurniturePlacement {
   y: number;
 }
 
+export interface PublicCatSnapshot {
+  id: string;
+  breed: CatBreedId;
+  name: string;
+  intimacyXp: number;
+  appearanceOverride?: 'auto' | 'kitten';
+  equippedAccessories: string[];
+}
+
+export interface PublicHouseSnapshot {
+  houseCode: string;
+  ownerUid?: string;
+  ownerName: string;
+  greeting: string;
+  roomTheme: RoomThemeId;
+  weather: WeatherMode;
+  placedFurniture: string[];
+  furnitureLayout?: Record<string, FurniturePlacement>;
+  activeCat: PublicCatSnapshot;
+  companions: PublicCatSnapshot[];
+  updatedAt: number;
+  isNpc?: boolean;
+}
+
+export interface GuestbookEntry {
+  id: string;
+  visitorName: string;
+  visitorHouseCode?: string;
+  message: string;
+  sticker: string;
+  giftFish: number;
+  createdAt: number;
+}
+
+export interface VisitProgress {
+  dateKey: string;
+  visitedKeys: string[];
+}
+
 export interface SaveData {
   version: 1;
   fishCoins: number;
@@ -126,6 +165,13 @@ export interface SaveData {
   companionDays?: number;
   lastVisitDateKey?: string;
   dailyProgress?: DailyProgress;
+  ownerNickname?: string;
+  houseCode?: string;
+  houseGreeting?: string;
+  housePublic?: boolean;
+  visitProgress?: VisitProgress;
+  guestbook?: GuestbookEntry[];
+  claimedGuestbookIds?: string[];
   diary: DiaryEntry[];
   lampOn: boolean;
   lastUpdatedAt: number;

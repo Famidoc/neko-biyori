@@ -1,4 +1,4 @@
-# 《貓咪日和 Neko Biyori》5 分鐘開啟跨裝置雲端同步指南
+# 《寵貓的日子 Neko Biyori》5 分鐘開啟跨裝置雲端同步指南
 
 本遊戲採用 **Offline-First 離線優先**架構：不設定 Firebase 也能 100% 單機離線遊玩；只要完成以下步驟，即可用 **Google 一鍵登入**讓電腦與手機即時共用同一隻貓咪！
 
@@ -24,6 +24,17 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{userId}/petSave/{docId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // 第 3 階段：貓友串門子公開小屋與訪客留言簿
+    match /publicRooms/{houseCode} {
+      allow read: if true;
+      allow write: if request.auth != null;
+
+      match /guestbook/{visitId} {
+        allow read: if true;
+        allow create: if request.auth != null;
+      }
     }
   }
 }

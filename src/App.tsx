@@ -21,6 +21,7 @@ import {
   ShoppingBag,
   Sparkles,
   Sun,
+  Users,
   Utensils,
   Volume2,
   VolumeX,
@@ -39,6 +40,8 @@ import type {
 } from './data/types';
 import { countUnclaimedGoals, DAILY_GOALS } from './engine/dailyGoals';
 import { renderPolaroidBlob } from './engine/polaroid';
+import { resolveCatDisplayState } from './engine/simulation';
+import { BLESSING_PRESETS, snapshotToCatRecord } from './engine/social';
 import { TIME_LABELS } from './engine/timeOfDay';
 import { useAudio } from './hooks/useAudio';
 import { usePetStore } from './hooks/usePetStore';
@@ -52,6 +55,9 @@ const AdoptionModal = lazy(() =>
 );
 const DiaryModal = lazy(() =>
   import('./components/DiaryModal').then((m) => ({ default: m.DiaryModal })),
+);
+const FriendsModal = lazy(() =>
+  import('./components/FriendsModal').then((m) => ({ default: m.FriendsModal })),
 );
 const QrShareModal = lazy(() =>
   import('./components/QrShareModal').then((m) => ({ default: m.QrShareModal })),
@@ -73,6 +79,7 @@ type ActiveModal =
   | 'diary'
   | 'album'
   | 'gifts'
+  | 'friends'
   | 'minigame'
   | 'sync'
   | 'qr'
@@ -114,6 +121,9 @@ export function App() {
   const [photoRefreshKey, setPhotoRefreshKey] = useState(0);
   const [shutterFlash, setShutterFlash] = useState(false);
   const [isCapturingPolaroid, setIsCapturingPolaroid] = useState(false);
+  const [visitBlessingOpen, setVisitBlessingOpen] = useState(false);
+  const [customBlessing, setCustomBlessing] = useState('');
+  const [blessedHouseKey, setBlessedHouseKey] = useState<string | null>(null);
   const [latestPolaroidPreview, setLatestPolaroidPreview] = useState<{
     url: string;
     caption: string;
@@ -151,8 +161,49 @@ export function App() {
     [store.activeCat],
   );
 
+  const visitingHouse = store.visitingHouse;
+  const visitedActiveCat = useMemo(
+    () => (visitingHouse ? snapshotToCatRecord(visitingHouse.activeCat) : null),
+    [visitingHouse],
+  );
+  const visitedCompanions = useMemo(
+    () =>
+      visitingHouse
+        ? visitingHouse.companions.map((c) => snapshotToCatRecord(c))
+        : [],
+    [visitingHouse],
+  );
+  const visitedDisplayState = useMemo(() => {
+    if (!visitedActiveCat || !visitingHouse) return null;
+    return resolveCatDisplayState(
+      visitedActiveCat,
+      timeOfDay,
+      true,
+      null,
+      Date.now(),
+      visitingHouse.placedFurniture.includes('cardboard-box'),
+    );
+  }, [visitedActiveCat, visitingHouse, timeOfDay]);
+
+  useEffect(() => {
+    setVisitBlessingOpen(false);
+    setCustomBlessing('');
+    setBlessedHouseKey(null);
+  }, [visitingHouse?.houseCode]);
+
   const handlePetZone = useCallback(
     (zone: PetZone) => {
+      if (visitingHouse && visitedActiveCat) {
+        const pitchMult = getCatGrowthInfo(visitedActiveCat).meowPitchMult;
+        sound.playPurr(visitedActiveCat.breed === 'tabby');
+        if (Math.random() < 0.45) {
+          window.setTimeout(() => sound.playMeow(1.06 * pitchMult), 60);
+        }
+        return {
+          feedbackText: `「來串門子的朋友手好溫柔喔～呼嚕呼嚕♥」`,
+          zoneOutcome: zone === 'belly' ? ('belly-trust' as const) : ('purr' as const),
+        };
+      }
       const res = store.handlePet(zone);
       if (!res) return null;
       const pitchMult = activeGrowth?.meowPitchMult ?? 1;
@@ -166,7 +217,7 @@ export function App() {
       }
       return { feedbackText: res.feedbackText, zoneOutcome: res.zoneOutcome };
     },
-    [store, sound, activeGrowth],
+    [store, sound, activeGrowth, visitingHouse, visitedActiveCat],
   );
 
   const handleFeedSnack = useCallback(
@@ -287,20 +338,29 @@ export function App() {
       {/* Main Cozy Room Viewport */}
       <main className="relative flex-1 overflow-hidden">
         <RoomStage
-          cat={store.activeCat}
-          companionCats={companionCats}
-          displayState={store.displayState}
+          cat={visitingHouse ? visitedActiveCat : store.activeCat}
+          companionCats={visitingHouse ? visitedCompanions : companionCats}
+          displayState={visitingHouse ? visitedDisplayState : store.displayState}
           timeOfDay={timeOfDay}
-          weather={weather}
-          roomTheme={store.save.activeRoom ?? 'warm-wood'}
-          lampOn={store.save.lampOn}
-          placedFurniture={store.save.placedFurniture}
-          furnitureLayout={store.save.furnitureLayout}
+          weather={visitingHouse ? visitingHouse.weather : weather}
+          roomTheme={
+            visitingHouse ? visitingHouse.roomTheme : (store.save.activeRoom ?? 'warm-wood')
+          }
+          lampOn={visitingHouse ? true : store.save.lampOn}
+          isVisiting={Boolean(visitingHouse)}
+          placedFurniture={
+            visitingHouse ? visitingHouse.placedFurniture : store.save.placedFurniture
+          }
+          furnitureLayout={
+            visitingHouse ? visitingHouse.furnitureLayout : store.save.furnitureLayout
+          }
           sound={sound}
           sidebarOpen={sidebarOpen}
-          unclaimedGoalsCount={unclaimedGoalsCount}
+          unclaimedGoalsCount={visitingHouse ? 0 : unclaimedGoalsCount}
           onOpenGoals={() => setModal('goals')}
-          onSwitchCat={(id) => store.handleSwitchCat(id)}
+          onSwitchCat={(id) => {
+            if (!visitingHouse) store.handleSwitchCat(id);
+          }}
           sceneSnapshotRef={sceneSnapshotRef}
           mobileDockActions={{
             onQuickFeed: handleQuickFeed,
@@ -312,7 +372,12 @@ export function App() {
           onMoveFurniture={store.handleMoveFurniture}
           onResetFurnitureLayout={store.handleResetFurnitureLayout}
           onPetZone={handlePetZone}
-          onInteractivePlay={store.handleInteractivePlay}
+          onInteractivePlay={(kind) => {
+            if (visitingHouse) {
+              return { feedbackText: '來串門子玩得超開心！', fishReward: 0 };
+            }
+            return store.handleInteractivePlay(kind);
+          }}
           onOpenAdopt={() => setModal('adopt')}
         />
 
@@ -499,6 +564,19 @@ export function App() {
 
               <button
                 type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setModal('friends');
+                }}
+                aria-label="貓友串門子"
+                title="貓友串門子（拜訪鄰居／門牌邀請／訪客簿）"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:h-9 sm:w-9"
+              >
+                <Users className="h-3.5 w-3.5 text-[#D97B34] sm:h-4 sm:w-4" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setModal('sync')}
                 aria-label="雲端同步與備份"
                 title="跨裝置同步"
@@ -540,7 +618,7 @@ export function App() {
           </header>
 
           {/* Mobile Compact Stat Bars (visible < lg, flows cleanly below header) */}
-          {store.activeCat && (
+          {store.activeCat && !visitingHouse && (
             <div className="flex justify-center lg:hidden">
               <div className="grid w-full max-w-md grid-cols-4 gap-1.5 rounded-2xl border border-[#E5D3BD]/80 bg-[#FDF9F2]/88 px-3 py-1.5 shadow-sm backdrop-blur-md">
                 {STAT_META.map((m) => {
@@ -566,6 +644,127 @@ export function App() {
             </div>
           )}
         </div>
+
+        {/* Visiting Neighbor Mode Banner & Blessing Dock */}
+        {visitingHouse && (
+          <>
+            <div className="pointer-events-auto absolute top-24 left-1/2 z-35 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-[#D97B34]/60 bg-[#FFFDF9]/95 px-3.5 py-1.5 text-xs font-bold text-[#4A3728] shadow-xl backdrop-blur-md lg:top-16">
+              <span>🏠 正在串門子：{visitingHouse.ownerName} 的小屋</span>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  store.leaveVisitHouse();
+                }}
+                className="rounded-full bg-[#D97B34] px-2.5 py-0.5 text-[11px] font-bold text-white transition hover:bg-[#C36823]"
+              >
+                回自己家
+              </button>
+            </div>
+
+            <div
+              className="pointer-events-auto absolute inset-x-3 z-35 mx-auto flex max-w-lg flex-col items-center gap-2"
+              style={{ bottom: 'calc(1.9rem + env(safe-area-inset-bottom))' }}
+            >
+              {visitBlessingOpen && (
+                <div className="w-full rounded-3xl border border-[#E5D3BD] bg-[#FFFDF9]/96 p-3.5 shadow-2xl backdrop-blur-md">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#9C5722]">
+                      🐾 選一個貓掌印祝福或寫句話（今日可領伴手禮 +5 🐟）
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setVisitBlessingOpen(false)}
+                      className="rounded-full bg-[#F3E7D8] p-1 text-[#5C4433]"
+                      aria-label="關閉祝福面板"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {BLESSING_PRESETS.map((preset) => (
+                      <button
+                        key={preset.message}
+                        type="button"
+                        onClick={() => {
+                          void store
+                            .handleSendVisitBlessing(preset.message, preset.sticker)
+                            .then(() => {
+                              sound.playPurr(true);
+                              sound.playCoin();
+                              setBlessedHouseKey(visitingHouse.houseCode);
+                              setVisitBlessingOpen(false);
+                            });
+                        }}
+                        className="rounded-xl border border-[#EADBC8] bg-[#FAF2E7] px-2.5 py-1.5 text-left text-xs font-medium text-[#4A3728] transition hover:bg-[#F5E4CE]"
+                      >
+                        {preset.sticker} {preset.message}
+                      </button>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!customBlessing.trim()) return;
+                      void store
+                        .handleSendVisitBlessing(customBlessing, '🐾')
+                        .then(() => {
+                          sound.playPurr(true);
+                          sound.playCoin();
+                          setBlessedHouseKey(visitingHouse.houseCode);
+                          setCustomBlessing('');
+                          setVisitBlessingOpen(false);
+                        });
+                    }}
+                    className="mt-2.5 flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={customBlessing}
+                      onChange={(e) => setCustomBlessing(e.target.value)}
+                      placeholder="也可以寫一句想對小主人說的話..."
+                      className="flex-1 rounded-xl border border-[#DFCBB3] bg-white px-3 py-1.5 text-xs text-[#4A3728] focus:border-[#D97B34] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!customBlessing.trim()}
+                      className="rounded-xl bg-[#D97B34] px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-45"
+                    >
+                      送出
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/95 px-3 py-1.5 shadow-xl backdrop-blur-md">
+                <button
+                  type="button"
+                  disabled={blessedHouseKey === visitingHouse.houseCode}
+                  onClick={() => {
+                    sound.playPop();
+                    setVisitBlessingOpen((v) => !v);
+                  }}
+                  className="rounded-full bg-[#D97B34] px-4 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#C36823] disabled:bg-[#7A9B76]"
+                >
+                  {blessedHouseKey === visitingHouse.houseCode
+                    ? '🐾 已留下貓掌印祝福 ✓'
+                    : '🐾 送零食留貓掌印 (+5 🐟)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playPop();
+                    store.leaveVisitHouse();
+                  }}
+                  className="rounded-full bg-[#F3E7D8] px-3.5 py-1.5 text-xs font-bold text-[#4A3728] transition hover:bg-[#E7D4BE]"
+                >
+                  🏡 回到我的小屋
+                </button>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Instant Floating Mini Polaroid Preview Card */}
         {latestPolaroidPreview && (
@@ -844,6 +1043,14 @@ export function App() {
                   >
                     <Camera className="h-4 w-4 text-[#D97B34]" />
                     <span>拍立得相簿</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModal('friends')}
+                    className="col-span-2 flex items-center justify-center gap-1.5 rounded-2xl border border-[#E5C9A8] bg-[#FFF5E7] px-3 py-2.5 text-xs font-bold text-[#9C5722] transition hover:bg-[#FCEAD2]"
+                  >
+                    <Users className="h-4 w-4 text-[#D97B34]" />
+                    <span>貓友串門子・門牌與訪客簿</span>
                   </button>
                 </div>
 
@@ -1169,6 +1376,24 @@ export function App() {
         />
 
         <QrShareModal open={modal === 'qr'} onClose={() => setModal(null)} />
+
+        <FriendsModal
+          open={modal === 'friends'}
+          onClose={() => setModal(null)}
+          save={store.save}
+          timeOfDay={timeOfDay}
+          isFirebaseConfigured={store.isFirebaseConfigured}
+          isSignedIn={Boolean(store.user)}
+          ownerUid={store.user?.uid}
+          publicPlaza={store.publicPlaza}
+          plazaLoading={store.plazaLoading}
+          cloudSocialError={store.cloudSocialError}
+          onEnterVisit={store.enterVisitHouse}
+          onVisitByInput={store.handleVisitByInput}
+          onRefreshPlaza={store.handleRefreshPlaza}
+          onRefreshGuestbook={store.handleRefreshGuestbook}
+          onUpdateHouseProfile={store.handleUpdateHouseProfile}
+        />
       </Suspense>
     </div>
   );
