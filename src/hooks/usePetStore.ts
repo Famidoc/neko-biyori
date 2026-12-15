@@ -7,6 +7,7 @@ import type {
   FurniturePlacement,
   GiftRecord,
   GuestbookEntry,
+  LiveVisitorPresence,
   PetZone,
   PublicHouseSnapshot,
   RoomThemeId,
@@ -49,12 +50,14 @@ import { isEmptyFreshSave, mergeSaveData } from '../engine/saveMerge';
 import { resolveCatDisplayState, simulateElapsedTime } from '../engine/simulation';
 import {
   buildPublicHouseSnapshot,
+  catRecordToPublicSnapshot,
   decodeHouseCard,
   extractVisitParams,
   generateHouseCode,
   ingestIncomingGuestbook,
   normalizeCustomHouseCode,
   NPC_NEIGHBOR_HOUSES,
+  recordIncomingVisitLog,
   recordOutgoingVisitReward,
   updateHouseProfile,
   VISIT_GIFT_FISH,
@@ -70,11 +73,15 @@ import {
   publishPublicHouse,
   pullSaveFromCloud,
   pushSaveToCloud,
+  removeLiveVisitor,
   sendGuestbookBlessing,
   signInWithGoogle,
   signOutGoogle,
   subscribeAuth,
   subscribeCloudSave,
+  subscribeIncomingGuestbook,
+  subscribeLiveVisitors,
+  upsertLiveVisitor,
 } from '../services/firebaseSync';
 
 export type SyncStatus = 'offline-only' | 'idle' | 'syncing' | 'synced' | 'error';
@@ -123,6 +130,8 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   );
   const [syncError, setSyncError] = useState<string | null>(null);
   const [visitingHouse, setVisitingHouse] = useState<PublicHouseSnapshot | null>(null);
+  const [rawLiveVisitors, setRawLiveVisitors] = useState<LiveVisitorPresence[]>([]);
+  const [visitorPruneNow, setVisitorPruneNow] = useState(() => Date.now());
   const [publicPlaza, setPublicPlaza] = useState<PublicHouseSnapshot[]>([]);
   const [plazaLoading, setPlazaLoading] = useState(false);
   const [cloudSocialError, setCloudSocialError] = useState<string | null>(null);
@@ -133,6 +142,10 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   const lastPushedTsRef = useRef<number>(0);
   const hasSimulatedStartupRef = useRef(false);
   const hasCheckedUrlVisitRef = useRef(false);
+  const clientSessionIdRef = useRef<string>(
+    `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+  );
+  const seenVisitorLogIdsRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -768,31 +781,133 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       });
     }
 
-    void fetchIncomingGuestbook(desiredCode).then(({ entries, error }) => {
-      if (cancelled) return;
-      if (error) {
-        setCloudSocialError(error);
-        return;
-      }
-      if (entries.length === 0) return;
-      const ingested = ingestIncomingGuestbook(
-        saveRef.current,
-        entries,
-        timeOfDay,
-        Date.now(),
-      );
-      if (ingested.newlyClaimed.length > 0) {
-        commitSave(() => ingested.save);
-        showToast(
-          `🏠 有 ${ingested.newlyClaimed.length} 位貓友來串門子，收到 +${ingested.totalGiftFish} 🐟 伴手禮！`,
-        );
-      }
-    });
-
     return () => {
       cancelled = true;
     };
-  }, [user, cloudHydratedUid, save.cats.length, timeOfDay, commitSave, showToast]);
+  }, [user, cloudHydratedUid, save.cats.length, save.houseCode, save.housePublic]);
+
+  // Real-time incoming guestbook & live visitor listeners for my house
+  useEffect(() => {
+    const myCode = save.houseCode?.trim().toUpperCase();
+    if (!isFirebaseConfigured || !myCode) {
+      setRawLiveVisitors([]);
+      return;
+    }
+
+    const unsubGuestbook = subscribeIncomingGuestbook(
+      myCode,
+      (entries) => {
+        if (entries.length === 0) return;
+        const preview = ingestIncomingGuestbook(
+          saveRef.current,
+          entries,
+          timeOfDayRef.current,
+          Date.now(),
+        );
+        if (preview.newlyClaimed.length === 0 && preview.save === saveRef.current) return;
+        commitSave((prev) =>
+          ingestIncomingGuestbook(prev, entries, timeOfDayRef.current, Date.now()).save,
+        );
+        if (preview.newlyClaimed.length > 0) {
+          showToast(
+            `🏠 收到 ${preview.newlyClaimed.length} 則新貓友留言，領取 +${preview.totalGiftFish} 🐟！`,
+          );
+        }
+      },
+      (err) => {
+        setCloudSocialError(err.message);
+      },
+    );
+
+    const unsubVisitors = subscribeLiveVisitors(myCode, (list) => {
+      const now = Date.now();
+      const others = list.filter(
+        (v) => v.id !== clientSessionIdRef.current && now - v.lastSeenAt <= 55_000,
+      );
+      setRawLiveVisitors(others);
+      for (const v of others) {
+        const logKey = `live-${v.id}-${v.enteredAt}`;
+        if (!seenVisitorLogIdsRef.current.has(logKey)) {
+          seenVisitorLogIdsRef.current.add(logKey);
+          commitSave((prev) =>
+            recordIncomingVisitLog(prev, {
+              id: logKey,
+              visitorName: v.visitorName,
+              catName: v.cat.name,
+              catBreed: v.cat.breed,
+              visitedAt: v.enteredAt || now,
+            }),
+          );
+          showToast(`🐾 ${v.visitorName} 帶著 ${v.cat.name} 來你家串門子囉！`);
+        }
+      }
+    });
+
+    const pruneTimer = window.setInterval(() => {
+      setVisitorPruneNow(Date.now());
+    }, 10_000);
+
+    return () => {
+      unsubGuestbook();
+      unsubVisitors();
+      window.clearInterval(pruneTimer);
+    };
+  }, [save.houseCode, cloudHydratedUid, commitSave, showToast]);
+
+  const liveVisitors = useMemo(
+    () =>
+      rawLiveVisitors.filter(
+        (v) => v.id !== clientSessionIdRef.current && visitorPruneNow - v.lastSeenAt <= 55_000,
+      ),
+    [rawLiveVisitors, visitorPruneNow],
+  );
+
+  // Visitor side: broadcast real-time presence while visiting an online neighbor's house, remove immediately on leave
+  useEffect(() => {
+    if (
+      !isFirebaseConfigured ||
+      !visitingHouse ||
+      visitingHouse.isNpc ||
+      !visitingHouse.houseCode ||
+      visitingHouse.houseCode === 'NEKO-CARD' ||
+      !activeCat
+    ) {
+      return;
+    }
+
+    const targetCode = visitingHouse.houseCode.trim().toUpperCase();
+    const visitorId = clientSessionIdRef.current;
+    const enteredAt = Date.now();
+    const catSnap = catRecordToPublicSnapshot(activeCat);
+    const visitorName =
+      (saveRef.current.ownerNickname || user?.displayName || '來訪貓友').trim().slice(0, 18) ||
+      '來訪貓友';
+
+    const sendHeartbeat = () => {
+      void upsertLiveVisitor(targetCode, {
+        id: visitorId,
+        visitorUid: user?.uid,
+        visitorName,
+        visitorHouseCode: saveRef.current.houseCode,
+        cat: catSnap,
+        enteredAt,
+        lastSeenAt: Date.now(),
+      });
+    };
+
+    sendHeartbeat();
+    const hb = window.setInterval(sendHeartbeat, 20_000);
+    const handlePageHide = () => {
+      void removeLiveVisitor(targetCode, visitorId);
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.clearInterval(hb);
+      window.removeEventListener('pagehide', handlePageHide);
+      void removeLiveVisitor(targetCode, visitorId);
+    };
+  }, [visitingHouse, activeCat, user?.uid, user?.displayName]);
 
   // Check URL ?visit= / ?card= invite on initial load
   useEffect(() => {
@@ -904,6 +1019,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       commitSave(() => outgoing.save);
 
       let cloudSent = false;
+      let cloudSendError: string | undefined;
       if (isFirebaseConfigured && !visitingHouse.isNpc && visitingHouse.houseCode !== 'NEKO-CARD') {
         const visitorName =
           saveRef.current.ownerNickname || user?.displayName || '熱心貓友';
@@ -911,6 +1027,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
           id: `visit-${now}-${Math.random().toString(36).slice(2, 7)}`,
           visitorName,
           visitorHouseCode: saveRef.current.houseCode,
+          visitorCat: activeCat ? catRecordToPublicSnapshot(activeCat) : undefined,
           message: message.trim().slice(0, 60) || '來串門子摸摸貓咪啦！',
           sticker: sticker || '🐾',
           giftFish: VISIT_GIFT_FISH,
@@ -919,11 +1036,14 @@ export function usePetStore(timeOfDay: TimeOfDay) {
         const sent = await sendGuestbookBlessing(visitingHouse.houseCode, entry);
         cloudSent = sent.ok;
         if (!sent.ok && sent.error) {
+          cloudSendError = sent.error;
           setCloudSocialError(sent.error);
         }
       }
 
-      if (outgoing.rewardedFish > 0) {
+      if (cloudSendError) {
+        showToast(`⚠️ 留言寫入雲端失敗：${cloudSendError}`);
+      } else if (outgoing.rewardedFish > 0) {
         showToast(
           `🐾 已送出祝福並留下貓掌印！帶回 +${outgoing.rewardedFish} 🐟 伴手禮`,
         );
@@ -974,19 +1094,21 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       };
     }
     setCloudSocialError(null);
-    const ingested = ingestIncomingGuestbook(saveRef.current, entries, timeOfDay, Date.now());
-    if (ingested.newlyClaimed.length > 0) {
-      commitSave(() => ingested.save);
+    const preview = ingestIncomingGuestbook(saveRef.current, entries, timeOfDay, Date.now());
+    if (preview.newlyClaimed.length > 0 || preview.save !== saveRef.current) {
+      commitSave((prev) => ingestIncomingGuestbook(prev, entries, timeOfDay, Date.now()).save);
+    }
+    if (preview.newlyClaimed.length > 0) {
       showToast(
-        `🎉 收到 ${ingested.newlyClaimed.length} 則新貓友留言，領取 +${ingested.totalGiftFish} 🐟！`,
+        `🎉 收到 ${preview.newlyClaimed.length} 則新貓友留言，領取 +${preview.totalGiftFish} 🐟！`,
       );
     } else {
       showToast('目前沒有新的訪客留言喔～');
     }
     return {
       ok: true,
-      newCount: ingested.newlyClaimed.length,
-      totalGiftFish: ingested.totalGiftFish,
+      newCount: preview.newlyClaimed.length,
+      totalGiftFish: preview.totalGiftFish,
     };
   }, [timeOfDay, commitSave, showToast]);
 
@@ -1166,6 +1288,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     syncError,
     isFirebaseConfigured,
     visitingHouse,
+    liveVisitors,
     publicPlaza,
     plazaLoading,
     cloudSocialError,

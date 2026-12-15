@@ -80,6 +80,7 @@ type ActiveModal =
   | 'album'
   | 'gifts'
   | 'friends'
+  | 'friends-guestbook'
   | 'minigame'
   | 'sync'
   | 'qr'
@@ -124,6 +125,7 @@ export function App() {
   const [visitBlessingOpen, setVisitBlessingOpen] = useState(false);
   const [customBlessing, setCustomBlessing] = useState('');
   const [blessedHouseKey, setBlessedHouseKey] = useState<string | null>(null);
+  const [dismissedVisitLogId, setDismissedVisitLogId] = useState<string | null>(null);
   const [latestPolaroidPreview, setLatestPolaroidPreview] = useState<{
     url: string;
     caption: string;
@@ -352,10 +354,52 @@ export function App() {
     visitedDisplayState,
   ]);
 
+  const activeLiveVisitor = useMemo(
+    () => (!visitingHouse ? store.liveVisitors[0] ?? null : null),
+    [visitingHouse, store.liveVisitors],
+  );
+
+  const incomingVisitorMeta = useMemo(() => {
+    if (!activeLiveVisitor) return null;
+    return {
+      catId: `incoming-${activeLiveVisitor.id}`,
+      visitorName: activeLiveVisitor.visitorName,
+      catName: activeLiveVisitor.cat.name,
+      enteredAt: activeLiveVisitor.enteredAt,
+    };
+  }, [activeLiveVisitor]);
+
+  const latestVisitLog = useMemo(() => {
+    const logs = store.save.visitLogs ?? [];
+    if (logs.length > 0) return logs[0];
+    const gbWithCat = (store.save.guestbook ?? []).find((g) => g.visitorCat);
+    if (gbWithCat?.visitorCat) {
+      return {
+        id: `gb-${gbWithCat.id}`,
+        visitorName: gbWithCat.visitorName,
+        catName: gbWithCat.visitorCat.name,
+        catBreed: gbWithCat.visitorCat.breed,
+        visitedAt: gbWithCat.createdAt,
+        message: gbWithCat.message,
+      };
+    }
+    return null;
+  }, [store.save.visitLogs, store.save.guestbook]);
+
   const companionCats = useMemo(() => {
-    if (!(store.save.showCompanions ?? true)) return [];
-    return store.save.cats.filter((c) => c.id !== store.activeCat?.id).slice(0, 2);
-  }, [store.save.showCompanions, store.save.cats, store.activeCat?.id]);
+    const myCompanions =
+      store.save.showCompanions ?? true
+        ? store.save.cats.filter((c) => c.id !== store.activeCat?.id)
+        : [];
+    if (activeLiveVisitor) {
+      const visitorCat = {
+        ...snapshotToCatRecord(activeLiveVisitor.cat),
+        id: `incoming-${activeLiveVisitor.id}`,
+      };
+      return [visitorCat, ...myCompanions].slice(0, 2);
+    }
+    return myCompanions.slice(0, 2);
+  }, [activeLiveVisitor, store.save.showCompanions, store.save.cats, store.activeCat?.id]);
 
   const weather: WeatherMode = store.save.weather ?? 'clear';
   const companionDays = Math.max(1, store.save.companionDays ?? 1);
@@ -395,6 +439,7 @@ export function App() {
           lampOn={visitingHouse ? true : store.save.lampOn}
           isVisiting={Boolean(visitingHouse)}
           guestCatId={visitingGuestCatId}
+          incomingVisitor={incomingVisitorMeta}
           placedFurniture={
             visitingHouse ? visitingHouse.placedFurniture : store.save.placedFurniture
           }
@@ -691,6 +736,57 @@ export function App() {
             </div>
           )}
         </div>
+
+        {/* Live Visitor / Recent Visit Reminder Pill at Home */}
+        {!visitingHouse &&
+          (activeLiveVisitor ? (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop();
+                setModal('friends-guestbook');
+              }}
+              className="pointer-events-auto absolute top-24 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#E8B4BC] bg-[#FFF2F4]/95 px-3.5 py-1.5 text-xs font-bold text-[#9B3D52] shadow-md backdrop-blur-md transition hover:bg-[#FFE6EA] lg:top-16"
+            >
+              <span className="truncate">
+                🐾 {activeLiveVisitor.visitorName} 正帶著 {activeLiveVisitor.cat.name} 來作客（
+                {(() => {
+                  const d = new Date(activeLiveVisitor.enteredAt);
+                  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                })()}
+                ）
+              </span>
+            </button>
+          ) : (
+            latestVisitLog &&
+            dismissedVisitLogId !== latestVisitLog.id && (
+              <div className="pointer-events-auto absolute top-24 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#E5D3BD] bg-[#FFFDF9]/92 py-1 pr-1.5 pl-3 text-[11px] font-bold text-[#6B5340] shadow-md backdrop-blur-md lg:top-16">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playPop();
+                    setModal('friends-guestbook');
+                  }}
+                  className="truncate text-left hover:text-[#9C5722]"
+                >
+                  🐾 {latestVisitLog.visitorName} 帶著 {latestVisitLog.catName} 於{' '}
+                  {(() => {
+                    const d = new Date(latestVisitLog.visitedAt);
+                    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                  })()}{' '}
+                  來訪過
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissedVisitLogId(latestVisitLog.id)}
+                  aria-label="隱藏來訪提醒"
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F3E7D8] text-[#6B5340] hover:bg-[#E7D4BE]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )
+          ))}
 
         {/* Visiting Neighbor Mode Banner & Blessing Dock */}
         {visitingHouse && (
@@ -1437,7 +1533,8 @@ export function App() {
         <QrShareModal open={modal === 'qr'} onClose={() => setModal(null)} />
 
         <FriendsModal
-          open={modal === 'friends'}
+          open={modal === 'friends' || modal === 'friends-guestbook'}
+          initialTab={modal === 'friends-guestbook' ? 'guestbook' : 'visit'}
           onClose={() => setModal(null)}
           save={store.save}
           timeOfDay={timeOfDay}

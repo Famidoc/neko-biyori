@@ -36,6 +36,7 @@ import type {
 
 interface FriendsModalProps {
   open: boolean;
+  initialTab?: FriendsTab;
   onClose: () => void;
   save: SaveData;
   timeOfDay: TimeOfDay;
@@ -61,6 +62,7 @@ type FriendsTab = 'visit' | 'invite' | 'guestbook';
 
 export const FriendsModal: React.FC<FriendsModalProps> = ({
   open,
+  initialTab = 'visit',
   onClose,
   save,
   timeOfDay,
@@ -76,7 +78,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   onRefreshGuestbook,
   onUpdateHouseProfile,
 }) => {
-  const [tab, setTab] = useState<FriendsTab>('visit');
+  const [tab, setTab] = useState<FriendsTab>(initialTab);
   const [visitInput, setVisitInput] = useState('');
   const [visitError, setVisitError] = useState<string | null>(null);
   const [visitingBusy, setVisitingBusy] = useState(false);
@@ -123,6 +125,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     }
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
+      setTab(initialTab);
       setNicknameDraft(save.ownerNickname || '愛貓主人');
       setGreetingDraft(
         save.houseGreeting || '歡迎來窗邊小屋坐坐，一起摸摸貓咪放鬆吧！',
@@ -134,13 +137,16 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       setSavedJustNow(false);
       setGuestbookStatus(null);
     }
-  }, [open, save.ownerNickname, save.houseGreeting, save.housePublic, save.houseCode]);
+  }, [open, initialTab, save.ownerNickname, save.houseGreeting, save.housePublic, save.houseCode]);
 
   useEffect(() => {
-    if (open && isFirebaseConfigured && tab === 'visit') {
+    if (!open || !isFirebaseConfigured) return;
+    if (tab === 'visit') {
       void onRefreshPlaza();
+    } else if (tab === 'guestbook' && save.houseCode) {
+      void onRefreshGuestbook();
     }
-  }, [open, isFirebaseConfigured, tab, onRefreshPlaza]);
+  }, [open, isFirebaseConfigured, tab, save.houseCode, onRefreshPlaza, onRefreshGuestbook]);
 
   const effectiveDraftHouseCode = useMemo(() => {
     const check = normalizeCustomHouseCode(houseCodeSuffixDraft);
@@ -782,7 +788,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               <p className="text-xs text-[#7B624F]">
                 朋友透過雲端門牌拜訪並留下貓掌印時，會自動收錄在這裡並領取伴手禮小魚乾。
               </p>
-              {isFirebaseConfigured && isSignedIn && (
+              {isFirebaseConfigured && save.houseCode && (
                 <button
                   type="button"
                   disabled={checkingGuestbook}
@@ -838,6 +844,11 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                             <span className="text-sm font-bold text-[#4A3728]">
                               {entry.visitorName}
                             </span>
+                            {entry.visitorCat && (
+                              <span className="rounded-full bg-[#FFF2F4] px-2 py-0.5 text-[10px] font-bold text-[#9B3D52]">
+                                🐾 帶 {entry.visitorCat.name}（{BREEDS[entry.visitorCat.breed].name}）來訪
+                              </span>
+                            )}
                             {entry.visitorHouseCode && (
                               <span className="rounded-full bg-[#F3E7D8] px-2 py-0.5 font-mono text-[10px] font-bold text-[#7B624F]">
                                 {entry.visitorHouseCode}

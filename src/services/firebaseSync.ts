@@ -1,7 +1,12 @@
 import type { FirebaseApp } from 'firebase/app';
 import type { Auth, User } from 'firebase/auth';
 import type { Firestore, Unsubscribe } from 'firebase/firestore';
-import type { GuestbookEntry, PublicHouseSnapshot, SaveData } from '../data/types';
+import type {
+  GuestbookEntry,
+  LiveVisitorPresence,
+  PublicHouseSnapshot,
+  SaveData,
+} from '../data/types';
 
 export interface FirebaseConfigState {
   configured: boolean;
@@ -269,7 +274,7 @@ export async function fetchIncomingGuestbook(
   try {
     const { db } = await getFirebaseServicesAsync();
     if (!db) return { entries: [] };
-    const { collection, getDocs, limit, orderBy, query } = await import(
+    const { collection, getDocs, getDocsFromServer, limit, orderBy, query } = await import(
       'firebase/firestore'
     );
     const code = houseCode.trim().toUpperCase();
@@ -278,7 +283,12 @@ export async function fetchIncomingGuestbook(
       orderBy('createdAt', 'desc'),
       limit(30),
     );
-    const snap = await getDocs(q);
+    let snap;
+    try {
+      snap = await getDocsFromServer(q);
+    } catch {
+      snap = await getDocs(q);
+    }
     const entries: GuestbookEntry[] = [];
     snap.forEach((d) => {
       entries.push(d.data() as GuestbookEntry);
@@ -290,4 +300,125 @@ export async function fetchIncomingGuestbook(
       error: err instanceof Error ? err.message : '讀取訪客留言失敗',
     };
   }
+}
+
+export function subscribeIncomingGuestbook(
+  houseCode: string,
+  onEntries: (entries: GuestbookEntry[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  if (!isFirebaseConfigured || !houseCode.trim()) return () => {};
+  let cancelled = false;
+  let innerUnsub: Unsubscribe | null = null;
+
+  void (async () => {
+    try {
+      const [{ collection, limit, onSnapshot, orderBy, query }, { db }] = await Promise.all([
+        import('firebase/firestore'),
+        getFirebaseServicesAsync(),
+      ]);
+      if (cancelled || !db) return;
+      const code = houseCode.trim().toUpperCase();
+      const q = query(
+        collection(db, 'publicRooms', code, 'guestbook'),
+        orderBy('createdAt', 'desc'),
+        limit(30),
+      );
+      innerUnsub = onSnapshot(
+        q,
+        (snap) => {
+          const entries: GuestbookEntry[] = [];
+          snap.forEach((d) => entries.push(d.data() as GuestbookEntry));
+          onEntries(entries);
+        },
+        (err) => onError?.(err),
+      );
+    } catch (err) {
+      if (!cancelled && err instanceof Error) onError?.(err);
+    }
+  })();
+
+  return () => {
+    cancelled = true;
+    innerUnsub?.();
+  };
+}
+
+export async function upsertLiveVisitor(
+  targetHouseCode: string,
+  presence: LiveVisitorPresence,
+): Promise<void> {
+  try {
+    const { db } = await getFirebaseServicesAsync();
+    if (!db) return;
+    const { doc, setDoc } = await import('firebase/firestore');
+    const code = targetHouseCode.trim().toUpperCase();
+    if (!code) return;
+    const ref = doc(db, 'publicRooms', code, 'visitors', presence.id);
+    await setDoc(ref, stripUndefined(presence), { merge: false });
+  } catch {
+    // Best-effort live presence
+  }
+}
+
+export async function removeLiveVisitor(
+  targetHouseCode: string,
+  visitorId: string,
+): Promise<void> {
+  try {
+    const { db } = await getFirebaseServicesAsync();
+    if (!db) return;
+    const { deleteDoc, doc } = await import('firebase/firestore');
+    const code = targetHouseCode.trim().toUpperCase();
+    if (!code || !visitorId) return;
+    const ref = doc(db, 'publicRooms', code, 'visitors', visitorId);
+    await deleteDoc(ref);
+  } catch {
+    // Best-effort cleanup
+  }
+}
+
+export function subscribeLiveVisitors(
+  houseCode: string,
+  onVisitors: (visitors: LiveVisitorPresence[]) => void,
+): Unsubscribe {
+  if (!isFirebaseConfigured || !houseCode.trim()) return () => {};
+  let cancelled = false;
+  let innerUnsub: Unsubscribe | null = null;
+
+  void (async () => {
+    try {
+      const [{ collection, onSnapshot }, { db }] = await Promise.all([
+        import('firebase/firestore'),
+        getFirebaseServicesAsync(),
+      ]);
+      if (cancelled || !db) return;
+      const code = houseCode.trim().toUpperCase();
+      const col = collection(db, 'publicRooms', code, 'visitors');
+      innerUnsub = onSnapshot(
+        col,
+        (snap) => {
+          const list: LiveVisitorPresence[] = [];
+          snap.forEach((d) => {
+            const data = d.data() as LiveVisitorPresence;
+            if (data && data.id && data.cat) {
+              list.push(data);
+            }
+          });
+          list.sort((a, b) => b.enteredAt - a.enteredAt);
+          onVisitors(list);
+        },
+        () => {
+          // ignore transient listener error
+        },
+      );
+    } catch {
+      // ignore
+    }
+  })();
+
+  return () => {
+    cancelled = true;
+    innerUnsub?.();
+  };
 }

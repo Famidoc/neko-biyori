@@ -6,6 +6,7 @@ import type {
   GuestbookEntry,
   RoomThemeId,
   SaveData,
+  VisitLogEntry,
 } from '../data/types';
 import { DEFAULT_ROOM_ID } from '../data/rooms';
 
@@ -71,6 +72,22 @@ function mergeGuestbook(a: GuestbookEntry[] = [], b: GuestbookEntry[] = []): Gue
   return Array.from(map.values())
     .sort((x, y) => y.createdAt - x.createdAt)
     .slice(0, 50);
+}
+
+function mergeVisitLogs(a: VisitLogEntry[] = [], b: VisitLogEntry[] = []): VisitLogEntry[] {
+  const map = new Map<string, VisitLogEntry>();
+  for (const v of [...a, ...b]) {
+    if (!v || !v.id) continue;
+    const prev = map.get(v.id);
+    map.set(v.id, {
+      ...prev,
+      ...v,
+      message: v.message ?? prev?.message,
+    });
+  }
+  return Array.from(map.values())
+    .sort((x, y) => y.visitedAt - x.visitedAt)
+    .slice(0, 20);
 }
 
 function unionStrings(a: string[], b: string[]): string[] {
@@ -188,6 +205,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
       local.claimedGuestbookIds ?? [],
       remote.claimedGuestbookIds ?? [],
     ),
+    visitLogs: mergeVisitLogs(local.visitLogs, remote.visitLogs),
     diary: mergeDiary(local.diary, remote.diary),
     lampOn: newerSave.lampOn,
     lastUpdatedAt: Math.max(local.lastUpdatedAt, remote.lastUpdatedAt),

@@ -55,6 +55,7 @@ import {
   generateHouseCode,
   ingestIncomingGuestbook,
   normalizeCustomHouseCode,
+  recordIncomingVisitLog,
   recordOutgoingVisitReward,
   updateHouseProfile,
   VISIT_GIFT_FISH,
@@ -784,5 +785,53 @@ describe('Neko Biyori Core Engine', () => {
     const restoredOverPatched = mergeSaveData(patchedEmpty, cloudSave);
     expect(restoredOverPatched.cats[0].name).toBe('黑嚕');
     expect(restoredOverPatched.houseCode).toBe('NEKO-FAMIDOC');
+  });
+
+  it('records incoming visit logs from live visitors and guestbook entries with visitorCat and merges them', () => {
+    const t0 = 1_700_000_000_000;
+    const { save } = adoptCat(createInitialSave(t0), 'tabby', 'Nana', 'afternoon', t0);
+
+    const logged = recordIncomingVisitLog(save, {
+      id: 'live-sess1-100',
+      visitorName: '小晴',
+      catName: '棉花糖',
+      catBreed: 'white',
+      visitedAt: t0 + 5000,
+    });
+    expect(logged.visitLogs).toHaveLength(1);
+    expect(logged.visitLogs?.[0].catName).toBe('棉花糖');
+
+    const withGuest = ingestIncomingGuestbook(
+      logged,
+      [
+        {
+          id: 'gb-visit-2',
+          visitorName: '阿橘家',
+          visitorHouseCode: 'NEKO-TWRT',
+          visitorCat: {
+            id: 'cat-orange-2',
+            breed: 'orange',
+            name: '碰柑',
+            intimacyXp: 350,
+            equippedAccessories: ['red-bandana'],
+          },
+          message: '來你家玩囉！',
+          sticker: '🐾',
+          giftFish: 5,
+          createdAt: t0 + 9000,
+        },
+      ],
+      'afternoon',
+      t0 + 10_000,
+    );
+
+    expect(withGuest.save.guestbook).toHaveLength(1);
+    expect(withGuest.save.visitLogs).toHaveLength(2);
+    expect(withGuest.save.visitLogs?.[0].catName).toBe('碰柑');
+    expect(withGuest.save.visitLogs?.[0].visitorName).toBe('阿橘家');
+
+    const merged = mergeSaveData(save, withGuest.save);
+    expect(merged.visitLogs).toHaveLength(2);
+    expect(merged.guestbook).toHaveLength(1);
   });
 });

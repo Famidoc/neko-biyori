@@ -108,6 +108,12 @@ interface RoomStageProps {
   lampOn: boolean;
   isVisiting?: boolean;
   guestCatId?: string;
+  incomingVisitor?: {
+    catId: string;
+    visitorName: string;
+    catName: string;
+    enteredAt: number;
+  } | null;
   placedFurniture: string[];
   furnitureLayout?: Record<string, FurniturePlacement>;
   sound: typeof soundEngine;
@@ -189,6 +195,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   lampOn,
   isVisiting = false,
   guestCatId,
+  incomingVisitor = null,
   placedFurniture,
   furnitureLayout,
   sound,
@@ -1164,7 +1171,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     if (nearby) {
       lastMutualNuzzleRef.current = now;
       sound.playPurr();
-      const isGuestPlaydate = isVisiting && guestCatId && nearby.cat.id === guestCatId;
+      const isGuestPlaydate =
+        (isVisiting && guestCatId && nearby.cat.id === guestCatId) ||
+        Boolean(!isVisiting && incomingVisitor && nearby.cat.id === incomingVisitor.catId);
       spawnParticleAtStagePct(
         (nearby.xPct + renderCatPos.xPct) / 2,
         renderCatPos.bottomPct + 12,
@@ -1184,6 +1193,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     isInsideBox,
     isVisiting,
     guestCatId,
+    incomingVisitor,
     resolvedCompanions,
     catPos.surface,
     renderCatPos.xPct,
@@ -1840,6 +1850,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       {/* Companion Cats Coexistence Layer (z-[16]) */}
       {resolvedCompanions.map((comp) => {
         const isGuest = Boolean(guestCatId && comp.cat.id === guestCatId);
+        const isIncomingVisitorCat = Boolean(
+          !isVisiting && incomingVisitor && comp.cat.id === incomingVisitor.catId,
+        );
         return (
           <div
             key={comp.cat.id}
@@ -1853,12 +1866,18 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           >
             <span
               className={`pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold shadow-xs transition group-hover:scale-105 group-hover:opacity-100 ${
-                isGuest
-                  ? 'border-[#E8B87D] bg-[#FFF4E2]/95 text-[#9C5722] opacity-95'
-                  : 'border-[#E5D3BD] bg-[#FFFDF9]/90 text-[#6B5340] opacity-85'
+                isIncomingVisitorCat
+                  ? 'border-[#E8B4BC] bg-[#FFF2F4]/95 text-[#9B3D52] opacity-95'
+                  : isGuest
+                    ? 'border-[#E8B87D] bg-[#FFF4E2]/95 text-[#9C5722] opacity-95'
+                    : 'border-[#E5D3BD] bg-[#FFFDF9]/90 text-[#6B5340] opacity-85'
               }`}
             >
-              {isGuest ? `🎒 ${comp.cat.name}（作客）` : comp.cat.name}
+              {isIncomingVisitorCat && incomingVisitor
+                ? `🐾 ${comp.cat.name}（${incomingVisitor.visitorName}來訪）`
+                : isGuest
+                  ? `🎒 ${comp.cat.name}（作客）`
+                  : comp.cat.name}
             </span>
             <div
               className="relative aspect-square w-full"
@@ -1889,19 +1908,34 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               <button
                 type="button"
                 title={
-                  isVisiting
-                    ? isGuest
-                      ? `摸摸來作客的 ${comp.cat.name}`
-                      : `摸摸屋主夥伴 ${comp.cat.name}`
-                    : `點擊切換照顧 ${comp.cat.name}`
+                  isIncomingVisitorCat && incomingVisitor
+                    ? `摸摸來訪的 ${comp.cat.name}（${incomingVisitor.visitorName}家）`
+                    : isVisiting
+                      ? isGuest
+                        ? `摸摸來作客的 ${comp.cat.name}`
+                        : `摸摸屋主夥伴 ${comp.cat.name}`
+                      : `點擊切換照顧 ${comp.cat.name}`
                 }
                 aria-label={
-                  isVisiting
+                  isIncomingVisitorCat || isVisiting
                     ? `${comp.cat.name}，點擊互動`
                     : `房間夥伴 ${comp.cat.name}，點擊設為主角`
                 }
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (isIncomingVisitorCat && incomingVisitor) {
+                    sound.playMeow(1.12 * comp.meowPitchMult);
+                    spawnParticleAtStagePct(
+                      comp.xPct,
+                      comp.bottomPct + 14,
+                      '💕 歡迎來作客！',
+                      'rose',
+                    );
+                    setPetFeedback(
+                      `「${incomingVisitor.visitorName}家的 ${comp.cat.name} 正在你家好奇地四處張望🐾」`,
+                    );
+                    return;
+                  }
                   if (isVisiting) {
                     sound.playMeow(1.12 * comp.meowPitchMult);
                     spawnParticleAtStagePct(

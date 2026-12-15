@@ -9,6 +9,7 @@ import type {
   RoomThemeId,
   SaveData,
   TimeOfDay,
+  VisitLogEntry,
   VisitProgress,
   WeatherMode,
 } from '../data/types';
@@ -189,6 +190,17 @@ export function generateHouseCode(seed?: string): string {
   return `NEKO-${code}`;
 }
 
+export function catRecordToPublicSnapshot(c: CatRecord): PublicCatSnapshot {
+  return {
+    id: c.id,
+    breed: c.breed,
+    name: c.name,
+    intimacyXp: Math.max(0, Math.floor(c.intimacyXp)),
+    appearanceOverride: c.appearanceOverride ?? 'auto',
+    equippedAccessories: [...(c.equippedAccessories ?? [])],
+  };
+}
+
 export function buildPublicHouseSnapshot(
   save: SaveData,
   ownerName?: string,
@@ -200,20 +212,11 @@ export function buildPublicHouseSnapshot(
     null;
   if (!active) return null;
 
-  const toPublicCat = (c: CatRecord): PublicCatSnapshot => ({
-    id: c.id,
-    breed: c.breed,
-    name: c.name,
-    intimacyXp: Math.max(0, Math.floor(c.intimacyXp)),
-    appearanceOverride: c.appearanceOverride ?? 'auto',
-    equippedAccessories: [...(c.equippedAccessories ?? [])],
-  });
-
   const companions = (save.showCompanions ?? true)
     ? save.cats
         .filter((c) => c.id !== active.id)
         .slice(0, 2)
-        .map(toPublicCat)
+        .map(catRecordToPublicSnapshot)
     : [];
 
   return {
@@ -227,7 +230,7 @@ export function buildPublicHouseSnapshot(
     weather: save.weather ?? 'clear',
     placedFurniture: [...save.placedFurniture],
     furnitureLayout: save.furnitureLayout ? { ...save.furnitureLayout } : undefined,
-    activeCat: toPublicCat(active),
+    activeCat: catRecordToPublicSnapshot(active),
     companions,
     updatedAt: save.lastUpdatedAt || Date.now(),
   };
@@ -511,6 +514,29 @@ export function recordOutgoingVisitReward(
   };
 }
 
+export function recordIncomingVisitLog(
+  save: SaveData,
+  log: VisitLogEntry,
+): SaveData {
+  const map = new Map<string, VisitLogEntry>();
+  for (const item of save.visitLogs ?? []) {
+    if (item && item.id) map.set(item.id, item);
+  }
+  const prev = map.get(log.id);
+  map.set(log.id, {
+    ...prev,
+    ...log,
+    message: log.message ?? prev?.message,
+  });
+  const nextLogs = Array.from(map.values())
+    .sort((a, b) => b.visitedAt - a.visitedAt)
+    .slice(0, 20);
+  return {
+    ...save,
+    visitLogs: nextLogs,
+  };
+}
+
 export function ingestIncomingGuestbook(
   save: SaveData,
   entries: GuestbookEntry[],
@@ -522,6 +548,12 @@ export function ingestIncomingGuestbook(
   for (const g of save.guestbook ?? []) {
     existingById.set(g.id, g);
   }
+
+  const visitLogMap = new Map<string, VisitLogEntry>();
+  for (const item of save.visitLogs ?? []) {
+    if (item && item.id) visitLogMap.set(item.id, item);
+  }
+  let visitLogsChanged = false;
 
   const newlyClaimed: GuestbookEntry[] = [];
   let totalGiftFish = 0;
@@ -535,6 +567,21 @@ export function ingestIncomingGuestbook(
     };
     existingById.set(entry.id, entry);
 
+    if (entry.visitorCat) {
+      const logId = `gb-${entry.id}`;
+      if (!visitLogMap.has(logId)) {
+        visitLogsChanged = true;
+      }
+      visitLogMap.set(logId, {
+        id: logId,
+        visitorName: entry.visitorName,
+        catName: entry.visitorCat.name,
+        catBreed: entry.visitorCat.breed,
+        visitedAt: entry.createdAt || nowMs,
+        message: entry.message,
+      });
+    }
+
     if (!claimedSet.has(entry.id)) {
       claimedSet.add(entry.id);
       newlyClaimed.push(entry);
@@ -542,13 +589,21 @@ export function ingestIncomingGuestbook(
     }
   }
 
-  if (newlyClaimed.length === 0 && existingById.size === (save.guestbook ?? []).length) {
+  if (
+    newlyClaimed.length === 0 &&
+    existingById.size === (save.guestbook ?? []).length &&
+    !visitLogsChanged
+  ) {
     return { save, newlyClaimed: [], totalGiftFish: 0 };
   }
 
   const mergedGuestbook = Array.from(existingById.values())
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 50);
+
+  const mergedVisitLogs = Array.from(visitLogMap.values())
+    .sort((a, b) => b.visitedAt - a.visitedAt)
+    .slice(0, 20);
 
   const active =
     (save.activeCatId ? save.cats.find((c) => c.id === save.activeCatId) : save.cats[0]) ??
@@ -574,6 +629,7 @@ export function ingestIncomingGuestbook(
       totalFishEarned: save.totalFishEarned + totalGiftFish,
       guestbook: mergedGuestbook,
       claimedGuestbookIds: Array.from(claimedSet),
+      visitLogs: mergedVisitLogs,
       diary: [...newDiaries, ...save.diary].slice(0, 100),
       lastUpdatedAt: Math.max(save.lastUpdatedAt, nowMs),
     },

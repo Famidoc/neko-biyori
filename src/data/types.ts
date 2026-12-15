@@ -137,10 +137,30 @@ export interface GuestbookEntry {
   id: string;
   visitorName: string;
   visitorHouseCode?: string;
+  visitorCat?: PublicCatSnapshot;
   message: string;
   sticker: string;
   giftFish: number;
   createdAt: number;
+}
+
+export interface LiveVisitorPresence {
+  id: string;
+  visitorUid?: string;
+  visitorName: string;
+  visitorHouseCode?: string;
+  cat: PublicCatSnapshot;
+  enteredAt: number;
+  lastSeenAt: number;
+}
+
+export interface VisitLogEntry {
+  id: string;
+  visitorName: string;
+  catName: string;
+  catBreed: CatBreedId;
+  visitedAt: number;
+  message?: string;
 }
 
 export interface VisitProgress {
@@ -172,6 +192,7 @@ export interface SaveData {
   visitProgress?: VisitProgress;
   guestbook?: GuestbookEntry[];
   claimedGuestbookIds?: string[];
+  visitLogs?: VisitLogEntry[];
   diary: DiaryEntry[];
   lampOn: boolean;
   lastUpdatedAt: number;
