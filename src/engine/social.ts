@@ -361,6 +361,25 @@ export function buildVisitShareUrl(
   return url.toString();
 }
 
+/**
+ * 產生適合手機掃描的邀請網址：
+ * - 若已公開至雲端廣場且有門牌碼，只帶精簡的 ?visit=NEKO-XXXX（密度極低、一掃即開且永遠抓最新小屋狀態）
+ * - 單機離線或僅限連結拜訪時，才附上 ?card= 免登入離線快照
+ */
+export function buildVisitQrUrl(
+  baseUrl: string,
+  snapshot: PublicHouseSnapshot,
+  useCloudShortUrl: boolean,
+): string {
+  if (useCloudShortUrl && snapshot.houseCode) {
+    const url = new URL(baseUrl);
+    url.search = '';
+    url.searchParams.set('visit', snapshot.houseCode.trim().toUpperCase());
+    return url.toString();
+  }
+  return buildVisitShareUrl(baseUrl, snapshot, false);
+}
+
 export function extractVisitParams(rawInput: string): {
   houseCode?: string;
   card?: string;

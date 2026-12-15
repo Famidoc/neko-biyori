@@ -47,6 +47,7 @@ import { isEmptyFreshSave, mergeSaveData } from '../saveMerge';
 import { MIN_STAT_FLOOR, resolveCatDisplayState, simulateElapsedTime } from '../simulation';
 import {
   buildPublicHouseSnapshot,
+  buildVisitQrUrl,
   buildVisitShareUrl,
   decodeHouseCard,
   encodeHouseCard,
@@ -678,6 +679,13 @@ describe('Neko Biyori Core Engine', () => {
     expect(parsedFromUrl.houseCode).toBe(codeA);
     expect(parsedFromUrl.card).toBe(encoded);
     expect(extractVisitParams('neko-7k3a').houseCode).toBe('NEKO-7K3A');
+
+    // Cloud short QR URL stays compact without ?card= payload while offline QR retains card payload
+    const shortQrUrl = buildVisitQrUrl('https://famidoc.github.io/neko-biyori/', snap, true);
+    expect(shortQrUrl).toBe(`https://famidoc.github.io/neko-biyori/?visit=${codeA}`);
+    expect(shortQrUrl.length).toBeLessThan(90);
+    const offlineQrUrl = buildVisitQrUrl('https://famidoc.github.io/neko-biyori/', snap, false);
+    expect(offlineQrUrl).toContain('card=');
 
     // Outgoing visit rewards: +5 fish per unique house, dedupes same house same day, caps at 3/day
     const v1 = recordOutgoingVisitReward(save, 'NEKO-TWRT', '阿橘家', '碰柑', 'afternoon', day1 + 1000);

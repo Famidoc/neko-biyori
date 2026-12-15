@@ -19,7 +19,7 @@ import { getRoomImagePath, getRoomTheme } from '../data/rooms';
 import type { PublicHouseSnapshot, SaveData, TimeOfDay } from '../data/types';
 import {
   buildPublicHouseSnapshot,
-  buildVisitShareUrl,
+  buildVisitQrUrl,
   ensureVisitProgress,
   extractHouseCodeSuffix,
   MAX_DAILY_VISIT_REWARDS,
@@ -163,23 +163,21 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     [save, effectiveDraftHouseCode, nicknameDraft, greetingDraft, publicDraft, ownerUid],
   );
 
+  const useCloudShortLink = isFirebaseConfigured && isSignedIn && publicDraft;
+
   const inviteUrl = useMemo(() => {
     if (!mySnapshot) return '';
-    return buildVisitShareUrl(
-      getShareableAppUrl(),
-      mySnapshot,
-      isFirebaseConfigured && isSignedIn,
-    );
-  }, [mySnapshot, isFirebaseConfigured, isSignedIn]);
+    return buildVisitQrUrl(getShareableAppUrl(), mySnapshot, useCloudShortLink);
+  }, [mySnapshot, useCloudShortLink]);
 
   useEffect(() => {
     if (!open || tab !== 'invite' || !inviteUrl) return;
     let active = true;
     void QRCode.toDataURL(inviteUrl, {
-      width: 280,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#4A3728', light: '#FFFFFF' },
+      width: 512,
+      margin: 3,
+      errorCorrectionLevel: inviteUrl.length > 140 ? 'L' : 'M',
+      color: { dark: '#1F1A17', light: '#FFFFFF' },
     })
       .then((url) => {
         if (active) setInviteQrUrl(url);
@@ -702,18 +700,18 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
 
             {mySnapshot ? (
               <div className="flex flex-col items-center gap-4 rounded-2xl border border-[#EADBC8] bg-white/85 p-4 sm:flex-row">
-                <div className="flex h-40 w-40 shrink-0 items-center justify-center rounded-2xl border border-[#EADBC8] bg-white p-2 shadow-xs">
+                <div className="flex h-48 w-48 shrink-0 items-center justify-center rounded-2xl border border-[#EADBC8] bg-white p-2.5 shadow-xs sm:h-52 sm:w-52">
                   {inviteQrUrl ? (
                     <img
                       src={inviteQrUrl}
                       alt="串門子邀請 QR Code"
-                      className="h-full w-full object-contain"
+                      className="h-full w-full object-contain [image-rendering:pixelated]"
                     />
                   ) : (
                     <QrCode className="h-10 w-10 text-[#B59B84]" />
                   )}
                 </div>
-                <div className="flex-1 space-y-2 text-center sm:text-left">
+                <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
                   <h4 className="font-bold text-[#4A3728]">專屬串門子邀請連結</h4>
                   <p className="text-xs leading-relaxed text-[#7B624F]">
                     親友掃描 QR Code 或點開連結，就能立刻參觀你的房間場景、傢俱擺設與愛貓穿搭
@@ -721,6 +719,15 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                       ? '，還能直接留下祝福寫進你的訪客簿！'
                       : '（單機免登入也能透過連結參觀喔）！'}
                   </p>
+                  {useCloudShortLink ? (
+                    <p className="truncate rounded-xl bg-[#FAF2E7] px-2.5 py-1 font-mono text-[11px] font-bold text-[#9C5722]">
+                      {inviteUrl}
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-[#9A816C]">
+                      提示：此為離線快照連結，若已登入並開啟「公開至鄰居廣場」，QR Code 會自動切換成超好掃的雲端短網址！
+                    </p>
+                  )}
                   <div className="flex flex-wrap justify-center gap-2 pt-1 sm:justify-start">
                     <button
                       type="button"
