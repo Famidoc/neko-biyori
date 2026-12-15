@@ -75,6 +75,19 @@ import {
 
 export type SyncStatus = 'offline-only' | 'idle' | 'syncing' | 'synced' | 'error';
 
+export interface UpdateHouseProfileResult {
+  saved: boolean;
+  cloudStatus: 'published' | 'private' | 'local-only' | 'error';
+  error?: string;
+}
+
+export interface RefreshGuestbookResult {
+  ok: boolean;
+  newCount: number;
+  totalGiftFish: number;
+  error?: string;
+}
+
 export function usePetStore(timeOfDay: TimeOfDay) {
   const [save, setSave] = useState<SaveData>(() => ensureDailyVisit(loadLocalSave()));
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -833,13 +846,25 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     setPublicPlaza(houses);
   }, []);
 
-  const handleRefreshGuestbook = useCallback(async () => {
-    if (!isFirebaseConfigured || !saveRef.current.houseCode) return;
+  const handleRefreshGuestbook = useCallback(async (): Promise<RefreshGuestbookResult> => {
+    if (!isFirebaseConfigured || !saveRef.current.houseCode) {
+      return {
+        ok: false,
+        newCount: 0,
+        totalGiftFish: 0,
+        error: '尚未啟用雲端留言同步',
+      };
+    }
     const { entries, error } = await fetchIncomingGuestbook(saveRef.current.houseCode);
     if (error) {
       setCloudSocialError(error);
       showToast('讀取雲端留言時遇到權限或連線問題');
-      return;
+      return {
+        ok: false,
+        newCount: 0,
+        totalGiftFish: 0,
+        error,
+      };
     }
     setCloudSocialError(null);
     const ingested = ingestIncomingGuestbook(saveRef.current, entries, timeOfDay, Date.now());
@@ -851,6 +876,11 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     } else {
       showToast('目前沒有新的訪客留言喔～');
     }
+    return {
+      ok: true,
+      newCount: ingested.newlyClaimed.length,
+      totalGiftFish: ingested.totalGiftFish,
+    };
   }, [timeOfDay, commitSave, showToast]);
 
   const handleUpdateHouseProfile = useCallback(
@@ -858,23 +888,43 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       ownerNickname?: string;
       houseGreeting?: string;
       housePublic?: boolean;
-    }) => {
+    }): Promise<UpdateHouseProfileResult> => {
       const now = Date.now();
       const updatedSave = updateHouseProfile(saveRef.current, patch, now);
       commitSave(() => updatedSave);
 
-      if (user && isFirebaseConfigured && updatedSave.housePublic !== false) {
-        const snap = buildPublicHouseSnapshot(updatedSave, updatedSave.ownerNickname, user.uid);
-        if (snap) {
-          const res = await publishPublicHouse(snap);
-          if (!res.ok && res.error) {
-            setCloudSocialError(res.error);
-          } else {
-            setCloudSocialError(null);
+      let cloudStatus: UpdateHouseProfileResult['cloudStatus'] = 'local-only';
+      let cloudError: string | undefined;
+
+      if (user && isFirebaseConfigured) {
+        if (updatedSave.housePublic !== false) {
+          const snap = buildPublicHouseSnapshot(
+            updatedSave,
+            updatedSave.ownerNickname,
+            user.uid,
+          );
+          if (snap) {
+            const res = await publishPublicHouse(snap);
+            if (!res.ok) {
+              cloudStatus = 'error';
+              cloudError = res.error;
+              if (res.error) setCloudSocialError(res.error);
+            } else {
+              cloudStatus = 'published';
+              setCloudSocialError(null);
+            }
           }
+        } else {
+          cloudStatus = 'private';
         }
       }
+
       showToast('已更新你的小屋名片與歡迎語 ✨');
+      return {
+        saved: true,
+        cloudStatus,
+        error: cloudError,
+      };
     },
     [commitSave, user, showToast],
   );

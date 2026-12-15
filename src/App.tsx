@@ -1392,7 +1392,10 @@ export function App() {
           onVisitByInput={store.handleVisitByInput}
           onRefreshPlaza={store.handleRefreshPlaza}
           onRefreshGuestbook={store.handleRefreshGuestbook}
-          onUpdateHouseProfile={store.handleUpdateHouseProfile}
+          onUpdateHouseProfile={async (patch) => {
+            sound.playPop();
+            return store.handleUpdateHouseProfile(patch);
+          }}
         />
       </Suspense>
     </div>

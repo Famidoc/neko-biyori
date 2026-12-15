@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -27,6 +27,10 @@ import {
 } from '../engine/social';
 import { ModalDialog } from './ModalDialog';
 import { getShareableAppUrl } from './QrShareModal';
+import type {
+  RefreshGuestbookResult,
+  UpdateHouseProfileResult,
+} from '../hooks/usePetStore';
 
 interface FriendsModalProps {
   open: boolean;
@@ -42,12 +46,12 @@ interface FriendsModalProps {
   onEnterVisit: (house: PublicHouseSnapshot) => void;
   onVisitByInput: (rawInput: string) => Promise<{ ok: boolean; error?: string }>;
   onRefreshPlaza: () => Promise<void>;
-  onRefreshGuestbook: () => Promise<void>;
+  onRefreshGuestbook: () => Promise<RefreshGuestbookResult>;
   onUpdateHouseProfile: (patch: {
     ownerNickname?: string;
     houseGreeting?: string;
     housePublic?: boolean;
-  }) => Promise<void>;
+  }) => Promise<UpdateHouseProfileResult>;
 }
 
 type FriendsTab = 'visit' | 'invite' | 'guestbook';
@@ -83,18 +87,53 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [inviteQrUrl, setInviteQrUrl] = useState('');
 
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savedJustNow, setSavedJustNow] = useState(false);
+  const [profileStatus, setProfileStatus] = useState<{
+    tone: 'ok' | 'warn';
+    text: string;
+  } | null>(null);
+  const [checkingGuestbook, setCheckingGuestbook] = useState(false);
+  const [guestbookStatus, setGuestbookStatus] = useState<{
+    tone: 'ok' | 'info' | 'warn';
+    text: string;
+  } | null>(null);
+
+  const wasOpenRef = useRef(false);
+  const savedTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (!open) return;
-    setNicknameDraft(save.ownerNickname || '愛貓主人');
-    setGreetingDraft(
-      save.houseGreeting || '歡迎來窗邊小屋坐坐，一起摸摸貓咪放鬆吧！',
-    );
-    setPublicDraft(save.housePublic ?? true);
-    setVisitError(null);
-    if (isFirebaseConfigured && tab === 'visit') {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      setNicknameDraft(save.ownerNickname || '愛貓主人');
+      setGreetingDraft(
+        save.houseGreeting || '歡迎來窗邊小屋坐坐，一起摸摸貓咪放鬆吧！',
+      );
+      setPublicDraft(save.housePublic ?? true);
+      setVisitError(null);
+      setProfileStatus(null);
+      setSavedJustNow(false);
+      setGuestbookStatus(null);
+    }
+  }, [open, save.ownerNickname, save.houseGreeting, save.housePublic]);
+
+  useEffect(() => {
+    if (open && isFirebaseConfigured && tab === 'visit') {
       void onRefreshPlaza();
     }
-  }, [open, save.ownerNickname, save.houseGreeting, save.housePublic, isFirebaseConfigured, tab, onRefreshPlaza]);
+  }, [open, isFirebaseConfigured, tab, onRefreshPlaza]);
 
   const mySnapshot = useMemo(
     () =>
@@ -176,6 +215,86 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       onClose();
     } else {
       setVisitError(res.error || '無法拜訪此小屋');
+    }
+  };
+
+  const handleSaveProfile = async () => {
+    if (savingProfile) return;
+    setSavingProfile(true);
+    setProfileStatus(null);
+
+    const normalizedNickname = nicknameDraft.trim().slice(0, 18) || '愛貓主人';
+    const normalizedGreeting = greetingDraft.trim().slice(0, 60) || '歡迎來窗邊小屋坐坐！';
+    setNicknameDraft(normalizedNickname);
+    setGreetingDraft(normalizedGreeting);
+
+    try {
+      const res = await onUpdateHouseProfile({
+        ownerNickname: normalizedNickname,
+        houseGreeting: normalizedGreeting,
+        housePublic: publicDraft,
+      });
+
+      setSavedJustNow(true);
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+      savedTimerRef.current = window.setTimeout(() => {
+        setSavedJustNow(false);
+      }, 2800);
+
+      if (res.cloudStatus === 'published') {
+        setProfileStatus({
+          tone: 'ok',
+          text: '✓ 已儲存並同步至雲端名片！下方的邀請連結與 QR Code 也已即時更新。',
+        });
+      } else if (res.cloudStatus === 'private') {
+        setProfileStatus({
+          tone: 'ok',
+          text: '✓ 已儲存名片（設為僅限門牌／連結拜訪），下方邀請連結與 QR Code 已更新。',
+        });
+      } else if (res.cloudStatus === 'error') {
+        setProfileStatus({
+          tone: 'warn',
+          text: '✓ 已儲存至本機與邀請連結，但雲端廣場寫入受限（請確認 Firestore publicRooms 規則）。',
+        });
+      } else {
+        setProfileStatus({
+          tone: 'ok',
+          text: '✓ 已儲存名片並更新下方邀請連結與 QR Code！（登入 Google 同步後即可公開到鄰居廣場）',
+        });
+      }
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleCheckGuestbook = async () => {
+    if (checkingGuestbook) return;
+    setCheckingGuestbook(true);
+    setGuestbookStatus(null);
+    try {
+      const res = await onRefreshGuestbook();
+      if (!res.ok) {
+        setGuestbookStatus({
+          tone: 'warn',
+          text: res.error
+            ? `讀取雲端留言時遇到問題：${res.error}`
+            : '讀取雲端留言時遇到權限或連線問題。',
+        });
+      } else if (res.newCount > 0) {
+        setGuestbookStatus({
+          tone: 'ok',
+          text: `🎉 收到 ${res.newCount} 則新貓友留言，已自動領取 +${res.totalGiftFish} 🐟！`,
+        });
+      } else {
+        setGuestbookStatus({
+          tone: 'info',
+          text: '目前沒有新的訪客留言喔～快把門牌分享給朋友來踩踩吧！',
+        });
+      }
+    } finally {
+      setCheckingGuestbook(false);
     }
   };
 
@@ -411,7 +530,10 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                     type="button"
                     role="switch"
                     aria-checked={publicDraft}
-                    onClick={() => setPublicDraft((v) => !v)}
+                    onClick={() => {
+                      setPublicDraft((v) => !v);
+                      setSavedJustNow(false);
+                    }}
                     className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
                       publicDraft
                         ? 'bg-[#6F8F6B] text-white'
@@ -436,7 +558,10 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                     type="text"
                     maxLength={18}
                     value={nicknameDraft}
-                    onChange={(e) => setNicknameDraft(e.target.value)}
+                    onChange={(e) => {
+                      setNicknameDraft(e.target.value);
+                      setSavedJustNow(false);
+                    }}
                     className="mt-1 w-full rounded-xl border border-[#DFCBB3] bg-white px-3 py-2 text-sm text-[#4A3728] focus:border-[#D97B34] focus:outline-none"
                   />
                 </div>
@@ -452,26 +577,56 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                     type="text"
                     maxLength={60}
                     value={greetingDraft}
-                    onChange={(e) => setGreetingDraft(e.target.value)}
+                    onChange={(e) => {
+                      setGreetingDraft(e.target.value);
+                      setSavedJustNow(false);
+                    }}
                     className="mt-1 w-full rounded-xl border border-[#DFCBB3] bg-white px-3 py-2 text-sm text-[#4A3728] focus:border-[#D97B34] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="min-w-0 flex-1">
+                  {profileStatus && (
+                    <p
+                      role="status"
+                      className={`rounded-xl px-3 py-1.5 text-xs font-medium ${
+                        profileStatus.tone === 'ok'
+                          ? 'border border-[#CFE3CC] bg-[#EEF5ED] text-[#3F6B3B]'
+                          : 'border border-[#F0D5C8] bg-[#FFF8F4] text-[#9C5722]'
+                      }`}
+                    >
+                      {profileStatus.text}
+                    </p>
+                  )}
+                </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    void onUpdateHouseProfile({
-                      ownerNickname: nicknameDraft,
-                      houseGreeting: greetingDraft,
-                      housePublic: publicDraft,
-                    })
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#D97B34] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#C36823]"
+                  disabled={savingProfile}
+                  onClick={() => void handleSaveProfile()}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white transition active:scale-95 disabled:opacity-60 ${
+                    savedJustNow
+                      ? 'bg-[#5A8F5E] hover:bg-[#4D7D51]'
+                      : 'bg-[#D97B34] hover:bg-[#C36823]'
+                  }`}
                 >
-                  <HeartHandshake className="h-3.5 w-3.5" />
-                  <span>儲存並更新名片</span>
+                  {savingProfile ? (
+                    <>
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                      <span>儲存中...</span>
+                    </>
+                  ) : savedJustNow ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      <span>已儲存名片 ✓</span>
+                    </>
+                  ) : (
+                    <>
+                      <HeartHandshake className="h-3.5 w-3.5" />
+                      <span>儲存並更新名片</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -554,14 +709,32 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               {isFirebaseConfigured && isSignedIn && (
                 <button
                   type="button"
-                  onClick={() => void onRefreshGuestbook()}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#F3E7D8] px-3 py-1.5 text-xs font-bold text-[#5C4433] hover:bg-[#E7D4BE]"
+                  disabled={checkingGuestbook}
+                  onClick={() => void handleCheckGuestbook()}
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#F3E7D8] px-3 py-1.5 text-xs font-bold text-[#5C4433] transition hover:bg-[#E7D4BE] active:scale-95 disabled:opacity-60"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>檢查新訪客</span>
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${checkingGuestbook ? 'animate-spin' : ''}`}
+                  />
+                  <span>{checkingGuestbook ? '檢查中...' : '檢查新訪客'}</span>
                 </button>
               )}
             </div>
+
+            {guestbookStatus && (
+              <p
+                role="status"
+                className={`rounded-xl px-3 py-2 text-xs font-medium ${
+                  guestbookStatus.tone === 'ok'
+                    ? 'border border-[#CFE3CC] bg-[#EEF5ED] text-[#3F6B3B]'
+                    : guestbookStatus.tone === 'warn'
+                      ? 'border border-[#F0D5C8] bg-[#FFF8F4] text-[#9C5722]'
+                      : 'border border-[#EADBC8] bg-[#FAF2E7] text-[#6B5340]'
+                }`}
+              >
+                {guestbookStatus.text}
+              </p>
+            )}
 
             {guestbookList.length === 0 ? (
               <div className="rounded-2xl bg-[#FAF2E7] p-6 text-center">
