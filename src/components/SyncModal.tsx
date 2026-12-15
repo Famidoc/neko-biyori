@@ -112,7 +112,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
       open={open}
       onClose={onClose}
       title="跨裝置同步與存檔備份"
-      subtitle="離線優先設計：隨時單機暢玩，亦可綁定 Google 帳號即時同步電腦與手機"
+      subtitle="離線優先設計：隨時單機暢玩；綁定 Google 帳號即可跨裝置即時同步，並開啟雲端貓友廣場與互相留言送伴手禮！"
     >
       <div className="space-y-4">
         <div className="rounded-2xl border border-[#EADBC8] bg-white/85 p-4">
@@ -144,7 +144,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                               ? `同步遇到錯誤：${syncError}`
                               : '待命中'
                       }`
-                    : '登入 Google 帳號後，電腦與手機的貓咪、親密度、小魚乾與傢俱會自動安全合併。'
+                    : '登入 Google 帳號後，電腦與手機的貓咪、親密度、小魚乾與傢俱會自動安全合併，並可將小屋公開到雲端貓友廣場、與朋友互相留下祝福與伴手禮。'
                   : '所有進度已自動安全保存在本機瀏覽器中。若想開啟電腦與手機跨裝置即時同步，請依專案內 FIREBASE_SETUP.md 填入 .env.local 設定即可。'}
               </p>
 
