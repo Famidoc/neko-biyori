@@ -17,6 +17,7 @@ BREEDS = ["tabby", "orange", "calico", "tortoiseshell", "tuxedo", "white", "blac
 POSES = ["idle", "happy", "eating", "sleeping", "playful"]
 ITEMS = ["cardboard-box", "scratch-post", "succulent-pot", "yarn-basket", "plush-cushion"]
 ROOMS = ["morning", "afternoon", "evening", "night"]
+EXTRA_ROOM_THEMES = ["taiwan-retro", "cat-cafe", "sunlit-conservatory"]
 
 
 def find_raw(folder: Path, stem: str) -> Path | None:
@@ -137,15 +138,10 @@ def standardize_canvas(
     return canvas
 
 
-def build_rooms() -> list[Path]:
-    OUT_ROOMS.mkdir(parents=True, exist_ok=True)
+def build_room_theme_variants(raw_path: Path, out_dir: Path, theme_id: str) -> list[Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
     generated: list[Path] = []
-    afternoon_raw = find_raw(RAW_DIR / "rooms", "afternoon")
-    if not afternoon_raw:
-        raise FileNotFoundError("Missing scripts/raw_assets/rooms/afternoon.jpg")
-
-    base = Image.open(afternoon_raw).convert("RGB")
-    # Crop/resize cleanly to 1600x900
+    base = Image.open(raw_path).convert("RGB")
     tw, th = 1600, 900
     bw, bh = base.size
     scale = max(tw / bw, th / bh)
@@ -156,26 +152,22 @@ def build_rooms() -> list[Path]:
     base_16_9 = base_resized.crop((left, top, left + tw, top + th))
 
     # Afternoon
-    aft_path = OUT_ROOMS / "afternoon.webp"
-    if native := find_raw(RAW_DIR / "rooms", "afternoon"):
-        _ = native
-    base_16_9.save(aft_path, "WEBP", quality=86, method=6)
+    aft_path = out_dir / "afternoon.webp"
+    base_16_9.save(aft_path, "WEBP", quality=85, method=6)
     generated.append(aft_path)
 
     arr_base = np.array(base_16_9, dtype=np.float32)
 
     # Morning: fresh pale-gold & soft mist-blue morning light
-    morn_raw = find_raw(RAW_DIR / "rooms", "morning")
+    morn_raw = find_raw(RAW_DIR / "rooms", "morning") if theme_id == "warm-wood" else None
     if morn_raw:
         morn_img = Image.open(morn_raw).convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
     else:
         arr = arr_base.copy()
-        # Lift shadows, slightly cooler crisp morning tone with gentle rosy-gold highlight
         arr = arr * 0.96 + 12.0
         arr[:, :, 0] *= 0.96
         arr[:, :, 1] *= 1.00
         arr[:, :, 2] *= 1.08
-        # Soft morning sunbeam haze from top-left window
         yy, xx = np.mgrid[0:th, 0:tw]
         beam = np.exp(-(((xx - tw * 0.34) / (tw * 0.28)) ** 2 + ((yy - th * 0.32) / (th * 0.35)) ** 2))
         arr[:, :, 0] += beam * 22.0
@@ -183,54 +175,48 @@ def build_rooms() -> list[Path]:
         arr[:, :, 2] += beam * 12.0
         morn_img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGB")
         morn_img = ImageEnhance.Color(morn_img).enhance(0.95)
-    morn_path = OUT_ROOMS / "morning.webp"
-    morn_img.save(morn_path, "WEBP", quality=86, method=6)
+    morn_path = out_dir / "morning.webp"
+    morn_img.save(morn_path, "WEBP", quality=85, method=6)
     generated.append(morn_path)
 
     # Evening: rich tangerine-amber sunset glow
-    eve_raw = find_raw(RAW_DIR / "rooms", "evening")
+    eve_raw = find_raw(RAW_DIR / "rooms", "evening") if theme_id == "warm-wood" else None
     if eve_raw:
         eve_img = Image.open(eve_raw).convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
     else:
         arr = arr_base.copy()
-        # Warm sunset orange-amber grading
         arr[:, :, 0] = arr[:, :, 0] * 1.08 + 10.0
         arr[:, :, 1] = arr[:, :, 1] * 0.87 + 4.0
         arr[:, :, 2] = arr[:, :, 2] * 0.70 + 8.0
         yy, xx = np.mgrid[0:th, 0:tw]
-        # Diagonal sunset warmth from window across floor
         sunset_glow = np.exp(-(((xx - tw * 0.42) / (tw * 0.40)) ** 2 + ((yy - th * 0.50) / (th * 0.45)) ** 2))
         arr[:, :, 0] += sunset_glow * 26.0
         arr[:, :, 1] += sunset_glow * 10.0
         eve_img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGB")
         eve_img = ImageEnhance.Contrast(eve_img).enhance(1.06)
-    eve_path = OUT_ROOMS / "evening.webp"
-    eve_img.save(eve_path, "WEBP", quality=86, method=6)
+    eve_path = out_dir / "evening.webp"
+    eve_img.save(eve_path, "WEBP", quality=85, method=6)
     generated.append(eve_path)
 
     # Night: quiet deep indigo moonlight + warm corner bedside lamp
-    night_raw = find_raw(RAW_DIR / "rooms", "night")
+    night_raw = find_raw(RAW_DIR / "rooms", "night") if theme_id == "warm-wood" else None
     if night_raw:
         night_img = Image.open(night_raw).convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
     else:
         arr = arr_base.copy()
-        # Deep indigo night grading
         lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
-        # Window exterior detection: sky area inside window bounds (excluding curtains)
         yy, xx = np.mgrid[0:th, 0:tw]
         in_window = (xx > tw * 0.215) & (xx < tw * 0.568) & (yy > th * 0.14) & (yy < th * 0.56)
-        sky_mask = in_window & (lum > 192) & (arr[:, :, 2] >= arr[:, :, 0] - 8)
+        sky_mask = in_window & (lum > 188) & (arr[:, :, 2] >= arr[:, :, 0] - 12)
 
         arr[:, :, 0] = arr[:, :, 0] * 0.34 + 6.0
         arr[:, :, 1] = arr[:, :, 1] * 0.38 + 10.0
         arr[:, :, 2] = arr[:, :, 2] * 0.58 + 26.0
 
-        # Darken sky outside window to starry deep indigo
         arr[sky_mask, 0] = 22.0
         arr[sky_mask, 1] = 30.0
         arr[sky_mask, 2] = 68.0
 
-        # Warm glowing Japanese washi-paper floor lamp aura on the right side
         lamp_cx, lamp_cy = int(tw * 0.855), int(th * 0.585)
         dist_lamp = np.sqrt(((xx - lamp_cx) / (tw * 0.22)) ** 2 + ((yy - lamp_cy) / (th * 0.34)) ** 2)
         lamp_glow = np.exp(-dist_lamp ** 2 * 1.4)
@@ -238,7 +224,6 @@ def build_rooms() -> list[Path]:
         arr[:, :, 1] += lamp_glow * 82.0
         arr[:, :, 2] += lamp_glow * 24.0
 
-        # Cool moonlight highlight on windowsill & center floor
         moon_glow = np.exp(-(((xx - tw * 0.42) / (tw * 0.20)) ** 2 + ((yy - th * 0.68) / (th * 0.22)) ** 2))
         arr[:, :, 0] += moon_glow * 14.0
         arr[:, :, 1] += moon_glow * 18.0
@@ -247,7 +232,6 @@ def build_rooms() -> list[Path]:
         night_pil = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGB")
         draw = ImageDraw.Draw(night_pil, "RGBA")
 
-        # Draw soft stars & crescent moon inside sky window panes
         rng = np.random.default_rng(42)
         for _ in range(36):
             sx = int(rng.integers(int(tw * 0.23), int(tw * 0.57)))
@@ -256,13 +240,11 @@ def build_rooms() -> list[Path]:
                 r_star = int(rng.integers(1, 3))
                 draw.ellipse((sx - r_star, sy - r_star, sx + r_star, sy + r_star), fill=(255, 248, 215, 210))
 
-        # Crescent moon in upper sky pane
         mx, my = int(tw * 0.335), int(th * 0.205)
         if sky_mask[my, mx]:
             draw.ellipse((mx - 16, my - 16, mx + 16, my + 16), fill=(255, 240, 185, 235))
             draw.ellipse((mx - 9, my - 19, mx + 20, my + 12), fill=(22, 30, 68, 255))
 
-        # Draw subtle Japanese washi-paper table/floor lamp silhouette in right corner
         lx, ly = lamp_cx, lamp_cy
         draw.line((lx, ly + 46, lx, ly + 112), fill=(62, 42, 30, 230), width=6)
         draw.ellipse((lx - 26, ly + 106, lx + 26, ly + 120), fill=(72, 48, 34, 235))
@@ -276,10 +258,26 @@ def build_rooms() -> list[Path]:
         draw.ellipse((lx - 20, ly - 24, lx + 20, ly + 20), fill=(255, 248, 220, 165))
 
         night_img = night_pil
-    night_path = OUT_ROOMS / "night.webp"
-    night_img.save(night_path, "WEBP", quality=86, method=6)
+    night_path = out_dir / "night.webp"
+    night_img.save(night_path, "WEBP", quality=85, method=6)
     generated.append(night_path)
 
+    return generated
+
+
+def build_rooms() -> list[Path]:
+    generated: list[Path] = []
+    afternoon_raw = find_raw(RAW_DIR / "rooms", "afternoon")
+    if not afternoon_raw:
+        raise FileNotFoundError("Missing scripts/raw_assets/rooms/afternoon.jpg")
+    generated.extend(build_room_theme_variants(afternoon_raw, OUT_ROOMS, "warm-wood"))
+
+    for theme_id in EXTRA_ROOM_THEMES:
+        theme_raw = find_raw(RAW_DIR / "rooms", f"{theme_id}-afternoon")
+        if theme_raw:
+            generated.extend(
+                build_room_theme_variants(theme_raw, OUT_ROOMS / theme_id, theme_id)
+            )
     return generated
 
 
@@ -646,15 +644,19 @@ def verify_outputs(paths: list[Path]) -> None:
 
 
 def main() -> None:
+    import sys
+
+    rooms_only = "--rooms-only" in sys.argv[1:]
     all_paths: list[Path] = []
     print("Building room backgrounds...")
     all_paths.extend(build_rooms())
-    print("Building furniture items...")
-    all_paths.extend(build_items())
-    print("Building 7 breeds x 5 poses...")
-    all_paths.extend(build_cats())
-    print("Building PWA icons...")
-    all_paths.extend(build_icons())
+    if not rooms_only:
+        print("Building furniture items...")
+        all_paths.extend(build_items())
+        print("Building 7 breeds x 5 poses...")
+        all_paths.extend(build_cats())
+        print("Building PWA icons...")
+        all_paths.extend(build_icons())
     verify_outputs(all_paths)
 
 

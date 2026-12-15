@@ -1,5 +1,6 @@
 import { BREEDS } from '../data/breeds';
 import { CAT_ANCHORS } from '../data/catAnchors';
+import { DEFAULT_ROOM_ID, getRoomImagePath } from '../data/rooms';
 import type {
   CatBreedId,
   CatPose,
@@ -7,6 +8,7 @@ import type {
   FurniturePlacement,
   LiveCatSnapshot,
   LiveSceneSnapshot,
+  RoomThemeId,
   TimeOfDay,
   WeatherMode,
 } from '../data/types';
@@ -375,6 +377,7 @@ export interface PolaroidInput {
   furnitureLayout?: Record<string, FurniturePlacement>;
   liveScene?: LiveSceneSnapshot | null;
   weather?: WeatherMode;
+  roomTheme?: RoomThemeId;
   lampOn: boolean;
   isChubbyOrange: boolean;
   hasNightEyes: boolean;
@@ -634,7 +637,8 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
   ctx.clip();
 
   // 1. Room background
-  const roomImg = await loadImage(`./assets/rooms/${timeOfDay}.webp`);
+  const resolvedRoomTheme = input.roomTheme ?? liveScene?.roomTheme ?? DEFAULT_ROOM_ID;
+  const roomImg = await loadImage(getRoomImagePath(resolvedRoomTheme, timeOfDay));
   drawCover(ctx, roomImg, px, py, pw, ph);
 
   if (!lampOn) {

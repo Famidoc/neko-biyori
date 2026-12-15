@@ -15,6 +15,12 @@ export type TimeOverride = 'auto' | TimeOfDay;
 
 export type WeatherMode = 'clear' | 'rain' | 'sakura' | 'fireflies';
 
+export type RoomThemeId =
+  | 'warm-wood'
+  | 'taiwan-retro'
+  | 'cat-cafe'
+  | 'sunlit-conservatory';
+
 export type AmbientAudioMode = 'off' | 'musicbox' | 'rain' | 'both';
 
 export type DailyGoalId = 'interact' | 'care' | 'photo';
@@ -110,6 +116,8 @@ export interface SaveData {
   unlockedFurniture: string[];
   placedFurniture: string[];
   furnitureLayout?: Record<string, FurniturePlacement>;
+  unlockedRooms?: RoomThemeId[];
+  activeRoom?: RoomThemeId;
   showCompanions?: boolean;
   weather?: WeatherMode;
   companionDays?: number;
@@ -158,6 +166,7 @@ export interface LiveSceneSnapshot {
   stageHeight: number;
   viewportWidth: number;
   weather: WeatherMode;
+  roomTheme?: RoomThemeId;
   active: LiveCatSnapshot | null;
   companions: LiveCatSnapshot[];
 }

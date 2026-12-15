@@ -1,4 +1,12 @@
-import type { CatRecord, DailyGoalId, DiaryEntry, GiftRecord, SaveData } from '../data/types';
+import type {
+  CatRecord,
+  DailyGoalId,
+  DiaryEntry,
+  GiftRecord,
+  RoomThemeId,
+  SaveData,
+} from '../data/types';
+import { DEFAULT_ROOM_ID } from '../data/rooms';
 
 function mergeGifts(a: GiftRecord[], b: GiftRecord[]): GiftRecord[] {
   const map = new Map<string, GiftRecord>();
@@ -85,6 +93,19 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     ? newerSave.activeCatId
     : mergedCats[0]?.id ?? null;
 
+  const mergedRooms = Array.from(
+    new Set<RoomThemeId>([
+      DEFAULT_ROOM_ID,
+      ...(local.unlockedRooms ?? []),
+      ...(remote.unlockedRooms ?? []),
+    ]),
+  );
+  const candidateRoom =
+    newerSave.activeRoom ?? local.activeRoom ?? remote.activeRoom ?? DEFAULT_ROOM_ID;
+  const activeRoom = mergedRooms.includes(candidateRoom)
+    ? candidateRoom
+    : DEFAULT_ROOM_ID;
+
   return {
     version: 1,
     fishCoins: Math.max(local.fishCoins, remote.fishCoins),
@@ -97,6 +118,8 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
       ? newerSave.placedFurniture
       : unionStrings(local.placedFurniture, remote.placedFurniture),
     furnitureLayout: newerSave.furnitureLayout ?? local.furnitureLayout ?? remote.furnitureLayout,
+    unlockedRooms: mergedRooms,
+    activeRoom,
     showCompanions: newerSave.showCompanions ?? local.showCompanions ?? remote.showCompanions ?? true,
     weather: newerSave.weather ?? local.weather ?? remote.weather ?? 'clear',
     companionDays: Math.max(1, local.companionDays ?? 1, remote.companionDays ?? 1),

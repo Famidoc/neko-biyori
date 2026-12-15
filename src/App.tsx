@@ -154,6 +154,9 @@ export function App() {
         sound.playMeow(1.15);
       } else {
         sound.playPurr(store.activeCat?.breed === 'tabby');
+        if (Math.random() < 0.3) {
+          window.setTimeout(() => sound.playMeow(1.05), 60);
+        }
       }
       return { feedbackText: res.feedbackText, zoneOutcome: res.zoneOutcome };
     },
@@ -197,6 +200,7 @@ export function App() {
         furnitureLayout: store.save.furnitureLayout,
         liveScene,
         weather,
+        roomTheme: store.save.activeRoom ?? 'warm-wood',
         lampOn: store.save.lampOn,
         isChubbyOrange: store.displayState.isChubbyOrange,
         hasNightEyes: store.displayState.hasNightEyes,
@@ -282,6 +286,7 @@ export function App() {
           displayState={store.displayState}
           timeOfDay={timeOfDay}
           weather={weather}
+          roomTheme={store.save.activeRoom ?? 'warm-wood'}
           lampOn={store.save.lampOn}
           placedFurniture={store.save.placedFurniture}
           furnitureLayout={store.save.furnitureLayout}
@@ -1058,6 +1063,7 @@ export function App() {
           onClose={() => setModal(null)}
           save={store.save}
           activeCat={store.activeCat}
+          timeOfDay={timeOfDay}
           onFeedSnack={handleFeedSnack}
           onBuyAccessory={(id) => {
             const ok = store.handleBuyAccessory(id);
@@ -1075,6 +1081,15 @@ export function App() {
           }}
           onToggleFurniture={(id) => {
             store.handleToggleFurniture(id);
+            sound.playPop();
+          }}
+          onBuyRoom={(id) => {
+            const ok = store.handleBuyRoom(id);
+            if (ok) sound.playCoin();
+            return ok;
+          }}
+          onSelectRoom={(id) => {
+            store.handleSelectRoom(id);
             sound.playPop();
           }}
         />

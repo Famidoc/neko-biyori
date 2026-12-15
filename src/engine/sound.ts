@@ -241,38 +241,49 @@ class SoundEngine {
     if (!ctx) return;
 
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
+    // Audible warm purr fundamental + harmonic (phone/laptop speakers can reproduce 54Hz/108Hz cleanly)
+    const oscLow = ctx.createOscillator();
+    const oscWarm = ctx.createOscillator();
+    const warmGain = ctx.createGain();
     const lfo = ctx.createOscillator();
     const lfoGain = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
 
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(28, now);
+    oscLow.type = 'sawtooth';
+    oscLow.frequency.setValueAtTime(54, now);
+    oscWarm.type = 'triangle';
+    oscWarm.frequency.setValueAtTime(108, now);
+    warmGain.gain.setValueAtTime(0.45, now);
 
-    // Gentle 24Hz purr flutter
+    // Gentle 24Hz feline purr flutter
     lfo.type = 'sine';
-    lfo.frequency.setValueAtTime(22, now);
-    lfoGain.gain.setValueAtTime(loud ? 0.06 : 0.035, now);
+    lfo.frequency.setValueAtTime(24, now);
+    lfoGain.gain.setValueAtTime(loud ? 0.08 : 0.05, now);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(160, now);
+    filter.frequency.setValueAtTime(280, now);
 
-    const peak = loud ? 0.14 : 0.085;
+    const peak = loud ? 0.18 : 0.12;
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(peak, now + 0.12);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    gain.gain.setValueAtTime(peak * 0.9, now + 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
 
     lfo.connect(lfoGain);
     lfoGain.connect(gain.gain);
-    osc.connect(filter);
+    oscLow.connect(filter);
+    oscWarm.connect(warmGain);
+    warmGain.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
 
-    osc.start(now);
+    oscLow.start(now);
+    oscWarm.start(now);
     lfo.start(now);
-    osc.stop(now + 0.75);
-    lfo.stop(now + 0.75);
+    oscLow.stop(now + 0.8);
+    oscWarm.stop(now + 0.8);
+    lfo.stop(now + 0.8);
   }
 
   playMeow(pitchScale = 1.0): void {
@@ -280,30 +291,104 @@ class SoundEngine {
     if (!ctx) return;
 
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
+    const base = 560 * pitchScale;
+    const fScale = Math.sqrt(pitchScale);
 
-    osc.type = 'triangle';
-    const base = 540 * pitchScale;
-    osc.frequency.setValueAtTime(base * 0.85, now);
-    osc.frequency.exponentialRampToValueAtTime(base * 1.32, now + 0.09);
-    osc.frequency.exponentialRampToValueAtTime(base * 0.78, now + 0.34);
+    // Glottal voice: rich sawtooth + warm triangle with natural feline "m-i-a-o-w" pitch sweep
+    const oscMain = ctx.createOscillator();
+    const oscSub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    const vibrato = ctx.createOscillator();
+    const vibratoGain = ctx.createGain();
 
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1100 * pitchScale, now);
-    filter.Q.setValueAtTime(1.4, now);
+    oscMain.type = 'sawtooth';
+    oscSub.type = 'triangle';
+    subGain.gain.setValueAtTime(0.45, now);
 
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.11, now + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    const setMeowContour = (param: AudioParam) => {
+      param.setValueAtTime(base * 0.86, now);
+      param.exponentialRampToValueAtTime(base * 1.32, now + 0.1);
+      param.exponentialRampToValueAtTime(base * 1.16, now + 0.24);
+      param.exponentialRampToValueAtTime(base * 0.76, now + 0.46);
+    };
+    setMeowContour(oscMain.frequency);
+    setMeowContour(oscSub.frequency);
 
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
+    vibrato.type = 'sine';
+    vibrato.frequency.setValueAtTime(6.5, now);
+    vibratoGain.gain.setValueAtTime(14 * pitchScale, now);
+    vibrato.connect(vibratoGain);
+    vibratoGain.connect(oscMain.frequency);
+    vibratoGain.connect(oscSub.frequency);
 
-    osc.start(now);
-    osc.stop(now + 0.38);
+    // Dual parallel vocal-tract formants (F1 + F2) for unmistakable cat vowel sweep
+    const f1 = ctx.createBiquadFilter();
+    f1.type = 'bandpass';
+    f1.Q.setValueAtTime(3.2, now);
+    f1.frequency.setValueAtTime(520 * fScale, now);
+    f1.frequency.exponentialRampToValueAtTime(920 * fScale, now + 0.13);
+    f1.frequency.exponentialRampToValueAtTime(580 * fScale, now + 0.45);
+
+    const f2 = ctx.createBiquadFilter();
+    f2.type = 'bandpass';
+    f2.Q.setValueAtTime(4.0, now);
+    f2.frequency.setValueAtTime(1750 * fScale, now);
+    f2.frequency.exponentialRampToValueAtTime(2350 * fScale, now + 0.12);
+    f2.frequency.exponentialRampToValueAtTime(1200 * fScale, now + 0.45);
+
+    const f1Gain = ctx.createGain();
+    f1Gain.gain.setValueAtTime(0.75, now);
+    const f2Gain = ctx.createGain();
+    f2Gain.gain.setValueAtTime(0.42, now);
+
+    // Soft breathy onset puff
+    const breathLen = Math.floor(ctx.sampleRate * 0.08);
+    const breathBuf = ctx.createBuffer(1, breathLen, ctx.sampleRate);
+    const breathData = breathBuf.getChannelData(0);
+    for (let i = 0; i < breathLen; i++) {
+      breathData[i] = (Math.random() * 2 - 1) * (1 - i / breathLen);
+    }
+    const breathSrc = ctx.createBufferSource();
+    breathSrc.buffer = breathBuf;
+    const breathFilter = ctx.createBiquadFilter();
+    breathFilter.type = 'bandpass';
+    breathFilter.frequency.setValueAtTime(1800 * fScale, now);
+    breathFilter.Q.setValueAtTime(1.5, now);
+    const breathGain = ctx.createGain();
+    breathGain.gain.setValueAtTime(0.055, now);
+    breathGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.001, now);
+    masterGain.gain.linearRampToValueAtTime(0.24, now + 0.06);
+    masterGain.gain.setValueAtTime(0.21, now + 0.2);
+    masterGain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+
+    oscMain.connect(f1);
+    oscMain.connect(f2);
+    oscSub.connect(subGain);
+    subGain.connect(f1);
+    subGain.connect(f2);
+
+    f1.connect(f1Gain);
+    f2.connect(f2Gain);
+    f1Gain.connect(masterGain);
+    f2Gain.connect(masterGain);
+
+    breathSrc.connect(breathFilter);
+    breathFilter.connect(breathGain);
+    breathGain.connect(masterGain);
+
+    masterGain.connect(ctx.destination);
+
+    oscMain.start(now);
+    oscSub.start(now);
+    vibrato.start(now);
+    breathSrc.start(now);
+
+    oscMain.stop(now + 0.5);
+    oscSub.stop(now + 0.5);
+    vibrato.stop(now + 0.5);
   }
 
   playEat(): void {

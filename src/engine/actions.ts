@@ -6,6 +6,7 @@ import {
   STARLIGHT_MILESTONE_FISH,
 } from '../data/intimacy';
 import { ACCESSORIES, FURNITURE, SNACKS } from '../data/shop';
+import { DEFAULT_ROOM_ID, ROOM_THEMES } from '../data/rooms';
 import type {
   CareActionType,
   CatBreedId,
@@ -14,6 +15,7 @@ import type {
   FurniturePlacement,
   GiftRecord,
   PetZone,
+  RoomThemeId,
   SaveData,
   TimeOfDay,
   TransientAction,
@@ -34,6 +36,8 @@ export function createInitialSave(nowMs: number = Date.now()): SaveData {
     unlockedAccessories: [],
     unlockedFurniture: ['cardboard-box'], // 贈送一個溫馨小紙箱當初始傢俱
     placedFurniture: ['cardboard-box'],
+    unlockedRooms: [DEFAULT_ROOM_ID],
+    activeRoom: DEFAULT_ROOM_ID,
     diary: [],
     lampOn: true,
     lastUpdatedAt: nowMs,
@@ -918,6 +922,64 @@ export function resetFurnitureLayout(
   return {
     ...save,
     furnitureLayout: {},
+    lastUpdatedAt: nowMs,
+  };
+}
+
+export function buyRoomTheme(
+  save: SaveData,
+  roomId: RoomThemeId,
+  nowMs: number = Date.now(),
+): SaveData | null {
+  const room = ROOM_THEMES.find((r) => r.id === roomId);
+  if (!room) return null;
+
+  const owned = Array.from(new Set([DEFAULT_ROOM_ID, ...(save.unlockedRooms ?? [])]));
+  if (owned.includes(roomId)) {
+    return {
+      ...save,
+      unlockedRooms: owned,
+      activeRoom: roomId,
+      lastUpdatedAt: nowMs,
+    };
+  }
+  if (save.fishCoins < room.price) return null;
+
+  const active = getActiveCat(save);
+  const nextDiary = active
+    ? prependDiary(save.diary, {
+        id: `diary-room-${roomId}-${nowMs}`,
+        catId: active.id,
+        catName: active.name,
+        breed: active.breed,
+        timestamp: nowMs,
+        timeOfDay: 'afternoon',
+        tag: '新家裝潢',
+        content: `${active.name}好奇地在「${room.emoji} ${room.name}」四處巡視，滿意地選好了新窗台位置！`,
+      })
+    : save.diary;
+
+  return {
+    ...save,
+    fishCoins: save.fishCoins - room.price,
+    unlockedRooms: [...owned, roomId],
+    activeRoom: roomId,
+    diary: nextDiary,
+    lastUpdatedAt: nowMs,
+  };
+}
+
+export function selectRoomTheme(
+  save: SaveData,
+  roomId: RoomThemeId,
+  nowMs: number = Date.now(),
+): SaveData {
+  const owned = Array.from(new Set([DEFAULT_ROOM_ID, ...(save.unlockedRooms ?? [])]));
+  if (!owned.includes(roomId)) return save;
+  return {
+    ...save,
+    unlockedRooms: owned,
+    activeRoom: roomId,
     lastUpdatedAt: nowMs,
   };
 }

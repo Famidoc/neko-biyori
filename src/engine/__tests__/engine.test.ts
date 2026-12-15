@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { clampFloorBottomPct, ROOM_SPOTS } from '../../data/catBehaviors';
 import { getIntimacyInfo, STARLIGHT_CROWN_ID } from '../../data/intimacy';
+import { getRoomImagePath } from '../../data/rooms';
 import {
   adoptCat,
   applyLuckyFishBonus,
   buyAccessory,
   buyFurniture,
+  buyRoomTheme,
   completeMinigame,
   createInitialSave,
   feedCat,
@@ -15,6 +17,7 @@ import {
   reconcileIntimacyMilestones,
   resetFurnitureLayout,
   rewardInteractivePlay,
+  selectRoomTheme,
   toggleFurniture,
   updateFurniturePosition,
 } from '../actions';
@@ -542,5 +545,46 @@ describe('Neko Biyori Core Engine', () => {
     const merged = mergeSaveData(rec1.save, recLv10.save);
     expect(merged.cats[0].claimedIntimacyLevel).toBe(10);
     expect(merged.cats[0].claimedStarlightCount).toBe(2);
+  });
+
+  it('unlocks, switches, and merges room themes while resolving time-of-day asset paths', () => {
+    const t0 = 1_700_000_000_000;
+    const { save } = adoptCat(createInitialSave(t0), 'tabby', '小麥', 'afternoon', t0);
+
+    expect(getRoomImagePath('warm-wood', 'afternoon')).toBe('./assets/rooms/afternoon.webp');
+    expect(getRoomImagePath('taiwan-retro', 'night')).toBe(
+      './assets/rooms/taiwan-retro/night.webp',
+    );
+
+    // Insufficient fish cannot unlock taiwan-retro (180 fish)
+    expect(buyRoomTheme(save, 'taiwan-retro', t0 + 1000)).toBeNull();
+
+    // Unowned room cannot be selected directly
+    const unchanged = selectRoomTheme(save, 'cat-cafe', t0 + 1500);
+    expect(unchanged.activeRoom).toBe('warm-wood');
+
+    // Buying taiwan-retro deducts fish, unlocks & activates room, and logs diary entry
+    const rich = { ...save, fishCoins: 250, totalFishEarned: 250 };
+    const bought = buyRoomTheme(rich, 'taiwan-retro', t0 + 2000)!;
+    expect(bought.fishCoins).toBe(70);
+    expect(bought.activeRoom).toBe('taiwan-retro');
+    expect(bought.unlockedRooms).toContain('taiwan-retro');
+    expect(bought.diary[0].tag).toBe('新家裝潢');
+
+    // Switching back to default room works cleanly
+    const switchedBack = selectRoomTheme(bought, 'warm-wood', t0 + 3000);
+    expect(switchedBack.activeRoom).toBe('warm-wood');
+
+    // Cross-device merge unions unlockedRooms and preserves newer activeRoom
+    const devB = buyRoomTheme(
+      { ...save, fishCoins: 300, totalFishEarned: 300 },
+      'cat-cafe',
+      t0 + 4000,
+    )!;
+    const merged = mergeSaveData(switchedBack, devB);
+    expect(merged.unlockedRooms).toContain('warm-wood');
+    expect(merged.unlockedRooms).toContain('taiwan-retro');
+    expect(merged.unlockedRooms).toContain('cat-cafe');
+    expect(merged.activeRoom).toBe('cat-cafe');
   });
 });

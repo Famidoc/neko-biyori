@@ -31,6 +31,7 @@ import {
   getIntimacyInfo,
   SOULMATE_QUOTES,
 } from '../data/intimacy';
+import { DEFAULT_ROOM_ID, getRoomImagePath, getRoomTheme } from '../data/rooms';
 import type {
   CatPose,
   CatRecord,
@@ -38,6 +39,7 @@ import type {
   LiveCatSnapshot,
   LiveSceneSnapshot,
   PetZone,
+  RoomThemeId,
   TimeOfDay,
   WeatherMode,
 } from '../data/types';
@@ -101,6 +103,7 @@ interface RoomStageProps {
   displayState: CatDisplayState | null;
   timeOfDay: TimeOfDay;
   weather?: WeatherMode;
+  roomTheme?: RoomThemeId;
   lampOn: boolean;
   placedFurniture: string[];
   furnitureLayout?: Record<string, FurniturePlacement>;
@@ -179,6 +182,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   displayState,
   timeOfDay,
   weather = 'clear',
+  roomTheme = DEFAULT_ROOM_ID,
   lampOn,
   placedFurniture,
   furnitureLayout,
@@ -1376,6 +1380,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       stageHeight: stageSize.height,
       viewportWidth: stageSize.viewportW,
       weather,
+      roomTheme,
       active:
         cat && displayState
           ? {
@@ -1415,6 +1420,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     stageSize.height,
     stageSize.viewportW,
     weather,
+    roomTheme,
     cat,
     displayState,
     effectivePose,
@@ -1470,8 +1476,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     >
       {/* Room background with high-priority LCP image */}
       <img
-        src={`./assets/rooms/${timeOfDay}.webp`}
-        alt="溫馨日式窗邊房間"
+        src={getRoomImagePath(roomTheme, timeOfDay)}
+        alt={getRoomTheme(roomTheme).name}
         fetchPriority="high"
         draggable={false}
         className="pointer-events-none h-full w-full object-cover object-center transition-opacity duration-700"

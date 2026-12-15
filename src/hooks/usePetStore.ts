@@ -7,15 +7,18 @@ import type {
   FurniturePlacement,
   GiftRecord,
   PetZone,
+  RoomThemeId,
   SaveData,
   TimeOfDay,
   TransientAction,
   WeatherMode,
 } from '../data/types';
+import { getRoomTheme } from '../data/rooms';
 import {
   adoptCat,
   buyAccessory,
   buyFurniture,
+  buyRoomTheme,
   completeMinigame,
   feedCat,
   getActiveCat,
@@ -24,6 +27,7 @@ import {
   reconcileIntimacyMilestones,
   resetFurnitureLayout,
   rewardInteractivePlay,
+  selectRoomTheme,
   switchActiveCat,
   toggleAccessory,
   toggleFurniture,
@@ -389,6 +393,29 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     showToast('已將傢俱恢復為預設擺設 ✨');
   }, [commitSave, showToast]);
 
+  const handleBuyRoom = useCallback(
+    (roomId: RoomThemeId) => {
+      const now = Date.now();
+      const next = buyRoomTheme(saveRef.current, roomId, now);
+      if (!next) return false;
+      commitSave(() => next);
+      const theme = getRoomTheme(roomId);
+      showToast(`已解鎖並切換至「${theme.name}」${theme.emoji}`);
+      return true;
+    },
+    [commitSave, showToast],
+  );
+
+  const handleSelectRoom = useCallback(
+    (roomId: RoomThemeId) => {
+      const now = Date.now();
+      commitSave((prev) => selectRoomTheme(prev, roomId, now));
+      const theme = getRoomTheme(roomId);
+      showToast(`房間場景已切換為「${theme.name}」✨`);
+    },
+    [commitSave, showToast],
+  );
+
   const handleCompleteMinigame = useCallback(
     (hits: number, maxCombo: number, toyMode: 'feather' | 'laser') => {
       const now = Date.now();
@@ -551,6 +578,8 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     handleToggleFurniture,
     handleMoveFurniture,
     handleResetFurnitureLayout,
+    handleBuyRoom,
+    handleSelectRoom,
     handleCompleteMinigame,
     handleInteractivePlay,
     handleRecordPhotoGoal,
