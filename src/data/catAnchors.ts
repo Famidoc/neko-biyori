@@ -1,4 +1,4 @@
-import type { CatBreedId } from './types';
+import type { CatBreedId, CatPose } from './types';
 
 export interface PawPalette {
   fur: string;
@@ -212,6 +212,137 @@ export const KITTEN_ANCHORS: Record<CatBreedId, CatAnchor> = {
   },
 };
 
+export interface SleepingPoseAnchor {
+  leftEye: [number, number];
+  rightEye: [number, number];
+  hat: [number, number];
+  neck: [number, number];
+  headTiltDeg: number;
+}
+
+/**
+ * Exact pixel anchors for the tucked-paw loaf sleeping pose (768x768 canvas).
+ */
+export const SLEEPING_ANCHORS: Record<CatBreedId, SleepingPoseAnchor> = {
+  tabby: {
+    leftEye: [168, 428],
+    rightEye: [268, 428],
+    hat: [218, 326],
+    neck: [216, 540],
+    headTiltDeg: 0,
+  },
+  orange: {
+    leftEye: [174, 428],
+    rightEye: [270, 428],
+    hat: [222, 326],
+    neck: [222, 540],
+    headTiltDeg: 0,
+  },
+  calico: {
+    leftEye: [168, 414],
+    rightEye: [272, 412],
+    hat: [220, 310],
+    neck: [220, 526],
+    headTiltDeg: -1,
+  },
+  tortoiseshell: {
+    leftEye: [168, 426],
+    rightEye: [264, 424],
+    hat: [216, 324],
+    neck: [216, 538],
+    headTiltDeg: -1,
+  },
+  tuxedo: {
+    leftEye: [190, 418],
+    rightEye: [288, 418],
+    hat: [239, 316],
+    neck: [240, 534],
+    headTiltDeg: 0,
+  },
+  white: {
+    leftEye: [168, 454],
+    rightEye: [256, 452],
+    hat: [212, 360],
+    neck: [214, 558],
+    headTiltDeg: -1,
+  },
+  black: {
+    leftEye: [172, 420],
+    rightEye: [268, 420],
+    hat: [220, 320],
+    neck: [220, 536],
+    headTiltDeg: 0,
+  },
+};
+
+export const KITTEN_SLEEPING_ANCHORS: Record<CatBreedId, SleepingPoseAnchor> = {
+  tabby: {
+    leftEye: [178, 440],
+    rightEye: [286, 440],
+    hat: [232, 318],
+    neck: [232, 552],
+    headTiltDeg: 0,
+  },
+  orange: {
+    leftEye: [184, 438],
+    rightEye: [292, 436],
+    hat: [238, 320],
+    neck: [238, 552],
+    headTiltDeg: -1,
+  },
+  calico: {
+    leftEye: [184, 440],
+    rightEye: [296, 438],
+    hat: [240, 316],
+    neck: [240, 552],
+    headTiltDeg: -1,
+  },
+  tortoiseshell: {
+    leftEye: [186, 446],
+    rightEye: [294, 442],
+    hat: [240, 328],
+    neck: [240, 556],
+    headTiltDeg: -2,
+  },
+  tuxedo: {
+    leftEye: [192, 446],
+    rightEye: [296, 444],
+    hat: [244, 324],
+    neck: [244, 556],
+    headTiltDeg: -1,
+  },
+  white: {
+    leftEye: [172, 424],
+    rightEye: [266, 422],
+    hat: [219, 312],
+    neck: [220, 548],
+    headTiltDeg: -1,
+  },
+  black: {
+    leftEye: [184, 440],
+    rightEye: [288, 438],
+    hat: [236, 328],
+    neck: [236, 554],
+    headTiltDeg: -1,
+  },
+};
+
 export function getCatAnchor(breed: CatBreedId, isKitten = false): CatAnchor {
   return isKitten ? KITTEN_ANCHORS[breed] : CAT_ANCHORS[breed];
+}
+
+export function getCatPoseAnchor(
+  breed: CatBreedId,
+  isKitten = false,
+  pose: CatPose = 'idle',
+): CatAnchor {
+  const base = getCatAnchor(breed, isKitten);
+  if (pose !== 'sleeping') return base;
+  const sleeping = isKitten
+    ? KITTEN_SLEEPING_ANCHORS[breed]
+    : SLEEPING_ANCHORS[breed];
+  return {
+    ...base,
+    ...sleeping,
+  };
 }

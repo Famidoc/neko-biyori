@@ -193,6 +193,12 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
           const S = 768;
           ctx.clearRect(0, 0, S, S);
 
+          if (st.pose === 'sleeping' || st.isSleeping) {
+            ctx.drawImage(img, 0, 0, S, S);
+            rafId = requestAnimationFrame(renderFrame);
+            return;
+          }
+
           const anchor = getCatAnchor(st.breed, st.isKitten);
           const tSec = now / 1000;
           const headMidX = (anchor.leftEye[0] + anchor.rightEye[0]) / 2;

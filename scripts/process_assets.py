@@ -28,7 +28,12 @@ def find_raw(folder: Path, stem: str) -> Path | None:
     return None
 
 
-def remove_green_screen(img: Image.Image, green_bias_thresh: float = 24.0, dist_thresh: float = 95.0) -> Image.Image:
+def remove_green_screen(
+    img: Image.Image,
+    green_bias_thresh: float = 24.0,
+    dist_thresh: float = 95.0,
+    remove_enclosed_green: bool = False,
+) -> Image.Image:
     """
     Flood-fill green screen removal from the 4 outer edges so internal green
     pixels (like succulents inside a pot) are never touched.
@@ -76,6 +81,9 @@ def remove_green_screen(img: Image.Image, green_bias_thresh: float = 24.0, dist_
                 if is_bg_cand[ny, nx]:
                     visited[ny, nx] = True
                     q.append((ny, nx))
+
+    if remove_enclosed_green:
+        visited |= (green_excess > 34.0) & (dist < 135.0)
 
     alpha = np.where(visited, 0.0, 255.0).astype(np.float32)
 
@@ -370,6 +378,47 @@ def synthesize_white_idle(calico_idle: Image.Image) -> Image.Image:
     arr[:, :, 2][is_iris] = np.clip(lum[is_iris] * 1.22 + 42.0, 0, 252)
 
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+
+
+def synthesize_white_kitten_sleeping(adult_white: Image.Image) -> Image.Image:
+    """
+    Derive pure white baby kitten sleeping sprite from the standardized adult white
+    sleeping sprite via a smooth continuous inverse-bilinear warp:
+    - Compacts the body/tail behind the neck horizontally (~0.78x)
+    - Enlarges the baby head/ears vertically (~1.14x) with zero seams
+    - Re-standardizes onto the 768x768 canvas so kitten proportions align with other breeds
+    """
+    arr = np.array(adult_white.convert("RGBA"), dtype=np.float32)
+    h, w, _ = arr.shape
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+
+    # Smooth horizontal body compaction behind the neck (x > 370)
+    t_body = np.clip((xx - 340.0) / 60.0, 0.0, 1.0)
+    w_body = 0.5 - 0.5 * np.cos(np.pi * t_body)
+    sx = xx + w_body * ((xx - 370.0) * (1.0 / 0.78 - 1.0))
+
+    # Smooth vertical head/ears enlargement (x < 390, y < 540)
+    wx = 0.5 + 0.5 * np.cos(np.pi * np.clip((xx - 350.0) / 70.0, 0.0, 1.0))
+    wy = 0.5 + 0.5 * np.cos(np.pi * np.clip((yy - 500.0) / 80.0, 0.0, 1.0))
+    sy = yy + wx * wy * ((540.0 - yy) * (1.0 - 1.0 / 1.14))
+
+    sx = np.clip(sx, 0.0, w - 1.001)
+    sy = np.clip(sy, 0.0, h - 1.001)
+    x0 = np.floor(sx).astype(np.int32)
+    y0 = np.floor(sy).astype(np.int32)
+    x1 = np.minimum(x0 + 1, w - 1)
+    y1 = np.minimum(y0 + 1, h - 1)
+    fx = (sx - x0)[:, :, None]
+    fy = (sy - y0)[:, :, None]
+
+    warped = (
+        arr[y0, x0] * (1.0 - fx) * (1.0 - fy)
+        + arr[y0, x1] * fx * (1.0 - fy)
+        + arr[y1, x0] * (1.0 - fx) * fy
+        + arr[y1, x1] * fx * fy
+    )
+    warped_img = Image.fromarray(np.clip(warped, 0, 255).astype(np.uint8))
+    return standardize_canvas(warped_img, canvas_size=768, bottom_pad=48, side_pad=64, top_pad=48)
 
 
 def detect_eyes(rgba: Image.Image) -> tuple[tuple[int, int], tuple[int, int]]:
@@ -694,7 +743,12 @@ def build_kittens(check_sheet_path: Path | None = None) -> list[Path]:
 
         for pose in ("happy", "eating", "sleeping", "playful"):
             out_path = out_dir / f"{pose}.webp"
-            if pose == "happy":
+            if raw_pose := find_raw(RAW_DIR / "cats", f"kitten_{breed}_{pose}"):
+                rgba_pose = remove_green_screen(Image.open(raw_pose), remove_enclosed_green=True)
+                pose_img = standardize_canvas(rgba_pose, canvas_size=768, bottom_pad=48, side_pad=64, top_pad=48)
+            elif pose == "sleeping" and breed == "white" and (OUT_CATS / "white" / "sleeping.webp").exists():
+                pose_img = synthesize_white_kitten_sleeping(Image.open(OUT_CATS / "white" / "sleeping.webp"))
+            elif pose == "happy":
                 pose_img = paint_closed_eyes(std, le, re, happy=True, breed=breed, eye_scale=1.55)
                 pose_img = add_blush(pose_img, le, re, intensity=1.0)
             elif pose == "sleeping":
@@ -798,17 +852,50 @@ def verify_outputs(paths: list[Path]) -> None:
     print(f"All {len(paths)} assets verified cleanly!")
 
 
+def build_sleeping() -> list[Path]:
+    """Process all 14 raw sleeping sprites (7 adult + 7 kitten) into WebP."""
+    generated: list[Path] = []
+    for breed in BREEDS:
+        raw_adult = find_raw(RAW_DIR / "cats", f"{breed}_sleeping")
+        if not raw_adult:
+            raise FileNotFoundError(f"Missing raw adult sleeping sprite: {breed}_sleeping")
+        rgba_adult = remove_green_screen(Image.open(raw_adult), remove_enclosed_green=True)
+        std_adult = standardize_canvas(rgba_adult, canvas_size=768, bottom_pad=48, side_pad=64, top_pad=48)
+        out_adult = OUT_CATS / breed / "sleeping.webp"
+        out_adult.parent.mkdir(parents=True, exist_ok=True)
+        std_adult.save(out_adult, "WEBP", quality=88, method=4)
+        generated.append(out_adult)
+
+        raw_kitten = find_raw(RAW_DIR / "cats", f"kitten_{breed}_sleeping")
+        if raw_kitten:
+            rgba_kitten = remove_green_screen(Image.open(raw_kitten), remove_enclosed_green=True)
+            std_kitten = standardize_canvas(rgba_kitten, canvas_size=768, bottom_pad=48, side_pad=64, top_pad=48)
+        elif breed == "white":
+            std_kitten = synthesize_white_kitten_sleeping(std_adult)
+        else:
+            raise FileNotFoundError(f"Missing raw kitten sleeping sprite: kitten_{breed}_sleeping")
+        out_kitten = OUT_CATS / breed / "kitten" / "sleeping.webp"
+        out_kitten.parent.mkdir(parents=True, exist_ok=True)
+        std_kitten.save(out_kitten, "WEBP", quality=88, method=4)
+        generated.append(out_kitten)
+    return generated
+
+
 def main() -> None:
     import sys
 
     args = sys.argv[1:]
     rooms_only = "--rooms-only" in args
     kittens_only = "--kittens-only" in args
+    sleeping_only = "--sleeping-only" in args
     sheet_arg = next((a.split("=", 1)[1] for a in args if a.startswith("--sheet=")), None)
     sheet_path = Path(sheet_arg) if sheet_arg else None
 
     all_paths: list[Path] = []
-    if kittens_only:
+    if sleeping_only:
+        print("Building 14 sleeping sprites (7 adult + 7 kitten)...")
+        all_paths.extend(build_sleeping())
+    elif kittens_only:
         print("Building 7 kitten breeds x 5 poses...")
         all_paths.extend(build_kittens(check_sheet_path=sheet_path))
     elif rooms_only:

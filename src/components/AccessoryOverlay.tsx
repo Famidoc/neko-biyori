@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { getCatAnchor } from '../data/catAnchors';
+import { getCatPoseAnchor } from '../data/catAnchors';
 import type { CatBreedId, CatPose } from '../data/types';
 
 interface AccessoryOverlayProps {
@@ -710,7 +710,7 @@ export const AccessoryOverlay: React.FC<AccessoryOverlayProps> = ({
   isKitten = false,
 }) => {
   const uid = useId().replace(/:/g, '');
-  const anchor = getCatAnchor(breed, isKitten);
+  const anchor = getCatPoseAnchor(breed, isKitten, pose);
   const [nx, ny] = anchor.neck;
   const [hx, hy] = anchor.hat;
   const [lx, ly] = anchor.leftEye;
@@ -731,13 +731,11 @@ export const AccessoryOverlay: React.FC<AccessoryOverlayProps> = ({
 
   // Match exact Pillow pose transforms in SVG CW coordinates (Pillow rotates CCW, SVG rotates CW)
   const poseTransform =
-    pose === 'sleeping'
-      ? 'translate(0, 69) scale(1, 0.91)'
-      : pose === 'eating'
-        ? 'rotate(-3.2, 384, 700)'
-        : pose === 'playful'
-          ? 'translate(0, -14) rotate(3.8, 384, 680)'
-          : '';
+    pose === 'eating'
+      ? 'rotate(-3.2, 384, 700)'
+      : pose === 'playful'
+        ? 'translate(0, -14) rotate(3.8, 384, 680)'
+        : '';
 
   const neckIds = ['cape-cloak', 'knit-scarf', 'red-bandana', 'gold-bell', 'bow-tie'];
   const headIds = [
@@ -762,7 +760,10 @@ export const AccessoryOverlay: React.FC<AccessoryOverlayProps> = ({
         {neckIds
           .filter((id) => equipped.includes(id))
           .map((id) => (
-            <g key={id} transform={`translate(${nx}, ${ny})`}>
+            <g
+              key={id}
+              transform={`translate(${nx}, ${ny})${pose === 'sleeping' ? ' scale(0.86)' : ''}`}
+            >
               {renderAccessoryArtwork(id, uid)}
             </g>
           ))}

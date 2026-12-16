@@ -833,6 +833,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
             recordIncomingVisitLog(prev, {
               id: logKey,
               visitorName: v.visitorName,
+              visitorHouseCode: v.visitorHouseCode,
               catName: v.cat.name,
               catBreed: v.cat.breed,
               visitedAt: v.enteredAt || now,

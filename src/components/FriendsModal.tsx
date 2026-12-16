@@ -102,6 +102,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     text: string;
   } | null>(null);
   const [checkingGuestbook, setCheckingGuestbook] = useState(false);
+  const [visitingGuestCode, setVisitingGuestCode] = useState<string | null>(null);
   const [guestbookStatus, setGuestbookStatus] = useState<{
     tone: 'ok' | 'info' | 'warn';
     text: string;
@@ -121,6 +122,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   useEffect(() => {
     if (!open) {
       wasOpenRef.current = false;
+      setVisitingGuestCode(null);
       return;
     }
     if (!wasOpenRef.current) {
@@ -136,6 +138,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       setProfileStatus(null);
       setSavedJustNow(false);
       setGuestbookStatus(null);
+      setVisitingGuestCode(null);
     }
   }, [open, initialTab, save.ownerNickname, save.houseGreeting, save.housePublic, save.houseCode]);
 
@@ -332,6 +335,36 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       }
     } finally {
       setCheckingGuestbook(false);
+    }
+  };
+
+  const handleReturnVisit = async (rawCode: string) => {
+    if (visitingBusy || visitingGuestCode !== null) return;
+    const code = rawCode.trim().toUpperCase();
+    if (!code) return;
+    if (save.houseCode && code === save.houseCode.trim().toUpperCase()) {
+      setGuestbookStatus({
+        tone: 'info',
+        text: '這是你自己的小屋門牌喔！',
+      });
+      return;
+    }
+    setVisitingGuestCode(code);
+    setGuestbookStatus(null);
+    try {
+      const res = await onVisitByInput(code);
+      if (res.ok) {
+        onClose();
+      } else {
+        setGuestbookStatus({
+          tone: 'warn',
+          text:
+            res.error ||
+            `無法回訪 ${code}，對方可能尚未公開雲端名片或已更換門牌。`,
+        });
+      }
+    } finally {
+      setVisitingGuestCode(null);
     }
   };
 
@@ -786,7 +819,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-[#7B624F]">
-                朋友透過雲端門牌拜訪並留下貓掌印時，會自動收錄在這裡並領取伴手禮小魚乾。
+                朋友透過雲端門牌拜訪並留下貓掌印時，會自動收錄在這裡並領取伴手禮小魚乾，點擊門牌碼即可直接回訪喔！
               </p>
               {isFirebaseConfigured && save.houseCode && (
                 <button
@@ -830,6 +863,16 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                 {guestbookList.map((entry) => {
                   const d = new Date(entry.createdAt);
                   const timeStr = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                  const normalizedVisitorCode = entry.visitorHouseCode?.trim().toUpperCase();
+                  const isSelfCode = Boolean(
+                    normalizedVisitorCode &&
+                      save.houseCode &&
+                      normalizedVisitorCode === save.houseCode.trim().toUpperCase(),
+                  );
+                  const canReturnVisit = Boolean(
+                    normalizedVisitorCode && normalizedVisitorCode !== 'NEKO-CARD' && !isSelfCode,
+                  );
+                  const isKnockingThis = visitingGuestCode === normalizedVisitorCode;
                   return (
                     <div
                       key={entry.id}
@@ -849,10 +892,30 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                                 🐾 帶 {entry.visitorCat.name}（{BREEDS[entry.visitorCat.breed].name}）來訪
                               </span>
                             )}
-                            {entry.visitorHouseCode && (
-                              <span className="rounded-full bg-[#F3E7D8] px-2 py-0.5 font-mono text-[10px] font-bold text-[#7B624F]">
-                                {entry.visitorHouseCode}
-                              </span>
+                            {canReturnVisit && normalizedVisitorCode ? (
+                              <button
+                                type="button"
+                                disabled={visitingBusy || visitingGuestCode !== null}
+                                onClick={() => void handleReturnVisit(normalizedVisitorCode)}
+                                title={`點擊門牌回訪 ${entry.visitorName} 的小屋`}
+                                aria-label={`點擊門牌 ${normalizedVisitorCode} 回訪 ${entry.visitorName} 的小屋`}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E6C399] bg-[#FFF3DC] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#9C5722] transition hover:border-[#D97B34] hover:bg-[#D97B34] hover:text-white active:scale-95 disabled:opacity-60"
+                              >
+                                {isKnockingThis ? (
+                                  <RefreshCw className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <DoorOpen className="h-3 w-3" />
+                                )}
+                                <span>{normalizedVisitorCode}</span>
+                                <span>{isKnockingThis ? '敲門中...' : '回訪'}</span>
+                              </button>
+                            ) : (
+                              normalizedVisitorCode && (
+                                <span className="rounded-full bg-[#F3E7D8] px-2 py-0.5 font-mono text-[10px] font-bold text-[#7B624F]">
+                                  {normalizedVisitorCode}
+                                  {isSelfCode ? '（我的小屋）' : ''}
+                                </span>
+                              )
                             )}
                             <span className="text-[11px] text-[#9A816C]">{timeStr}</span>
                           </div>

@@ -526,6 +526,7 @@ export function recordIncomingVisitLog(
   map.set(log.id, {
     ...prev,
     ...log,
+    visitorHouseCode: log.visitorHouseCode ?? prev?.visitorHouseCode,
     message: log.message ?? prev?.message,
   });
   const nextLogs = Array.from(map.values())
@@ -575,6 +576,7 @@ export function ingestIncomingGuestbook(
       visitLogMap.set(logId, {
         id: logId,
         visitorName: entry.visitorName,
+        visitorHouseCode: entry.visitorHouseCode,
         catName: entry.visitorCat.name,
         catBreed: entry.visitorCat.breed,
         visitedAt: entry.createdAt || nowMs,

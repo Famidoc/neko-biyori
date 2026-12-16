@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { BREED_LIST } from '../../data/breeds';
 import { clampFloorBottomPct, ROOM_SPOTS } from '../../data/catBehaviors';
-import { CAT_ANCHORS, getCatAnchor, KITTEN_ANCHORS } from '../../data/catAnchors';
+import {
+  CAT_ANCHORS,
+  getCatAnchor,
+  getCatPoseAnchor,
+  KITTEN_ANCHORS,
+  KITTEN_SLEEPING_ANCHORS,
+  SLEEPING_ANCHORS,
+} from '../../data/catAnchors';
 import { getCatGrowthInfo, getCatSpritePath } from '../../data/growth';
 import { getIntimacyInfo, STARLIGHT_CROWN_ID } from '../../data/intimacy';
 import { getRoomImagePath } from '../../data/rooms';
@@ -76,10 +84,11 @@ describe('Neko Biyori Core Engine', () => {
     expect(aged.stats.cleanliness).toBeGreaterThanOrEqual(MIN_STAT_FLOOR);
     expect(aged.stats.energy).toBeGreaterThanOrEqual(15);
 
-    // With cardboard box placed & low mood, triggers cute hiding-box state (never sick or dead)
+    // With cardboard box placed & low mood, triggers cute hiding-box state (peeks visibly with idle pose)
     const display = resolveCatDisplayState(aged, 'afternoon', true, null, t72h, true);
     expect(display.moodStatus).toBe('hiding-box');
     expect(display.isHidingInBox).toBe(true);
+    expect(display.pose).toBe('idle');
 
     // Feeding premium puree restores mood immediately
     const agedSave = { ...s1, cats: [aged], fishCoins: 50 };
@@ -794,12 +803,14 @@ describe('Neko Biyori Core Engine', () => {
     const logged = recordIncomingVisitLog(save, {
       id: 'live-sess1-100',
       visitorName: '小晴',
+      visitorHouseCode: 'NEKO-LEAF',
       catName: '棉花糖',
       catBreed: 'white',
       visitedAt: t0 + 5000,
     });
     expect(logged.visitLogs).toHaveLength(1);
     expect(logged.visitLogs?.[0].catName).toBe('棉花糖');
+    expect(logged.visitLogs?.[0].visitorHouseCode).toBe('NEKO-LEAF');
 
     const withGuest = ingestIncomingGuestbook(
       logged,
@@ -829,9 +840,30 @@ describe('Neko Biyori Core Engine', () => {
     expect(withGuest.save.visitLogs).toHaveLength(2);
     expect(withGuest.save.visitLogs?.[0].catName).toBe('碰柑');
     expect(withGuest.save.visitLogs?.[0].visitorName).toBe('阿橘家');
+    expect(withGuest.save.visitLogs?.[0].visitorHouseCode).toBe('NEKO-TWRT');
 
     const merged = mergeSaveData(save, withGuest.save);
     expect(merged.visitLogs).toHaveLength(2);
     expect(merged.guestbook).toHaveLength(1);
+  });
+
+  it('provides loaf-sleeping pose anchors lower than sitting anchors for all 7 adult and kitten breeds', () => {
+    for (const { id: breed } of BREED_LIST) {
+      expect(SLEEPING_ANCHORS[breed]).toBeDefined();
+      expect(KITTEN_SLEEPING_ANCHORS[breed]).toBeDefined();
+
+      for (const isKitten of [false, true]) {
+        const sitting = getCatAnchor(breed, isKitten);
+        const idlePose = getCatPoseAnchor(breed, isKitten, 'idle');
+        const sleeping = getCatPoseAnchor(breed, isKitten, 'sleeping');
+
+        expect(idlePose).toBe(sitting);
+        expect(sleeping.hat[1]).toBeGreaterThan(sitting.hat[1]);
+        expect(sleeping.leftEye[1]).toBeGreaterThan(sitting.leftEye[1]);
+        expect(sleeping.rightEye[1]).toBeGreaterThan(sitting.rightEye[1]);
+        expect(sleeping.neck[1]).toBeGreaterThan(sitting.neck[1]);
+        expect(sleeping.tailSide).toBe(sitting.tailSide);
+      }
+    }
   });
 });

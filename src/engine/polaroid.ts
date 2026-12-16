@@ -1,5 +1,5 @@
 import { BREEDS } from '../data/breeds';
-import { getCatAnchor } from '../data/catAnchors';
+import { getCatPoseAnchor } from '../data/catAnchors';
 import { getCatGrowthInfo, getCatSpritePath } from '../data/growth';
 import { DEFAULT_ROOM_ID, getRoomImagePath } from '../data/rooms';
 import type {
@@ -88,7 +88,7 @@ function drawAccessoryOnCanvas(
   size: number,
   isKitten = false,
 ): void {
-  const anchor = getCatAnchor(breed, isKitten);
+  const anchor = getCatPoseAnchor(breed, isKitten, pose);
   const s = size / 768;
   const [nx, ny] = anchor.neck;
   const [hx, hy] = anchor.hat;
@@ -101,10 +101,7 @@ function drawAccessoryOnCanvas(
   ctx.save();
   ctx.translate(-size / 2, -size / 2);
   ctx.scale(s, s);
-  if (pose === 'sleeping') {
-    ctx.translate(0, 69);
-    ctx.scale(1, 0.91);
-  } else if (pose === 'eating') {
+  if (pose === 'eating') {
     ctx.translate(384, 700);
     ctx.rotate((-3.2 * Math.PI) / 180);
     ctx.translate(-384, -700);
@@ -119,6 +116,7 @@ function drawAccessoryOnCanvas(
 
   if (accId === 'red-bandana') {
     ctx.translate(nx, ny);
+    if (pose === 'sleeping') ctx.scale(0.86, 0.86);
     ctx.fillStyle = '#D4463E';
     ctx.strokeStyle = '#4E342E';
     ctx.lineWidth = 4.5;
@@ -132,6 +130,7 @@ function drawAccessoryOnCanvas(
     ctx.stroke();
   } else if (accId === 'gold-bell') {
     ctx.translate(nx, ny);
+    if (pose === 'sleeping') ctx.scale(0.86, 0.86);
     ctx.strokeStyle = '#7B2E26';
     ctx.lineWidth = 15;
     ctx.beginPath();
@@ -146,7 +145,9 @@ function drawAccessoryOnCanvas(
     ctx.fill();
     ctx.stroke();
   } else if (accId === 'bow-tie') {
-    ctx.translate(nx, ny + 10);
+    ctx.translate(nx, ny);
+    if (pose === 'sleeping') ctx.scale(0.86, 0.86);
+    ctx.translate(0, 10);
     ctx.fillStyle = '#6395C2';
     ctx.strokeStyle = '#4E342E';
     ctx.lineWidth = 4.2;
@@ -167,6 +168,7 @@ function drawAccessoryOnCanvas(
     ctx.stroke();
   } else if (accId === 'knit-scarf') {
     ctx.translate(nx, ny);
+    if (pose === 'sleeping') ctx.scale(0.86, 0.86);
     ctx.fillStyle = '#EFE2CE';
     ctx.strokeStyle = '#4E342E';
     ctx.lineWidth = 4.5;
@@ -180,6 +182,7 @@ function drawAccessoryOnCanvas(
     ctx.stroke();
   } else if (accId === 'cape-cloak') {
     ctx.translate(nx, ny);
+    if (pose === 'sleeping') ctx.scale(0.86, 0.86);
     ctx.fillStyle = '#C93D36';
     ctx.strokeStyle = '#4E342E';
     ctx.lineWidth = 4.5;
@@ -547,7 +550,7 @@ async function drawSnapshotCatToPolaroid(
     });
   }
 
-  const anchor = getCatAnchor(snap.cat.breed, isKitten);
+  const anchor = getCatPoseAnchor(snap.cat.breed, isKitten, snap.pose);
   if (snap.hasNightEyes && anchor) {
     const s = catSize / 768;
     ctx.fillStyle = '#FFE066';

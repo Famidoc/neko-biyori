@@ -140,7 +140,7 @@ export function resolveCatDisplayState(
       quote = '「喵哈哈！剛剛那一撲是不是超帥氣！」';
     }
   } else if (cat.stats.mood <= 25 && hasBoxPlaced) {
-    pose = 'sleeping';
+    pose = 'idle';
     moodStatus = 'hiding-box';
     isHidingInBox = true;
     statusLabel = '躲在紙箱裡探頭看你';

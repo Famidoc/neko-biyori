@@ -157,6 +157,7 @@ export interface LiveVisitorPresence {
 export interface VisitLogEntry {
   id: string;
   visitorName: string;
+  visitorHouseCode?: string;
   catName: string;
   catBreed: CatBreedId;
   visitedAt: number;

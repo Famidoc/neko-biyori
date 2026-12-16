@@ -377,6 +377,7 @@ export function App() {
       return {
         id: `gb-${gbWithCat.id}`,
         visitorName: gbWithCat.visitorName,
+        visitorHouseCode: gbWithCat.visitorHouseCode,
         catName: gbWithCat.visitorCat.name,
         catBreed: gbWithCat.visitorCat.breed,
         visitedAt: gbWithCat.createdAt,
@@ -777,6 +778,28 @@ export function App() {
                       })()}{' '}
                       來訪過
                     </button>
+                    {(() => {
+                      const code = latestVisitLog.visitorHouseCode?.trim().toUpperCase();
+                      const myCode = store.save.houseCode?.trim().toUpperCase();
+                      if (!code || code === 'NEKO-CARD' || (myCode && code === myCode)) {
+                        return null;
+                      }
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playPop();
+                            void store.handleVisitByInput(code).then((res) => {
+                              if (!res.ok && res.error) store.showToast(res.error);
+                            });
+                          }}
+                          title={`回訪 ${latestVisitLog.visitorName} 的小屋（${code}）`}
+                          className="shrink-0 rounded-full bg-[#D97B34] px-2 py-0.5 text-[10px] font-bold text-white transition hover:bg-[#C36823]"
+                        >
+                          🚪 回訪
+                        </button>
+                      );
+                    })()}
                     <button
                       type="button"
                       onClick={() => setDismissedVisitLogId(latestVisitLog.id)}

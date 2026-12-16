@@ -1067,7 +1067,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     ) {
       return 'happy';
     }
-    if (microAction === 'yawn') return 'sleeping';
+    if (microAction === 'yawn') return 'happy';
     return displayState.pose;
   }, [displayState, microAction]);
 
@@ -1880,7 +1880,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                   : comp.cat.name}
             </span>
             <div
-              className="relative aspect-square w-full"
+              className={`relative aspect-square w-full ${
+                comp.pose === 'sleeping' && !particlesPaused ? 'nb-cat-breathe-sleep' : ''
+              }`}
               style={{
                 transform: comp.facingRight ? 'scaleX(-1)' : 'scaleX(1)',
                 filter: 'drop-shadow(0 4px 6px rgba(58, 38, 22, 0.16))',
@@ -1976,7 +1978,11 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         >
           {/* Speech / feedback bubble (clamped so it never clips off left/right viewport edges) */}
           <div
-            className={`pointer-events-none absolute -top-11 z-30 w-max max-w-[240px] sm:-top-12 sm:max-w-[320px] ${
+            className={`pointer-events-none absolute z-30 w-max max-w-[240px] sm:max-w-[320px] ${
+              effectivePose === 'sleeping' && !isInsideBox
+                ? 'top-[14%] sm:top-[12%]'
+                : '-top-11 sm:-top-12'
+            } ${
               renderCatPos.xPct < 30
                 ? 'left-0 translate-x-0'
                 : renderCatPos.xPct > 70
@@ -1993,7 +1999,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           {moodBadge && (
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute -top-3 right-[12%] z-30 rounded-full border border-[#EADBC8] bg-[#FFFDF9]/95 px-2 py-0.5 text-xs font-bold text-[#B85E18] shadow-sm ${
+              className={`pointer-events-none absolute right-[12%] z-30 rounded-full border border-[#EADBC8] bg-[#FFFDF9]/95 px-2 py-0.5 text-xs font-bold text-[#B85E18] shadow-sm ${
+                effectivePose === 'sleeping' && !isInsideBox ? 'top-[24%]' : '-top-3'
+              } ${
                 moodBadge === 'Zzz' && !particlesPaused ? 'nb-zzz-float' : ''
               }`}
             >
@@ -2084,7 +2092,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               className={`pointer-events-none absolute bottom-[5.2%] left-1/2 -z-10 -translate-x-1/2 rounded-full bg-[#3A2414]/35 blur-[4px] transition-all duration-300 ${
                 microAction === 'jumping' || microAction === 'highfive'
                   ? 'h-2.5 w-[38%] opacity-45'
-                  : 'h-3.5 w-[56%] opacity-85'
+                  : effectivePose === 'sleeping'
+                    ? 'h-3.5 w-[68%] opacity-85'
+                    : 'h-3.5 w-[56%] opacity-85'
               }`}
             />
           )}
@@ -2144,7 +2154,11 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               <button
                 type="button"
                 aria-label="摸摸貓咪頭頂與下巴"
-                className="pointer-events-auto absolute top-[12%] left-[24%] h-[28%] w-[44%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
+                className={`pointer-events-auto absolute cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing ${
+                  effectivePose === 'sleeping'
+                    ? 'top-[34%] left-[20%] h-[32%] w-[44%]'
+                    : 'top-[12%] left-[24%] h-[28%] w-[44%]'
+                }`}
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   isPointerDownRef.current = true;
@@ -2166,7 +2180,11 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               <button
                 type="button"
                 aria-label="輕撫貓咪背部"
-                className="pointer-events-auto absolute top-[38%] left-[44%] h-[34%] w-[36%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
+                className={`pointer-events-auto absolute cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing ${
+                  effectivePose === 'sleeping'
+                    ? 'top-[44%] left-[48%] h-[36%] w-[36%]'
+                    : 'top-[38%] left-[44%] h-[34%] w-[36%]'
+                }`}
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   isPointerDownRef.current = true;
@@ -2188,7 +2206,11 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               <button
                 type="button"
                 aria-label="摸摸貓咪肚子"
-                className="pointer-events-auto absolute top-[46%] left-[24%] h-[30%] w-[26%] cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing"
+                className={`pointer-events-auto absolute cursor-grab rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#D97B34] active:cursor-grabbing ${
+                  effectivePose === 'sleeping'
+                    ? 'top-[62%] left-[22%] h-[26%] w-[32%]'
+                    : 'top-[46%] left-[24%] h-[30%] w-[26%]'
+                }`}
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   isPointerDownRef.current = true;
