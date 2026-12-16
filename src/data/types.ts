@@ -164,6 +164,13 @@ export interface VisitLogEntry {
   message?: string;
 }
 
+export interface HouseVisitStats {
+  todayDate: string; // YYYY-MM-DD (UTC+8 Taipei time)
+  todayCount: number;
+  totalCount: number;
+  updatedAt: number;
+}
+
 export interface VisitProgress {
   dateKey: string;
   visitedKeys: string[];

@@ -4,6 +4,7 @@ import type {
   CatRecord,
   DiaryEntry,
   GuestbookEntry,
+  HouseVisitStats,
   PublicCatSnapshot,
   PublicHouseSnapshot,
   RoomThemeId,
@@ -17,6 +18,7 @@ import { getLocalDateKey } from './dailyGoals';
 
 export const MAX_DAILY_VISIT_REWARDS = 3;
 export const VISIT_GIFT_FISH = 5;
+export const VISIT_COUNT_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes per house
 
 const HOUSE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -713,4 +715,101 @@ export function updateHouseProfile(
       patch.houseCode !== undefined ? patch.houseCode.trim().toUpperCase() : save.houseCode,
     lastUpdatedAt: nowMs,
   };
+}
+
+/**
+ * Compute YYYY-MM-DD in fixed UTC+8 (Asia/Taipei) so all visitors share the same calendar day boundary.
+ */
+export function getTaipeiDateKey(nowMs: number = Date.now()): string {
+  const shifted = new Date(nowMs + 8 * 60 * 60 * 1000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function computeNextHouseVisitStats(
+  prev: HouseVisitStats | null,
+  nowMs: number = Date.now(),
+): HouseVisitStats {
+  const today = getTaipeiDateKey(nowMs);
+  if (!prev) {
+    return {
+      todayDate: today,
+      todayCount: 1,
+      totalCount: 1,
+      updatedAt: nowMs,
+    };
+  }
+
+  const prevTotal = Math.max(0, Math.floor(prev.totalCount || 0));
+  const prevToday = Math.max(0, Math.floor(prev.todayCount || 0));
+  const prevDate =
+    typeof prev.todayDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(prev.todayDate)
+      ? prev.todayDate
+      : today;
+
+  if (today > prevDate) {
+    return {
+      todayDate: today,
+      todayCount: 1,
+      totalCount: prevTotal + 1,
+      updatedAt: nowMs,
+    };
+  }
+
+  return {
+    todayDate: prevDate,
+    todayCount: prevToday + 1,
+    totalCount: prevTotal + 1,
+    updatedAt: nowMs,
+  };
+}
+
+export function resolveEffectiveVisitStats(
+  stats: HouseVisitStats | null,
+  nowMs: number = Date.now(),
+): { todayCount: number; totalCount: number } {
+  if (!stats) {
+    return { todayCount: 0, totalCount: 0 };
+  }
+  const today = getTaipeiDateKey(nowMs);
+  return {
+    todayCount:
+      stats.todayDate === today ? Math.max(0, Math.floor(stats.todayCount || 0)) : 0,
+    totalCount: Math.max(0, Math.floor(stats.totalCount || 0)),
+  };
+}
+
+export function shouldCountHouseVisit(
+  houseCode: string,
+  cooldownMap: Record<string, number>,
+  nowMs: number = Date.now(),
+  cooldownMs: number = VISIT_COUNT_COOLDOWN_MS,
+): boolean {
+  const code = houseCode.trim().toUpperCase();
+  if (!code || code === 'NEKO-CARD') return false;
+  const lastAt = cooldownMap[code];
+  if (typeof lastAt === 'number' && nowMs - lastAt < cooldownMs) {
+    return false;
+  }
+  return true;
+}
+
+export function markHouseVisitCounted(
+  houseCode: string,
+  cooldownMap: Record<string, number>,
+  nowMs: number = Date.now(),
+): Record<string, number> {
+  const code = houseCode.trim().toUpperCase();
+  const next: Record<string, number> = {};
+  for (const [key, ts] of Object.entries(cooldownMap)) {
+    if (typeof ts === 'number' && nowMs - ts < 24 * 60 * 60 * 1000) {
+      next[key] = ts;
+    }
+  }
+  if (code && code !== 'NEKO-CARD') {
+    next[code] = nowMs;
+  }
+  return next;
 }

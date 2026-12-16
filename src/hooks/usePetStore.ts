@@ -7,6 +7,7 @@ import type {
   FurniturePlacement,
   GiftRecord,
   GuestbookEntry,
+  HouseVisitStats,
   LiveVisitorPresence,
   PetZone,
   PublicHouseSnapshot,
@@ -56,11 +57,14 @@ import {
   generateHouseCode,
   ingestIncomingGuestbook,
   isOwnHouse,
+  markHouseVisitCounted,
   normalizeCustomHouseCode,
   NPC_NEIGHBOR_HOUSES,
   recordIncomingVisitLog,
   recordOutgoingVisitReward,
   removeGuestbookEntry,
+  resolveEffectiveVisitStats,
+  shouldCountHouseVisit,
   updateHouseProfile,
   VISIT_GIFT_FISH,
 } from '../engine/social';
@@ -73,15 +77,18 @@ import {
   fetchPublicHouseByCode,
   isFirebaseConfigured,
   listRecentPublicHouses,
+  migrateHouseVisitStats,
   publishPublicHouse,
   pullSaveFromCloud,
   pushSaveToCloud,
+  recordHouseVisit,
   removeLiveVisitor,
   sendGuestbookBlessing,
   signInWithGoogle,
   signOutGoogle,
   subscribeAuth,
   subscribeCloudSave,
+  subscribeHouseVisitStats,
   subscribeIncomingGuestbook,
   subscribeLiveVisitors,
   upsertLiveVisitor,
@@ -120,6 +127,37 @@ export interface ForceSyncResult {
   error?: string;
 }
 
+const VISIT_COOLDOWN_STORAGE_KEY = 'neko_biyori_visit_cooldown_v1';
+let memoryVisitCooldownMap: Record<string, number> = {};
+
+function loadVisitCooldownMap(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(VISIT_COOLDOWN_STORAGE_KEY);
+    if (!raw) return memoryVisitCooldownMap;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return memoryVisitCooldownMap;
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        clean[k] = v;
+      }
+    }
+    memoryVisitCooldownMap = clean;
+    return clean;
+  } catch {
+    return memoryVisitCooldownMap;
+  }
+}
+
+function saveVisitCooldownMap(map: Record<string, number>): void {
+  memoryVisitCooldownMap = map;
+  try {
+    window.localStorage.setItem(VISIT_COOLDOWN_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Fallback to memory map when storage is blocked
+  }
+}
+
 export function usePetStore(timeOfDay: TimeOfDay) {
   const [save, setSave] = useState<SaveData>(() => ensureDailyVisit(loadLocalSave()));
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -128,12 +166,16 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   const [unlockedGiftPopup, setUnlockedGiftPopup] = useState<GiftRecord | null>(null);
 
   const [user, setUser] = useState<User | null>(null);
+  const [authResolved, setAuthResolved] = useState(!isFirebaseConfigured);
   const [cloudHydratedUid, setCloudHydratedUid] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(
     isFirebaseConfigured ? 'idle' : 'offline-only',
   );
   const [syncError, setSyncError] = useState<string | null>(null);
   const [visitingHouse, setVisitingHouse] = useState<PublicHouseSnapshot | null>(null);
+  const [myHouseVisitStats, setMyHouseVisitStats] = useState<HouseVisitStats | null>(null);
+  const [visitingHouseVisitStats, setVisitingHouseVisitStats] =
+    useState<HouseVisitStats | null>(null);
   const [pendingUrlVisit, setPendingUrlVisit] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
@@ -155,6 +197,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
   );
   const seenVisitorLogIdsRef = useRef<Set<string>>(new Set());
+  const countingHouseRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -275,6 +318,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     if (!isFirebaseConfigured) return;
     return subscribeAuth((u) => {
       setUser(u);
+      setAuthResolved(true);
       if (!u) {
         setCloudHydratedUid(null);
         setSyncStatus('idle');
@@ -875,6 +919,79 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     [rawLiveVisitors, visitorPruneNow],
   );
 
+  // Real-time house visitor stats listeners (my house & currently visited cloud house)
+  useEffect(() => {
+    const myCode = save.houseCode?.trim().toUpperCase();
+    if (!isFirebaseConfigured || !myCode || myCode === 'NEKO-CARD') {
+      setMyHouseVisitStats(null);
+      return;
+    }
+    return subscribeHouseVisitStats(myCode, setMyHouseVisitStats);
+  }, [save.houseCode]);
+
+  useEffect(() => {
+    const targetCode = visitingHouse?.houseCode?.trim().toUpperCase();
+    if (
+      !isFirebaseConfigured ||
+      !visitingHouse ||
+      visitingHouse.isNpc ||
+      !targetCode ||
+      targetCode === 'NEKO-CARD'
+    ) {
+      setVisitingHouseVisitStats(null);
+      return;
+    }
+    return subscribeHouseVisitStats(targetCode, setVisitingHouseVisitStats);
+  }, [visitingHouse]);
+
+  // Record a house visit once per 30-min cooldown when visiting another player's cloud house (works even without login or adopted cat)
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authResolved || !visitingHouse) return;
+    if (visitingHouse.isNpc || !visitingHouse.houseCode || visitingHouse.houseCode === 'NEKO-CARD') {
+      return;
+    }
+    if (isOwnHouse(visitingHouse, save.houseCode, user?.uid)) return;
+
+    const targetCode = visitingHouse.houseCode.trim().toUpperCase();
+    const now = Date.now();
+    const cooldownMap = loadVisitCooldownMap();
+    if (
+      countingHouseRef.current.has(targetCode) ||
+      !shouldCountHouseVisit(targetCode, cooldownMap, now)
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    countingHouseRef.current.add(targetCode);
+    void recordHouseVisit(targetCode)
+      .then((res) => {
+        if (res.ok) {
+          saveVisitCooldownMap(markHouseVisitCounted(targetCode, loadVisitCooldownMap(), Date.now()));
+          if (!cancelled && res.stats) {
+            setVisitingHouseVisitStats(res.stats);
+          }
+        }
+      })
+      .finally(() => {
+        countingHouseRef.current.delete(targetCode);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authResolved, visitingHouse, save.houseCode, user?.uid]);
+
+  const myVisitCounts = useMemo(
+    () => resolveEffectiveVisitStats(myHouseVisitStats, nowMs),
+    [myHouseVisitStats, nowMs],
+  );
+
+  const visitingVisitCounts = useMemo(
+    () => resolveEffectiveVisitStats(visitingHouseVisitStats, nowMs),
+    [visitingHouseVisitStats, nowMs],
+  );
+
   // Visitor side: broadcast real-time presence while visiting an online neighbor's house, remove immediately on leave
   useEffect(() => {
     if (
@@ -1265,6 +1382,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
               cloudStatus = 'published';
               setCloudSocialError(null);
               if (prevHouseCode && nextHouseCode && prevHouseCode !== nextHouseCode) {
+                await migrateHouseVisitStats(prevHouseCode, nextHouseCode);
                 void deletePublicHouse(prevHouseCode);
               }
             }
@@ -1372,6 +1490,8 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     visitingHouse,
     pendingUrlVisit,
     liveVisitors,
+    myVisitCounts,
+    visitingVisitCounts,
     publicPlaza,
     plazaLoading,
     cloudSocialError,

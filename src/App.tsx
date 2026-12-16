@@ -832,7 +832,7 @@ export function App() {
             ))}
 
           {visitingHouse && (
-            <div className="flex justify-center">
+            <div className="flex flex-col items-center gap-1.5">
               <div className="pointer-events-auto flex w-max max-w-[92vw] items-center gap-2 rounded-full border border-[#D97B34]/60 bg-[#FFFDF9]/95 px-3.5 py-1.5 text-xs font-bold text-[#4A3728] shadow-xl backdrop-blur-md">
                 <span>
                   🏠 {store.activeCat ? `帶 ${store.activeCat.name} 串門子` : '正在串門子'}：
@@ -849,9 +849,48 @@ export function App() {
                   {store.save.cats.length === 0 ? '🐱 我也要領養貓咪！' : '回自己家'}
                 </button>
               </div>
+              {store.isFirebaseConfigured &&
+                !visitingHouse.isNpc &&
+                visitingHouse.houseCode &&
+                visitingHouse.houseCode !== 'NEKO-CARD' && (
+                  <div className="pointer-events-none flex w-max items-center gap-1.5 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 px-3 py-1 text-[11px] font-bold text-[#6B5340] shadow-md backdrop-blur-md">
+                    <span>🐾 光臨人次：</span>
+                    <span>
+                      今日{' '}
+                      <strong className="text-[#B85E18]">
+                        {store.visitingVisitCounts.todayCount}
+                      </strong>{' '}
+                      / 累計{' '}
+                      <strong className="text-[#4A3728]">
+                        {store.visitingVisitCounts.totalCount}
+                      </strong>
+                    </span>
+                  </div>
+                )}
             </div>
           )}
         </div>
+
+        {/* Home Corner Visitor Counter Capsule Badge */}
+        {!visitingHouse && store.isFirebaseConfigured && store.save.houseCode && (
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop();
+              setModal('friends-guestbook');
+            }}
+            title="小屋光臨人次（今日 / 累計，點擊查看訪客簿）"
+            aria-label={`小屋光臨人次：今日 ${store.myVisitCounts.todayCount} 人次，累計 ${store.myVisitCounts.totalCount} 人次，點擊查看訪客簿`}
+            className="pointer-events-auto absolute bottom-[calc(1.9rem+env(safe-area-inset-bottom))] left-3 z-25 flex items-center gap-1 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/92 px-3 py-1.5 text-[11px] font-bold text-[#6B5340] shadow-md backdrop-blur-md transition hover:bg-[#FFFDF9] active:scale-95 lg:top-[64px] lg:bottom-auto lg:left-4 lg:text-xs"
+          >
+            <span>🐾</span>
+            <span className="hidden sm:inline">光臨人次：</span>
+            <span>
+              今日 <strong className="text-[#B85E18]">{store.myVisitCounts.todayCount}</strong> /
+              累計 <strong className="text-[#4A3728]">{store.myVisitCounts.totalCount}</strong>
+            </span>
+          </button>
+        )}
 
         {/* Visiting Neighbor Mode Blessing Dock */}
         {visitingHouse && (
@@ -1600,6 +1639,7 @@ export function App() {
           onRefreshPlaza={store.handleRefreshPlaza}
           onRefreshGuestbook={store.handleRefreshGuestbook}
           onDeleteGuestbookEntry={store.handleDeleteGuestbookEntry}
+          myVisitCounts={store.myVisitCounts}
           onUpdateHouseProfile={async (patch) => {
             sound.playPop();
             return store.handleUpdateHouseProfile(patch);

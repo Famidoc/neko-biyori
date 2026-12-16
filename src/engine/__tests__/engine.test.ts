@@ -57,17 +57,23 @@ import {
   buildPublicHouseSnapshot,
   buildVisitQrUrl,
   buildVisitShareUrl,
+  computeNextHouseVisitStats,
   decodeHouseCard,
   encodeHouseCard,
   extractVisitParams,
   generateHouseCode,
+  getTaipeiDateKey,
   ingestIncomingGuestbook,
   isOwnHouse,
+  markHouseVisitCounted,
   normalizeCustomHouseCode,
   recordIncomingVisitLog,
   recordOutgoingVisitReward,
   removeGuestbookEntry,
+  resolveEffectiveVisitStats,
+  shouldCountHouseVisit,
   updateHouseProfile,
+  VISIT_COUNT_COOLDOWN_MS,
   VISIT_GIFT_FISH,
 } from '../social';
 import { detectInAppBrowser } from '../../utils/inAppBrowser';
@@ -969,5 +975,80 @@ describe('Neko Biyori Core Engine', () => {
     expect(isOwnHouse({ houseCode: 'NEKO-OTHER', ownerUid: 'uid-1' }, 'NEKO-MINE', 'uid-1')).toBe(true);
     expect(isOwnHouse({ houseCode: 'NEKO-CARD', ownerUid: undefined }, 'NEKO-CARD', undefined)).toBe(false);
     expect(isOwnHouse({ houseCode: 'NEKO-LEAF', ownerUid: 'uid-2' }, 'NEKO-FAMIDOC', 'uid-1')).toBe(false);
+  });
+
+  it('computes Taipei UTC+8 date key across UTC midnight boundary', () => {
+    const beforeTaipeiMidnight = Date.parse('2026-12-16T15:59:59.000Z');
+    const atTaipeiMidnight = Date.parse('2026-12-16T16:00:00.000Z');
+    expect(getTaipeiDateKey(beforeTaipeiMidnight)).toBe('2026-12-16');
+    expect(getTaipeiDateKey(atTaipeiMidnight)).toBe('2026-12-17');
+  });
+
+  it('computes house visit stats across initial visit, same-day increment, next-day rollover, and slow clock clamping', () => {
+    const day1 = Date.parse('2026-12-16T04:00:00.000Z'); // 12:00 Taipei
+    const day1Later = Date.parse('2026-12-16T14:00:00.000Z'); // 22:00 Taipei
+    const day2 = Date.parse('2026-12-16T17:00:00.000Z'); // 01:00 Taipei on 2026-12-17
+
+    const first = computeNextHouseVisitStats(null, day1);
+    expect(first).toEqual({
+      todayDate: '2026-12-16',
+      todayCount: 1,
+      totalCount: 1,
+      updatedAt: day1,
+    });
+
+    const second = computeNextHouseVisitStats(first, day1Later);
+    expect(second).toEqual({
+      todayDate: '2026-12-16',
+      todayCount: 2,
+      totalCount: 2,
+      updatedAt: day1Later,
+    });
+
+    const nextDay = computeNextHouseVisitStats(second, day2);
+    expect(nextDay).toEqual({
+      todayDate: '2026-12-17',
+      todayCount: 1,
+      totalCount: 3,
+      updatedAt: day2,
+    });
+
+    // Slow visitor clock behind stored todayDate must not move todayDate backwards
+    const slowClock = computeNextHouseVisitStats(nextDay, day1Later);
+    expect(slowClock).toEqual({
+      todayDate: '2026-12-17',
+      todayCount: 2,
+      totalCount: 4,
+      updatedAt: day1Later,
+    });
+  });
+
+  it('resolves effective display counts and rolls todayCount to 0 after midnight', () => {
+    const day1 = Date.parse('2026-12-16T10:00:00.000Z');
+    const day2 = Date.parse('2026-12-16T18:00:00.000Z');
+    expect(resolveEffectiveVisitStats(null, day1)).toEqual({ todayCount: 0, totalCount: 0 });
+
+    const stats = {
+      todayDate: '2026-12-16',
+      todayCount: 5,
+      totalCount: 42,
+      updatedAt: day1,
+    };
+    expect(resolveEffectiveVisitStats(stats, day1)).toEqual({ todayCount: 5, totalCount: 42 });
+    expect(resolveEffectiveVisitStats(stats, day2)).toEqual({ todayCount: 0, totalCount: 42 });
+  });
+
+  it('enforces 30-minute per-house visit cooldown and prunes stale cooldown records', () => {
+    const t0 = 1_700_000_000_000;
+    expect(shouldCountHouseVisit('NEKO-CARD', {}, t0)).toBe(false);
+    expect(shouldCountHouseVisit('neko-leaf', {}, t0)).toBe(true);
+
+    const map1 = markHouseVisitCounted('neko-leaf', { 'NEKO-OLD': t0 - 25 * 3600_000 }, t0);
+    expect(map1['NEKO-OLD']).toBeUndefined();
+    expect(map1['NEKO-LEAF']).toBe(t0);
+
+    expect(shouldCountHouseVisit('NEKO-LEAF', map1, t0 + VISIT_COUNT_COOLDOWN_MS - 1)).toBe(false);
+    expect(shouldCountHouseVisit('NEKO-LEAF', map1, t0 + VISIT_COUNT_COOLDOWN_MS)).toBe(true);
+    expect(shouldCountHouseVisit('NEKO-OTHER', map1, t0 + 1000)).toBe(true);
   });
 });

@@ -85,6 +85,48 @@ service cloud.firestore {
           && request.resource.data.lastSeenAt is number;
         allow delete: if true;
       }
+
+      match /stats/{statId} {
+        allow read: if true;
+        allow create: if statId == 'visits'
+          && request.resource.data.keys().hasOnly([
+            'todayDate',
+            'todayCount',
+            'totalCount',
+            'updatedAt'
+          ])
+          && request.resource.data.todayDate is string
+          && request.resource.data.todayDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.todayCount is int
+          && request.resource.data.totalCount is int
+          && request.resource.data.updatedAt is number
+          && (
+            (request.resource.data.todayCount == 1 && request.resource.data.totalCount == 1)
+            || (isHouseOwner()
+              && request.resource.data.todayCount >= 0
+              && request.resource.data.totalCount >= request.resource.data.todayCount)
+          );
+        allow update: if statId == 'visits'
+          && request.resource.data.keys().hasOnly([
+            'todayDate',
+            'todayCount',
+            'totalCount',
+            'updatedAt'
+          ])
+          && request.resource.data.todayDate is string
+          && request.resource.data.todayDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.todayCount is int
+          && request.resource.data.totalCount is int
+          && request.resource.data.updatedAt is number
+          && request.resource.data.totalCount == resource.data.totalCount + 1
+          && (
+            (request.resource.data.todayDate == resource.data.todayDate
+              && request.resource.data.todayCount == resource.data.todayCount + 1)
+            || (request.resource.data.todayDate > resource.data.todayDate
+              && request.resource.data.todayCount == 1)
+          );
+        allow delete: if isHouseOwner();
+      }
     }
   }
 }

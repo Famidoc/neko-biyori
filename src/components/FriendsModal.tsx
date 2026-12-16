@@ -52,6 +52,7 @@ interface FriendsModalProps {
   onRefreshPlaza: () => Promise<void>;
   onRefreshGuestbook: () => Promise<RefreshGuestbookResult>;
   onDeleteGuestbookEntry?: (entryId: string) => Promise<{ ok: boolean; error?: string }>;
+  myVisitCounts?: { todayCount: number; totalCount: number };
   onUpdateHouseProfile: (patch: {
     ownerNickname?: string;
     houseGreeting?: string;
@@ -79,6 +80,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   onRefreshPlaza,
   onRefreshGuestbook,
   onDeleteGuestbookEntry,
+  myVisitCounts,
   onUpdateHouseProfile,
 }) => {
   const [tab, setTab] = useState<FriendsTab>(initialTab);
@@ -840,6 +842,15 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
 
         {tab === 'guestbook' && (
           <div className="space-y-3">
+            {isFirebaseConfigured && save.houseCode && myVisitCounts && (
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#EADBC8] bg-[#FAF2E7] px-3 py-1 text-xs font-bold text-[#6B5340]">
+                <span>🐾 本小屋光臨人次：</span>
+                <span>
+                  今日 <strong className="text-[#B85E18]">{myVisitCounts.todayCount}</strong> / 累計{' '}
+                  <strong className="text-[#4A3728]">{myVisitCounts.totalCount}</strong>
+                </span>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-[#7B624F]">
                 朋友透過雲端門牌拜訪並留下貓掌印時，會自動收錄在這裡並領取伴手禮小魚乾，點擊門牌碼即可直接回訪喔！

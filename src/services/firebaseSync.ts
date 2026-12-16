@@ -3,10 +3,12 @@ import type { Auth, User } from 'firebase/auth';
 import type { Firestore, Unsubscribe } from 'firebase/firestore';
 import type {
   GuestbookEntry,
+  HouseVisitStats,
   LiveVisitorPresence,
   PublicHouseSnapshot,
   SaveData,
 } from '../data/types';
+import { computeNextHouseVisitStats } from '../engine/social';
 
 export interface FirebaseConfigState {
   configured: boolean;
@@ -442,4 +444,92 @@ export function subscribeLiveVisitors(
     cancelled = true;
     innerUnsub?.();
   };
+}
+
+export async function recordHouseVisit(
+  targetHouseCode: string,
+): Promise<{ ok: boolean; stats?: HouseVisitStats; error?: string }> {
+  try {
+    const code = targetHouseCode.trim().toUpperCase();
+    if (!code || code === 'NEKO-CARD') {
+      return { ok: false, error: '無效的門牌碼' };
+    }
+    const { db } = await getFirebaseServicesAsync();
+    if (!db) return { ok: false, error: '尚未啟用雲端服務' };
+    const { doc, runTransaction } = await import('firebase/firestore');
+    const ref = doc(db, 'publicRooms', code, 'stats', 'visits');
+    const nextStats = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const prev = snap.exists() ? (snap.data() as HouseVisitStats) : null;
+      const next = computeNextHouseVisitStats(prev, Date.now());
+      tx.set(ref, stripUndefined(next));
+      return next;
+    });
+    return { ok: true, stats: nextStats };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : '記錄光臨人次失敗',
+    };
+  }
+}
+
+export function subscribeHouseVisitStats(
+  houseCode: string,
+  onStats: (stats: HouseVisitStats | null) => void,
+): Unsubscribe {
+  const code = houseCode.trim().toUpperCase();
+  if (!isFirebaseConfigured || !code || code === 'NEKO-CARD') return () => {};
+  let cancelled = false;
+  let innerUnsub: Unsubscribe | null = null;
+
+  void (async () => {
+    try {
+      const [{ doc, onSnapshot }, { db }] = await Promise.all([
+        import('firebase/firestore'),
+        getFirebaseServicesAsync(),
+      ]);
+      if (cancelled || !db) return;
+      const ref = doc(db, 'publicRooms', code, 'stats', 'visits');
+      innerUnsub = onSnapshot(
+        ref,
+        (snap) => {
+          onStats(snap.exists() ? (snap.data() as HouseVisitStats) : null);
+        },
+        () => {
+          // ignore transient listener error
+        },
+      );
+    } catch {
+      // ignore
+    }
+  })();
+
+  return () => {
+    cancelled = true;
+    innerUnsub?.();
+  };
+}
+
+export async function migrateHouseVisitStats(
+  fromHouseCode: string,
+  toHouseCode: string,
+): Promise<void> {
+  try {
+    const fromCode = fromHouseCode.trim().toUpperCase();
+    const toCode = toHouseCode.trim().toUpperCase();
+    if (!fromCode || !toCode || fromCode === toCode || toCode === 'NEKO-CARD') return;
+    const { db } = await getFirebaseServicesAsync();
+    if (!db) return;
+    const { doc, getDoc, setDoc } = await import('firebase/firestore');
+    const fromRef = doc(db, 'publicRooms', fromCode, 'stats', 'visits');
+    const toRef = doc(db, 'publicRooms', toCode, 'stats', 'visits');
+    const [fromSnap, toSnap] = await Promise.all([getDoc(fromRef), getDoc(toRef)]);
+    if (!fromSnap.exists() || toSnap.exists()) return;
+    const data = fromSnap.data() as HouseVisitStats;
+    if (!data || typeof data.totalCount !== 'number' || data.totalCount <= 0) return;
+    await setDoc(toRef, stripUndefined(data), { merge: false });
+  } catch {
+    // Best-effort stats migration on doorplate rename
+  }
 }
