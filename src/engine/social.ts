@@ -19,7 +19,7 @@ import { getLocalDateKey } from './dailyGoals';
 
 export const MAX_DAILY_VISIT_REWARDS = 3;
 export const VISIT_GIFT_FISH = 5;
-export const VISIT_COUNT_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes per house
+export const VISIT_COUNT_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes per house
 export const LIVE_VISITOR_HEARTBEAT_MS = 25_000;
 export const LIVE_VISITOR_STALE_MS = 65_000;
 export const MAX_STAGE_COMPANION_CATS = 4;

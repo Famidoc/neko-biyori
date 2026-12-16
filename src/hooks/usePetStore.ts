@@ -1063,7 +1063,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     return subscribeHouseVisitStats(targetCode, setVisitingHouseVisitStats);
   }, [visitingHouse]);
 
-  // Record a house visit once per 30-min cooldown when visiting another player's cloud house (works even without login or adopted cat)
+  // Record a house visit once per 10-min cooldown when visiting another player's cloud house (works even without login or adopted cat)
   useEffect(() => {
     if (!isFirebaseConfigured || !authResolved || !visitingHouse) return;
     if (visitingHouse.isNpc || !visitingHouse.houseCode || visitingHouse.houseCode === 'NEKO-CARD') {

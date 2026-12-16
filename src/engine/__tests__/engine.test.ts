@@ -1041,8 +1041,9 @@ describe('Neko Biyori Core Engine', () => {
     expect(resolveEffectiveVisitStats(stats, day2)).toEqual({ todayCount: 0, totalCount: 42 });
   });
 
-  it('enforces 30-minute per-house visit cooldown and prunes stale cooldown records', () => {
+  it('enforces 10-minute per-house visit cooldown and prunes stale cooldown records', () => {
     const t0 = 1_700_000_000_000;
+    expect(VISIT_COUNT_COOLDOWN_MS).toBe(10 * 60 * 1000);
     expect(shouldCountHouseVisit('NEKO-CARD', {}, t0)).toBe(false);
     expect(shouldCountHouseVisit('neko-leaf', {}, t0)).toBe(true);
 
