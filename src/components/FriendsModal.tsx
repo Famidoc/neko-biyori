@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Share2,
   Sparkles,
+  Trash2,
   Users,
 } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -50,6 +51,7 @@ interface FriendsModalProps {
   onVisitByInput: (rawInput: string) => Promise<{ ok: boolean; error?: string }>;
   onRefreshPlaza: () => Promise<void>;
   onRefreshGuestbook: () => Promise<RefreshGuestbookResult>;
+  onDeleteGuestbookEntry?: (entryId: string) => Promise<{ ok: boolean; error?: string }>;
   onUpdateHouseProfile: (patch: {
     ownerNickname?: string;
     houseGreeting?: string;
@@ -76,6 +78,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   onVisitByInput,
   onRefreshPlaza,
   onRefreshGuestbook,
+  onDeleteGuestbookEntry,
   onUpdateHouseProfile,
 }) => {
   const [tab, setTab] = useState<FriendsTab>(initialTab);
@@ -103,6 +106,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   } | null>(null);
   const [checkingGuestbook, setCheckingGuestbook] = useState(false);
   const [visitingGuestCode, setVisitingGuestCode] = useState<string | null>(null);
+  const [confirmDeleteEntryId, setConfirmDeleteEntryId] = useState<string | null>(null);
+  const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
   const [guestbookStatus, setGuestbookStatus] = useState<{
     tone: 'ok' | 'info' | 'warn';
     text: string;
@@ -139,6 +144,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       setSavedJustNow(false);
       setGuestbookStatus(null);
       setVisitingGuestCode(null);
+      setConfirmDeleteEntryId(null);
     }
   }, [open, initialTab, save.ownerNickname, save.houseGreeting, save.housePublic, save.houseCode]);
 
@@ -335,6 +341,23 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       }
     } finally {
       setCheckingGuestbook(false);
+    }
+  };
+
+  const handleConfirmDeleteEntry = async (entryId: string) => {
+    if (!onDeleteGuestbookEntry || deletingEntryId) return;
+    setDeletingEntryId(entryId);
+    try {
+      const res = await onDeleteGuestbookEntry(entryId);
+      setConfirmDeleteEntryId(null);
+      if (!res.ok) {
+        setGuestbookStatus({
+          tone: 'warn',
+          text: res.error || '刪除雲端留言失敗，已先從這台裝置隱藏。',
+        });
+      }
+    } finally {
+      setDeletingEntryId(null);
     }
   };
 
@@ -873,16 +896,18 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                     normalizedVisitorCode && normalizedVisitorCode !== 'NEKO-CARD' && !isSelfCode,
                   );
                   const isKnockingThis = visitingGuestCode === normalizedVisitorCode;
+                  const isConfirmingDelete = confirmDeleteEntryId === entry.id;
+                  const isDeletingThis = deletingEntryId === entry.id;
                   return (
                     <div
                       key={entry.id}
                       className="flex items-start justify-between gap-3 rounded-2xl border border-[#EADBC8] bg-white/85 p-3.5"
                     >
-                      <div className="flex items-start gap-3">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF3DC] text-xl">
                           {entry.sticker}
                         </span>
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-bold text-[#4A3728]">
                               {entry.visitorName}
@@ -919,16 +944,50 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                             )}
                             <span className="text-[11px] text-[#9A816C]">{timeStr}</span>
                           </div>
-                          <p className="mt-1 text-xs leading-relaxed text-[#5C4433]">
+                          <p className="mt-1 text-xs leading-relaxed break-words text-[#5C4433]">
                             {entry.message}
                           </p>
                         </div>
                       </div>
-                      {entry.giftFish > 0 && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#EEF5ED] px-2.5 py-1 text-xs font-bold text-[#4D7748]">
-                          <Gift className="h-3 w-3" />+{entry.giftFish} 🐟
-                        </span>
-                      )}
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        {entry.giftFish > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF5ED] px-2.5 py-1 text-xs font-bold text-[#4D7748]">
+                            <Gift className="h-3 w-3" />+{entry.giftFish} 🐟
+                          </span>
+                        )}
+                        {onDeleteGuestbookEntry && (
+                          isConfirmingDelete ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={isDeletingThis}
+                                onClick={() => void handleConfirmDeleteEntry(entry.id)}
+                                className="rounded-lg bg-[#C25343] px-2 py-1 text-[10px] font-bold text-white transition hover:bg-[#A94233] disabled:opacity-60"
+                              >
+                                {isDeletingThis ? '刪除中...' : '確定刪除'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isDeletingThis}
+                                onClick={() => setConfirmDeleteEntryId(null)}
+                                className="rounded-lg bg-[#F3E7D8] px-2 py-1 text-[10px] font-bold text-[#5C4433] hover:bg-[#E7D4BE]"
+                              >
+                                取消
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteEntryId(entry.id)}
+                              title="移除這則訪客留言"
+                              aria-label={`移除 ${entry.visitorName} 的訪客留言`}
+                              className="rounded-lg p-1.5 text-[#B59B84] transition hover:bg-[#FCEEE7] hover:text-[#B85D43]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )
+                        )}
+                      </div>
                     </div>
                   );
                 })}

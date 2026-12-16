@@ -193,6 +193,7 @@ export interface SaveData {
   visitProgress?: VisitProgress;
   guestbook?: GuestbookEntry[];
   claimedGuestbookIds?: string[];
+  deletedGuestbookIds?: string[];
   visitLogs?: VisitLogEntry[];
   diary: DiaryEntry[];
   lampOn: boolean;

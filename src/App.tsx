@@ -12,6 +12,7 @@ import {
   Fish,
   Flower2,
   Gamepad2,
+  HelpCircle,
   Lamp,
   Music,
   PanelRightClose,
@@ -59,6 +60,9 @@ const DiaryModal = lazy(() =>
 const FriendsModal = lazy(() =>
   import('./components/FriendsModal').then((m) => ({ default: m.FriendsModal })),
 );
+const GuideModal = lazy(() =>
+  import('./components/GuideModal').then((m) => ({ default: m.GuideModal })),
+);
 const QrShareModal = lazy(() =>
   import('./components/QrShareModal').then((m) => ({ default: m.QrShareModal })),
 );
@@ -84,6 +88,7 @@ type ActiveModal =
   | 'minigame'
   | 'sync'
   | 'qr'
+  | 'guide'
   | 'care'
   | 'goals';
 
@@ -147,12 +152,12 @@ export function App() {
     };
   }, [latestPolaroidPreview]);
 
-  // Prompt first-time adoption gently if no cat yet
+  // Prompt first-time adoption gently if no cat yet (wait if entering via a ?visit= / ?card= invite link)
   useEffect(() => {
-    if (store.save.cats.length === 0) {
+    if (store.save.cats.length === 0 && !store.visitingHouse && !store.pendingUrlVisit) {
       setModal('adopt');
     }
-  }, [store.save.cats.length]);
+  }, [store.save.cats.length, store.visitingHouse, store.pendingUrlVisit]);
 
   const intimacy = useMemo(
     () => (store.activeCat ? getIntimacyInfo(store.activeCat.intimacyXp) : null),
@@ -697,6 +702,19 @@ export function App() {
 
               <button
                 type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setModal('guide');
+                }}
+                aria-label="玩法介紹與隱藏彩蛋指南"
+                title="玩法介紹與隱藏彩蛋指南"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:h-9 sm:w-9"
+              >
+                <HelpCircle className="h-3.5 w-3.5 text-[#D97B34] sm:h-4 sm:w-4" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setSidebarOpen((v) => !v)}
                 aria-label={sidebarOpen ? '收合側邊資訊欄' : '展開側邊資訊欄'}
                 className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] lg:flex"
@@ -828,7 +846,7 @@ export function App() {
                   }}
                   className="rounded-full bg-[#D97B34] px-2.5 py-0.5 text-[11px] font-bold text-white transition hover:bg-[#C36823]"
                 >
-                  回自己家
+                  {store.save.cats.length === 0 ? '🐱 我也要領養貓咪！' : '回自己家'}
                 </button>
               </div>
             </div>
@@ -936,7 +954,7 @@ export function App() {
                   }}
                   className="rounded-full bg-[#F3E7D8] px-3.5 py-1.5 text-xs font-bold text-[#4A3728] transition hover:bg-[#E7D4BE]"
                 >
-                  🏡 回到我的小屋
+                  {store.save.cats.length === 0 ? '🐱 領養我的第一隻貓' : '🏡 回到我的小屋'}
                 </button>
               </div>
             </div>
@@ -1563,6 +1581,8 @@ export function App() {
 
         <QrShareModal open={modal === 'qr'} onClose={() => setModal(null)} />
 
+        <GuideModal open={modal === 'guide'} onClose={() => setModal(null)} />
+
         <FriendsModal
           open={modal === 'friends' || modal === 'friends-guestbook'}
           initialTab={modal === 'friends-guestbook' ? 'guestbook' : 'visit'}
@@ -1579,6 +1599,7 @@ export function App() {
           onVisitByInput={store.handleVisitByInput}
           onRefreshPlaza={store.handleRefreshPlaza}
           onRefreshGuestbook={store.handleRefreshGuestbook}
+          onDeleteGuestbookEntry={store.handleDeleteGuestbookEntry}
           onUpdateHouseProfile={async (patch) => {
             sound.playPop();
             return store.handleUpdateHouseProfile(patch);

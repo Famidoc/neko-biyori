@@ -1,10 +1,13 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
+  Check,
   Cloud,
   CloudOff,
+  Copy,
   Download,
+  ExternalLink,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -18,7 +21,9 @@ import type {
   SyncStatus,
 } from '../hooks/usePetStore';
 import { parseImportedSave } from '../services/localStore';
+import { detectInAppBrowser } from '../utils/inAppBrowser';
 import { ModalDialog } from './ModalDialog';
+import { getShareableAppUrl } from './QrShareModal';
 
 interface SyncModalProps {
   open: boolean;
@@ -63,6 +68,33 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     tone: 'ok' | 'info' | 'warn';
     text: string;
   } | null>(null);
+  const [copiedAppUrl, setCopiedAppUrl] = useState(false);
+
+  const inAppBrowser = useMemo(() => detectInAppBrowser(), []);
+  const shareableUrl = useMemo(() => getShareableAppUrl(), []);
+
+  const handleCopyShareableUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(shareableUrl);
+      setCopiedAppUrl(true);
+      window.setTimeout(() => setCopiedAppUrl(false), 2200);
+      return;
+    } catch {
+      // fallback
+    }
+    try {
+      const input = document.createElement('input');
+      input.value = shareableUrl;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand('copy');
+      input.remove();
+      setCopiedAppUrl(true);
+      window.setTimeout(() => setCopiedAppUrl(false), 2200);
+    } catch {
+      // ignore
+    }
+  };
 
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify(save, null, 2)], { type: 'application/json' });
@@ -225,6 +257,37 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                       </button>
                     )}
                   </div>
+
+                  {inAppBrowser.isInApp && !user && (
+                    <div
+                      role="alert"
+                      className="space-y-2 rounded-xl border border-[#E8C589] bg-[#FFF8EB] p-3 text-xs leading-relaxed text-[#7D4B16]"
+                    >
+                      <div className="flex items-start gap-2 font-bold">
+                        <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-[#C8751E]" />
+                        <span>
+                          偵測到目前正使用 {inAppBrowser.appName} 內建瀏覽器，Google 安全性政策可能會阻擋登入與「加入主畫面」。
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#8B5D27]">
+                        請點畫面右上角「⋯」或分享圖示，選擇「在預設瀏覽器（Safari／Chrome）開啟」，就能順利 Google 同步與安裝成 App 囉！
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyShareableUrl()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#DFB979] bg-white px-3 py-1.5 text-[11px] font-bold text-[#8A4D12] transition hover:bg-[#FDF2DC]"
+                      >
+                        {copiedAppUrl ? (
+                          <Check className="h-3.5 w-3.5 text-[#5A8F5E]" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {copiedAppUrl ? '已複製網址！請貼到 Safari / Chrome 開啟' : '複製網址（改用預設瀏覽器開啟）'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
 
                   {forceSyncFeedback && (
                     <p

@@ -151,6 +151,13 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     ? candidateRoom
     : DEFAULT_ROOM_ID;
 
+  const mergedDeletedGuestbookIds = unionStrings(
+    local.deletedGuestbookIds ?? [],
+    remote.deletedGuestbookIds ?? [],
+  ).slice(0, 100);
+  const deletedGuestbookSet = new Set(mergedDeletedGuestbookIds);
+  const deletedVisitLogSet = new Set(mergedDeletedGuestbookIds.map((id) => `gb-${id}`));
+
   return {
     version: 1,
     fishCoins: Math.max(local.fishCoins, remote.fishCoins),
@@ -200,12 +207,17 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
       }
       return rv.dateKey > lv.dateKey ? rv : lv;
     })(),
-    guestbook: mergeGuestbook(local.guestbook, remote.guestbook),
+    guestbook: mergeGuestbook(local.guestbook, remote.guestbook).filter(
+      (g) => !deletedGuestbookSet.has(g.id),
+    ),
     claimedGuestbookIds: unionStrings(
       local.claimedGuestbookIds ?? [],
       remote.claimedGuestbookIds ?? [],
     ),
-    visitLogs: mergeVisitLogs(local.visitLogs, remote.visitLogs),
+    deletedGuestbookIds: mergedDeletedGuestbookIds,
+    visitLogs: mergeVisitLogs(local.visitLogs, remote.visitLogs).filter(
+      (v) => !deletedVisitLogSet.has(v.id),
+    ),
     diary: mergeDiary(local.diary, remote.diary),
     lampOn: newerSave.lampOn,
     lastUpdatedAt: Math.max(local.lastUpdatedAt, remote.lastUpdatedAt),

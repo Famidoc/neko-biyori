@@ -544,10 +544,13 @@ export function ingestIncomingGuestbook(
   timeOfDay: TimeOfDay,
   nowMs: number = Date.now(),
 ): { save: SaveData; newlyClaimed: GuestbookEntry[]; totalGiftFish: number } {
+  const deletedSet = new Set(save.deletedGuestbookIds ?? []);
   const claimedSet = new Set(save.claimedGuestbookIds ?? []);
   const existingById = new Map<string, GuestbookEntry>();
   for (const g of save.guestbook ?? []) {
-    existingById.set(g.id, g);
+    if (!deletedSet.has(g.id)) {
+      existingById.set(g.id, g);
+    }
   }
 
   const visitLogMap = new Map<string, VisitLogEntry>();
@@ -560,7 +563,7 @@ export function ingestIncomingGuestbook(
   let totalGiftFish = 0;
 
   for (const rawEntry of entries) {
-    if (!rawEntry || !rawEntry.id) continue;
+    if (!rawEntry || !rawEntry.id || deletedSet.has(rawEntry.id)) continue;
     const clampedFish = Math.max(0, Math.min(10, Math.floor(rawEntry.giftFish || 0)));
     const entry: GuestbookEntry = {
       ...rawEntry,
@@ -637,6 +640,30 @@ export function ingestIncomingGuestbook(
     },
     newlyClaimed,
     totalGiftFish,
+  };
+}
+
+export function removeGuestbookEntry(
+  save: SaveData,
+  entryId: string,
+  nowMs: number = Date.now(),
+): SaveData {
+  const nextGuestbook = (save.guestbook ?? []).filter((g) => g.id !== entryId);
+  const nextVisitLogs = (save.visitLogs ?? []).filter((v) => v.id !== `gb-${entryId}`);
+  const nextDeleted = Array.from(
+    new Set([entryId, ...(save.deletedGuestbookIds ?? [])]),
+  ).slice(0, 100);
+  const nextClaimed = Array.from(
+    new Set([...(save.claimedGuestbookIds ?? []), entryId]),
+  );
+
+  return {
+    ...save,
+    guestbook: nextGuestbook,
+    visitLogs: nextVisitLogs,
+    deletedGuestbookIds: nextDeleted,
+    claimedGuestbookIds: nextClaimed,
+    lastUpdatedAt: Math.max(save.lastUpdatedAt, nowMs),
   };
 }
 

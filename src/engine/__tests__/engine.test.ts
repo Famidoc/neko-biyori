@@ -65,9 +65,11 @@ import {
   normalizeCustomHouseCode,
   recordIncomingVisitLog,
   recordOutgoingVisitReward,
+  removeGuestbookEntry,
   updateHouseProfile,
   VISIT_GIFT_FISH,
 } from '../social';
+import { detectInAppBrowser } from '../../utils/inAppBrowser';
 
 describe('Neko Biyori Core Engine', () => {
   it('maintains zero-stress floor even after 72 hours offline and calms down with premium puree', () => {
@@ -865,5 +867,99 @@ describe('Neko Biyori Core Engine', () => {
         expect(sleeping.tailSide).toBe(sitting.tailSide);
       }
     }
+  });
+
+  it('removes guestbook entries cleanly, ignores deleted IDs on re-ingest, and preserves deletions across save merge', () => {
+    const t0 = 1_700_000_000_000;
+    const { save } = adoptCat(createInitialSave(t0), 'tabby', '小麥', 'afternoon', t0);
+    const entryA = {
+      id: 'gb-spam-1',
+      visitorName: '路人甲',
+      visitorHouseCode: 'NEKO-AAAA',
+      visitorCat: {
+        id: 'cat-a',
+        breed: 'orange' as const,
+        name: '阿橘',
+        intimacyXp: 100,
+        equippedAccessories: [],
+      },
+      message: '廣告留言',
+      sticker: '🐾',
+      giftFish: 5,
+      createdAt: t0 + 1000,
+    };
+    const entryB = {
+      id: 'gb-friend-2',
+      visitorName: '好友小晴',
+      visitorHouseCode: 'NEKO-LEAF',
+      message: '來吸貓囉！',
+      sticker: '💕',
+      giftFish: 5,
+      createdAt: t0 + 2000,
+    };
+
+    const ingested = ingestIncomingGuestbook(save, [entryA, entryB], 'afternoon', t0 + 3000).save;
+    expect(ingested.guestbook).toHaveLength(2);
+    expect(ingested.visitLogs).toHaveLength(1);
+
+    const afterDelete = removeGuestbookEntry(ingested, 'gb-spam-1', t0 + 4000);
+    expect(afterDelete.guestbook?.map((g) => g.id)).toEqual(['gb-friend-2']);
+    expect(afterDelete.visitLogs).toHaveLength(0);
+    expect(afterDelete.deletedGuestbookIds).toContain('gb-spam-1');
+
+    // Re-ingesting the same entries from cloud does not resurrect gb-spam-1 or grant duplicate fish
+    const reingested = ingestIncomingGuestbook(afterDelete, [entryA, entryB], 'afternoon', t0 + 5000);
+    expect(reingested.save.guestbook?.map((g) => g.id)).toEqual(['gb-friend-2']);
+    expect(reingested.newlyClaimed).toHaveLength(0);
+
+    // Cross-device merge with an older snapshot that still had gb-spam-1 keeps it deleted
+    const merged = mergeSaveData(ingested, afterDelete);
+    expect(merged.guestbook?.map((g) => g.id)).toEqual(['gb-friend-2']);
+    expect(merged.visitLogs).toHaveLength(0);
+    expect(merged.deletedGuestbookIds).toContain('gb-spam-1');
+  });
+
+  it('detects LINE, Facebook, Instagram, Threads, and WeChat in-app browsers while leaving Safari/Chrome unaffected', () => {
+    expect(
+      detectInAppBrowser(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/21E219 Safari Line/14.5.0',
+      ),
+    ).toEqual({ isInApp: true, appName: 'LINE' });
+
+    expect(
+      detectInAppBrowser(
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.0.0 Mobile Safari/537.36 [FBAN/FBIOS;FBAV/455.0.0;FB_IAB/FB4A]',
+      ),
+    ).toEqual({ isInApp: true, appName: 'Facebook' });
+
+    expect(
+      detectInAppBrowser(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/21E219 Instagram 329.0.0.29.93',
+      ),
+    ).toEqual({ isInApp: true, appName: 'Instagram' });
+
+    expect(
+      detectInAppBrowser(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/21E219 Barcelona 329.0.0',
+      ),
+    ).toEqual({ isInApp: true, appName: 'Threads' });
+
+    expect(
+      detectInAppBrowser(
+        'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.47',
+      ),
+    ).toEqual({ isInApp: true, appName: 'WeChat' });
+
+    expect(
+      detectInAppBrowser(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+      ),
+    ).toEqual({ isInApp: false, appName: null });
+
+    expect(
+      detectInAppBrowser(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+      ),
+    ).toEqual({ isInApp: false, appName: null });
   });
 });

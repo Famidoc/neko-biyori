@@ -59,12 +59,14 @@ import {
   NPC_NEIGHBOR_HOUSES,
   recordIncomingVisitLog,
   recordOutgoingVisitReward,
+  removeGuestbookEntry,
   updateHouseProfile,
   VISIT_GIFT_FISH,
 } from '../engine/social';
 import { clearLocalSave, loadLocalSave, saveLocalSave } from '../services/localStore';
 import { clearAllPolaroids } from '../services/photoDb';
 import {
+  deleteGuestbookEntry,
   deletePublicHouse,
   fetchIncomingGuestbook,
   fetchPublicHouseByCode,
@@ -83,6 +85,7 @@ import {
   subscribeLiveVisitors,
   upsertLiveVisitor,
 } from '../services/firebaseSync';
+import { formatFriendlyAuthError } from '../utils/inAppBrowser';
 
 export type SyncStatus = 'offline-only' | 'idle' | 'syncing' | 'synced' | 'error';
 
@@ -130,6 +133,11 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   );
   const [syncError, setSyncError] = useState<string | null>(null);
   const [visitingHouse, setVisitingHouse] = useState<PublicHouseSnapshot | null>(null);
+  const [pendingUrlVisit, setPendingUrlVisit] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return Boolean(params.get('visit')?.trim() || params.get('card')?.trim());
+  });
   const [rawLiveVisitors, setRawLiveVisitors] = useState<LiveVisitorPresence[]>([]);
   const [visitorPruneNow, setVisitorPruneNow] = useState(() => Date.now());
   const [publicPlaza, setPublicPlaza] = useState<PublicHouseSnapshot[]>([]);
@@ -661,14 +669,17 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   const handleGoogleLogin = useCallback(async () => {
     try {
       setSyncStatus('syncing');
+      setSyncError(null);
       const u = await signInWithGoogle();
       if (u) {
         setUser(u);
         showToast('Google 雲端同步已連線！');
       }
     } catch (err) {
+      const friendly = formatFriendlyAuthError(err);
       setSyncStatus('error');
-      setSyncError(err instanceof Error ? err.message : '登入失敗');
+      setSyncError(friendly);
+      showToast(friendly);
     }
   }, [showToast]);
 
@@ -917,34 +928,41 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     const params = new URLSearchParams(window.location.search);
     const visitCode = params.get('visit')?.trim().toUpperCase();
     const cardRaw = params.get('card')?.trim();
-    if (!visitCode && !cardRaw) return;
+    if (!visitCode && !cardRaw) {
+      setPendingUrlVisit(false);
+      return;
+    }
 
     const cleanUrl = `${window.location.pathname}${window.location.hash}`;
     window.history.replaceState({}, '', cleanUrl);
 
     void (async () => {
-      if (visitCode && isFirebaseConfigured) {
-        const cloud = await fetchPublicHouseByCode(visitCode);
-        if (cloud) {
-          setVisitingHouse(cloud);
-          showToast(`🚪 歡迎來到「${cloud.ownerName}」的小屋！`);
-          return;
+      try {
+        if (visitCode && isFirebaseConfigured) {
+          const cloud = await fetchPublicHouseByCode(visitCode);
+          if (cloud) {
+            setVisitingHouse(cloud);
+            showToast(`🚪 歡迎來到「${cloud.ownerName}」的小屋！`);
+            return;
+          }
         }
-      }
-      if (cardRaw) {
-        const decoded = decodeHouseCard(cardRaw);
-        if (decoded) {
-          setVisitingHouse(decoded);
-          showToast(`🚪 歡迎來到「${decoded.ownerName}」的小屋！`);
-          return;
+        if (cardRaw) {
+          const decoded = decodeHouseCard(cardRaw);
+          if (decoded) {
+            setVisitingHouse(decoded);
+            showToast(`🚪 歡迎來到「${decoded.ownerName}」的小屋！`);
+            return;
+          }
         }
-      }
-      if (visitCode) {
-        const npc = NPC_NEIGHBOR_HOUSES.find((h) => h.houseCode === visitCode);
-        if (npc) {
-          setVisitingHouse(npc);
-          showToast(`🚪 歡迎來到「${npc.ownerName}」的小屋！`);
+        if (visitCode) {
+          const npc = NPC_NEIGHBOR_HOUSES.find((h) => h.houseCode === visitCode);
+          if (npc) {
+            setVisitingHouse(npc);
+            showToast(`🚪 歡迎來到「${npc.ownerName}」的小屋！`);
+          }
         }
+      } finally {
+        setPendingUrlVisit(false);
       }
     })();
   }, [showToast]);
@@ -1112,6 +1130,24 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       totalGiftFish: preview.totalGiftFish,
     };
   }, [timeOfDay, commitSave, showToast]);
+
+  const handleDeleteGuestbookEntry = useCallback(
+    async (entryId: string): Promise<{ ok: boolean; error?: string }> => {
+      const now = Date.now();
+      commitSave((prev) => removeGuestbookEntry(prev, entryId, now));
+      const myCode = saveRef.current.houseCode?.trim().toUpperCase();
+      if (isFirebaseConfigured && user && myCode) {
+        const res = await deleteGuestbookEntry(myCode, entryId);
+        if (!res.ok) {
+          showToast('已從這台裝置移除留言（雲端同步刪除稍後重試）');
+          return res;
+        }
+      }
+      showToast('已移除該則訪客留言 🧹');
+      return { ok: true };
+    },
+    [commitSave, user, showToast],
+  );
 
   const handleUpdateHouseProfile = useCallback(
     async (patch: {
@@ -1289,6 +1325,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     syncError,
     isFirebaseConfigured,
     visitingHouse,
+    pendingUrlVisit,
     liveVisitors,
     publicPlaza,
     plazaLoading,
@@ -1299,6 +1336,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     handleSendVisitBlessing,
     handleRefreshPlaza,
     handleRefreshGuestbook,
+    handleDeleteGuestbookEntry,
     handleUpdateHouseProfile,
     handleResetSave,
     handleAdopt,
