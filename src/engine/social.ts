@@ -5,6 +5,7 @@ import type {
   DiaryEntry,
   GuestbookEntry,
   HouseVisitStats,
+  LiveVisitorPresence,
   PublicCatSnapshot,
   PublicHouseSnapshot,
   RoomThemeId,
@@ -19,6 +20,10 @@ import { getLocalDateKey } from './dailyGoals';
 export const MAX_DAILY_VISIT_REWARDS = 3;
 export const VISIT_GIFT_FISH = 5;
 export const VISIT_COUNT_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes per house
+export const LIVE_VISITOR_HEARTBEAT_MS = 25_000;
+export const LIVE_VISITOR_STALE_MS = 65_000;
+export const MAX_STAGE_COMPANION_CATS = 4;
+export const MAX_STAGE_VISITOR_CATS = 3;
 
 const HOUSE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -812,4 +817,71 @@ export function markHouseVisitCounted(
     next[code] = nowMs;
   }
   return next;
+}
+
+export function filterActiveLiveVisitors(
+  list: LiveVisitorPresence[],
+  opts: {
+    selfSessionId?: string;
+    selfUid?: string;
+    selfHouseCode?: string;
+  },
+  nowMs: number = Date.now(),
+  staleMs: number = LIVE_VISITOR_STALE_MS,
+): LiveVisitorPresence[] {
+  const selfCode = opts.selfHouseCode?.trim().toUpperCase();
+  const deduped = new Map<string, LiveVisitorPresence>();
+
+  for (const v of list) {
+    if (!v || !v.id || !v.cat) continue;
+    if (nowMs - v.lastSeenAt > staleMs) continue;
+    if (opts.selfSessionId && v.id === opts.selfSessionId) continue;
+    if (opts.selfUid && v.visitorUid && v.visitorUid === opts.selfUid) continue;
+    const vCode = v.visitorHouseCode?.trim().toUpperCase();
+    if (selfCode && selfCode !== 'NEKO-CARD' && vCode && vCode === selfCode) continue;
+
+    const dedupeKey = v.visitorUid
+      ? `uid:${v.visitorUid}`
+      : vCode && vCode !== 'NEKO-CARD'
+        ? `code:${vCode}`
+        : `id:${v.id}`;
+
+    const existing = deduped.get(dedupeKey);
+    if (
+      !existing ||
+      v.lastSeenAt > existing.lastSeenAt ||
+      (v.lastSeenAt === existing.lastSeenAt && v.enteredAt > existing.enteredAt)
+    ) {
+      deduped.set(dedupeKey, v);
+    }
+  }
+
+  return Array.from(deduped.values()).sort((a, b) => b.enteredAt - a.enteredAt);
+}
+
+export function formatLiveVisitorSummary(
+  visitors: Array<Pick<LiveVisitorPresence, 'visitorName' | 'cat' | 'enteredAt'>>,
+  mode: 'host' | 'peer',
+): string {
+  if (visitors.length === 0) return '';
+  if (visitors.length === 1) {
+    const v = visitors[0];
+    if (mode === 'host') {
+      const d = new Date(v.enteredAt);
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `🐾 ${v.visitorName} 正帶著 ${v.cat.name} 來作客（${hh}:${mm}）`;
+    }
+    return `🐾 ${v.visitorName} 也帶著 ${v.cat.name} 在屋內作客`;
+  }
+
+  const previewNames = visitors
+    .slice(0, 3)
+    .map((v) => v.visitorName)
+    .join('、');
+  const suffix = visitors.length > 3 ? ' 等' : '';
+  if (mode === 'host') {
+    return `🐾 目前有 ${visitors.length} 位貓友正在作客：${previewNames}${suffix}`;
+  }
+  return `🐾 屋內還有 ${visitors.length} 位貓友同行：${previewNames}${suffix}`;
 }

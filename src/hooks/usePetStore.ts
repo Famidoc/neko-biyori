@@ -54,9 +54,12 @@ import {
   catRecordToPublicSnapshot,
   decodeHouseCard,
   extractVisitParams,
+  filterActiveLiveVisitors,
   generateHouseCode,
   ingestIncomingGuestbook,
   isOwnHouse,
+  LIVE_VISITOR_HEARTBEAT_MS,
+  LIVE_VISITOR_STALE_MS,
   markHouseVisitCounted,
   normalizeCustomHouseCode,
   NPC_NEIGHBOR_HOUSES,
@@ -182,6 +185,9 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     return Boolean(params.get('visit')?.trim() || params.get('card')?.trim());
   });
   const [rawLiveVisitors, setRawLiveVisitors] = useState<LiveVisitorPresence[]>([]);
+  const [rawVisitingLiveVisitors, setRawVisitingLiveVisitors] = useState<LiveVisitorPresence[]>(
+    [],
+  );
   const [visitorPruneNow, setVisitorPruneNow] = useState(() => Date.now());
   const [publicPlaza, setPublicPlaza] = useState<PublicHouseSnapshot[]>([]);
   const [plazaLoading, setPlazaLoading] = useState(false);
@@ -877,8 +883,15 @@ export function usePetStore(timeOfDay: TimeOfDay) {
 
     const unsubVisitors = subscribeLiveVisitors(myCode, (list) => {
       const now = Date.now();
-      const others = list.filter(
-        (v) => v.id !== clientSessionIdRef.current && now - v.lastSeenAt <= 55_000,
+      const others = filterActiveLiveVisitors(
+        list,
+        {
+          selfSessionId: clientSessionIdRef.current,
+          selfUid: user?.uid,
+          selfHouseCode: saveRef.current.houseCode,
+        },
+        now,
+        LIVE_VISITOR_STALE_MS,
       );
       setRawLiveVisitors(others);
       for (const v of others) {
@@ -900,23 +913,69 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       }
     });
 
-    const pruneTimer = window.setInterval(() => {
-      setVisitorPruneNow(Date.now());
-    }, 10_000);
-
     return () => {
       unsubGuestbook();
       unsubVisitors();
-      window.clearInterval(pruneTimer);
     };
-  }, [save.houseCode, cloudHydratedUid, commitSave, showToast]);
+  }, [save.houseCode, user?.uid, cloudHydratedUid, commitSave, showToast]);
+
+  // Only run stale-visitor prune timer while at least one live visitor is tracked
+  useEffect(() => {
+    if (rawLiveVisitors.length === 0 && rawVisitingLiveVisitors.length === 0) return;
+    const pruneTimer = window.setInterval(() => {
+      setVisitorPruneNow(Date.now());
+    }, 10_000);
+    return () => window.clearInterval(pruneTimer);
+  }, [rawLiveVisitors.length, rawVisitingLiveVisitors.length]);
 
   const liveVisitors = useMemo(
     () =>
-      rawLiveVisitors.filter(
-        (v) => v.id !== clientSessionIdRef.current && visitorPruneNow - v.lastSeenAt <= 55_000,
+      filterActiveLiveVisitors(
+        rawLiveVisitors,
+        {
+          selfSessionId: clientSessionIdRef.current,
+          selfUid: user?.uid,
+          selfHouseCode: save.houseCode,
+        },
+        visitorPruneNow,
+        LIVE_VISITOR_STALE_MS,
       ),
-    [rawLiveVisitors, visitorPruneNow],
+    [rawLiveVisitors, user?.uid, save.houseCode, visitorPruneNow],
+  );
+
+  // Visiting side: also observe peer visitors currently inside the same neighbor house
+  useEffect(() => {
+    const targetCode = visitingHouse?.houseCode?.trim().toUpperCase();
+    if (
+      !isFirebaseConfigured ||
+      !visitingHouse ||
+      visitingHouse.isNpc ||
+      !targetCode ||
+      targetCode === 'NEKO-CARD'
+    ) {
+      setRawVisitingLiveVisitors([]);
+      return;
+    }
+    const unsub = subscribeLiveVisitors(targetCode, setRawVisitingLiveVisitors);
+    return () => {
+      unsub();
+      setRawVisitingLiveVisitors([]);
+    };
+  }, [visitingHouse]);
+
+  const visitingLiveVisitors = useMemo(
+    () =>
+      filterActiveLiveVisitors(
+        rawVisitingLiveVisitors,
+        {
+          selfSessionId: clientSessionIdRef.current,
+          selfUid: user?.uid,
+          selfHouseCode: save.houseCode,
+        },
+        visitorPruneNow,
+        LIVE_VISITOR_STALE_MS,
+      ),
+    [rawVisitingLiveVisitors, user?.uid, save.houseCode, visitorPruneNow],
   );
 
   // Real-time house visitor stats listeners (my house & currently visited cloud house)
@@ -1026,7 +1085,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     };
 
     sendHeartbeat();
-    const hb = window.setInterval(sendHeartbeat, 20_000);
+    const hb = window.setInterval(sendHeartbeat, LIVE_VISITOR_HEARTBEAT_MS);
     const handlePageHide = () => {
       void removeLiveVisitor(targetCode, visitorId);
     };
@@ -1490,6 +1549,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     visitingHouse,
     pendingUrlVisit,
     liveVisitors,
+    visitingLiveVisitors,
     myVisitCounts,
     visitingVisitCounts,
     publicPlaza,

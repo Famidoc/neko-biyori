@@ -45,6 +45,7 @@ import type {
   WeatherMode,
 } from '../data/types';
 import type { InteractivePlayKind } from '../engine/actions';
+import { MAX_STAGE_COMPANION_CATS } from '../engine/social';
 import {
   clampFloorBottomPctForStage,
   clampWindowsillImgX,
@@ -98,6 +99,14 @@ interface MobileDockActions {
   onOpenDiary: () => void;
 }
 
+export interface IncomingVisitorMeta {
+  catId: string;
+  visitorName: string;
+  catName: string;
+  enteredAt: number;
+  isPeer?: boolean;
+}
+
 interface RoomStageProps {
   cat: CatRecord | null;
   companionCats?: CatRecord[];
@@ -108,12 +117,7 @@ interface RoomStageProps {
   lampOn: boolean;
   isVisiting?: boolean;
   guestCatId?: string;
-  incomingVisitor?: {
-    catId: string;
-    visitorName: string;
-    catName: string;
-    enteredAt: number;
-  } | null;
+  incomingVisitors?: IncomingVisitorMeta[];
   placedFurniture: string[];
   furnitureLayout?: Record<string, FurniturePlacement>;
   sound: typeof soundEngine;
@@ -185,6 +189,19 @@ const DUST_SPECKS = [
   { left: '49%', top: '52%', dur: '8.8s', delay: '1.8s', size: 4 },
 ];
 
+const COMPANION_SLOT_PRESETS: Array<{
+  surface: 'floor' | 'windowsill';
+  xPct: number;
+  bottomPct: number;
+  sillImgX: number;
+  facingRight: boolean;
+}> = [
+  { surface: 'windowsill', xPct: 72, bottomPct: 36, sillImgX: 840, facingRight: false },
+  { surface: 'floor', xPct: 76, bottomPct: 10, sillImgX: 830, facingRight: false },
+  { surface: 'floor', xPct: 24, bottomPct: 11, sillImgX: 520, facingRight: true },
+  { surface: 'windowsill', xPct: 32, bottomPct: 36, sillImgX: 460, facingRight: true },
+];
+
 export const RoomStage: React.FC<RoomStageProps> = ({
   cat,
   companionCats = [],
@@ -195,7 +212,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   lampOn,
   isVisiting = false,
   guestCatId,
-  incomingVisitor = null,
+  incomingVisitors = [],
   placedFurniture,
   furnitureLayout,
   sound,
@@ -404,29 +421,17 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     }
   }, [displayState?.isHidingInBox, stageSize.width]);
 
-  // Initialize and gently animate companion cats (up to 2 room buddies)
+  // Initialize and gently animate companion / visitor cats (up to MAX_STAGE_COMPANION_CATS)
   useEffect(() => {
     setCompanionStates((prev) => {
       const next: typeof prev = {};
-      companionCats.slice(0, 2).forEach((comp, idx) => {
+      companionCats.slice(0, MAX_STAGE_COMPANION_CATS).forEach((comp, idx) => {
         if (prev[comp.id]) {
           next[comp.id] = prev[comp.id];
-        } else if (idx === 0) {
-          next[comp.id] = {
-            surface: 'windowsill',
-            xPct: 72,
-            bottomPct: 36,
-            sillImgX: 840,
-            facingRight: false,
-            pose: lampOn ? 'idle' : 'sleeping',
-          };
         } else {
+          const slot = COMPANION_SLOT_PRESETS[idx % COMPANION_SLOT_PRESETS.length];
           next[comp.id] = {
-            surface: 'floor',
-            xPct: 76,
-            bottomPct: 10,
-            sillImgX: 830,
-            facingRight: false,
+            ...slot,
             pose: lampOn ? 'idle' : 'sleeping',
           };
         }
@@ -438,7 +443,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   useEffect(() => {
     if (companionCats.length === 0 || particlesPaused || !lampOn) return;
     const id = window.setInterval(() => {
-      const visible = companionCats.slice(0, 2);
+      const visible = companionCats.slice(0, MAX_STAGE_COMPANION_CATS);
       const picked = visible[Math.floor(Math.random() * visible.length)];
       if (!picked) return;
       setCompanionStates((prev) => {
@@ -453,7 +458,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           };
         }
         if (cur.surface === 'windowsill') {
-          const nextImgX = 760 + Math.round(Math.random() * 120);
+          const nextImgX = 440 + Math.round(Math.random() * 440);
           return {
             ...prev,
             [picked.id]: {
@@ -1107,14 +1112,16 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     }
   }, [particlesPaused, displayState, microAction]);
 
+  const incomingVisitorMap = useMemo(
+    () => new Map(incomingVisitors.map((v) => [v.catId, v])),
+    [incomingVisitors],
+  );
+
   const resolvedCompanions = useMemo(() => {
-    return companionCats.slice(0, 2).map((comp, idx) => {
+    return companionCats.slice(0, MAX_STAGE_COMPANION_CATS).map((comp, idx) => {
+      const fallbackSlot = COMPANION_SLOT_PRESETS[idx % COMPANION_SLOT_PRESETS.length];
       const st = companionStates[comp.id] ?? {
-        surface: idx === 0 ? 'windowsill' : 'floor',
-        xPct: idx === 0 ? 72 : 76,
-        bottomPct: idx === 0 ? 36 : 10,
-        sillImgX: idx === 0 ? 840 : 830,
-        facingRight: false,
+        ...fallbackSlot,
         pose: lampOn ? 'idle' : 'sleeping',
       };
       const growth = getCatGrowthInfo(comp);
@@ -1169,7 +1176,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       sound.playPurr();
       const isGuestPlaydate =
         (isVisiting && guestCatId && nearby.cat.id === guestCatId) ||
-        Boolean(!isVisiting && incomingVisitor && nearby.cat.id === incomingVisitor.catId);
+        incomingVisitorMap.has(nearby.cat.id);
       spawnParticleAtStagePct(
         (nearby.xPct + renderCatPos.xPct) / 2,
         renderCatPos.bottomPct + 12,
@@ -1189,7 +1196,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     isInsideBox,
     isVisiting,
     guestCatId,
-    incomingVisitor,
+    incomingVisitorMap,
     resolvedCompanions,
     catPos.surface,
     renderCatPos.xPct,
@@ -1846,9 +1853,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       {/* Companion Cats Coexistence Layer (z-[16]) */}
       {resolvedCompanions.map((comp) => {
         const isGuest = Boolean(guestCatId && comp.cat.id === guestCatId);
-        const isIncomingVisitorCat = Boolean(
-          !isVisiting && incomingVisitor && comp.cat.id === incomingVisitor.catId,
-        );
+        const incomingMeta = incomingVisitorMap.get(comp.cat.id) ?? null;
+        const isIncomingVisitorCat = Boolean(incomingMeta);
         return (
           <div
             key={comp.cat.id}
@@ -1869,8 +1875,10 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                     : 'border-[#E5D3BD] bg-[#FFFDF9]/90 text-[#6B5340] opacity-85'
               }`}
             >
-              {isIncomingVisitorCat && incomingVisitor
-                ? `🐾 ${comp.cat.name}（${incomingVisitor.visitorName}來訪）`
+              {incomingMeta
+                ? incomingMeta.isPeer
+                  ? `🐾 ${comp.cat.name}（${incomingMeta.visitorName}也來作客）`
+                  : `🐾 ${comp.cat.name}（${incomingMeta.visitorName}來訪）`
                 : isGuest
                   ? `🎒 ${comp.cat.name}（作客）`
                   : comp.cat.name}
@@ -1906,8 +1914,10 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               <button
                 type="button"
                 title={
-                  isIncomingVisitorCat && incomingVisitor
-                    ? `摸摸來訪的 ${comp.cat.name}（${incomingVisitor.visitorName}家）`
+                  incomingMeta
+                    ? incomingMeta.isPeer
+                      ? `摸摸也來串門子的 ${comp.cat.name}（${incomingMeta.visitorName}家）`
+                      : `摸摸來訪的 ${comp.cat.name}（${incomingMeta.visitorName}家）`
                     : isVisiting
                       ? isGuest
                         ? `摸摸來作客的 ${comp.cat.name}`
@@ -1921,16 +1931,18 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 }
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (isIncomingVisitorCat && incomingVisitor) {
+                  if (incomingMeta) {
                     sound.playMeow(1.12 * comp.meowPitchMult);
                     spawnParticleAtStagePct(
                       comp.xPct,
                       comp.bottomPct + 14,
-                      '💕 歡迎來作客！',
+                      incomingMeta.isPeer ? '🐾 貓友打招呼！' : '💕 歡迎來作客！',
                       'rose',
                     );
                     setPetFeedback(
-                      `「${incomingVisitor.visitorName}家的 ${comp.cat.name} 正在你家好奇地四處張望🐾」`,
+                      incomingMeta.isPeer
+                        ? `「也來串門子的 ${incomingMeta.visitorName} 家 ${comp.cat.name} 開心地向你搖搖尾巴🐾」`
+                        : `「${incomingMeta.visitorName}家的 ${comp.cat.name} 正在你家好奇地四處張望🐾」`,
                     );
                     return;
                   }

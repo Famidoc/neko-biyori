@@ -42,14 +42,20 @@ import type {
 import { countUnclaimedGoals, DAILY_GOALS } from './engine/dailyGoals';
 import { renderPolaroidBlob } from './engine/polaroid';
 import { resolveCatDisplayState } from './engine/simulation';
-import { BLESSING_PRESETS, snapshotToCatRecord } from './engine/social';
+import {
+  BLESSING_PRESETS,
+  formatLiveVisitorSummary,
+  MAX_STAGE_COMPANION_CATS,
+  MAX_STAGE_VISITOR_CATS,
+  snapshotToCatRecord,
+} from './engine/social';
 import { TIME_LABELS } from './engine/timeOfDay';
 import { useAudio } from './hooks/useAudio';
 import { usePetStore } from './hooks/usePetStore';
 import { useTimeOfDay } from './hooks/useTimeOfDay';
 import { savePolaroid } from './services/photoDb';
 import { ModalDialog } from './components/ModalDialog';
-import { RoomStage } from './components/RoomStage';
+import { type IncomingVisitorMeta, RoomStage } from './components/RoomStage';
 
 const AdoptionModal = lazy(() =>
   import('./components/AdoptionModal').then((m) => ({ default: m.AdoptionModal })),
@@ -175,18 +181,29 @@ export function App() {
   );
   const visitingGuestCatId =
     visitingHouse && store.activeCat ? `guest-${store.activeCat.id}` : undefined;
+  const visitingPeerVisitors = useMemo(
+    () => store.visitingLiveVisitors.slice(0, store.activeCat ? 2 : MAX_STAGE_VISITOR_CATS),
+    [store.visitingLiveVisitors, store.activeCat],
+  );
   const visitedCompanions = useMemo(() => {
     if (!visitingHouse) return [];
     const hostCompanions = visitingHouse.companions.map((c) => snapshotToCatRecord(c));
-    if (store.activeCat) {
-      const guestCat = {
-        ...store.activeCat,
-        id: `guest-${store.activeCat.id}`,
-      };
-      return [guestCat, ...hostCompanions].slice(0, 2);
-    }
-    return hostCompanions;
-  }, [visitingHouse, store.activeCat]);
+    const peerCats = visitingPeerVisitors.map((v) => ({
+      ...snapshotToCatRecord(v.cat),
+      id: `peer-${v.id}`,
+    }));
+    const list = store.activeCat
+      ? [
+          {
+            ...store.activeCat,
+            id: `guest-${store.activeCat.id}`,
+          },
+          ...peerCats,
+          ...hostCompanions,
+        ]
+      : [...peerCats, ...hostCompanions];
+    return list.slice(0, MAX_STAGE_COMPANION_CATS);
+  }, [visitingHouse, store.activeCat, visitingPeerVisitors]);
   const visitedDisplayState = useMemo(() => {
     if (!visitedActiveCat || !visitingHouse) return null;
     return resolveCatDisplayState(
@@ -359,20 +376,29 @@ export function App() {
     visitedDisplayState,
   ]);
 
-  const activeLiveVisitor = useMemo(
-    () => (!visitingHouse ? store.liveVisitors[0] ?? null : null),
+  const hostStageVisitors = useMemo(
+    () => (!visitingHouse ? store.liveVisitors.slice(0, MAX_STAGE_VISITOR_CATS) : []),
     [visitingHouse, store.liveVisitors],
   );
 
-  const incomingVisitorMeta = useMemo(() => {
-    if (!activeLiveVisitor) return null;
-    return {
-      catId: `incoming-${activeLiveVisitor.id}`,
-      visitorName: activeLiveVisitor.visitorName,
-      catName: activeLiveVisitor.cat.name,
-      enteredAt: activeLiveVisitor.enteredAt,
-    };
-  }, [activeLiveVisitor]);
+  const incomingVisitorsMeta = useMemo<IncomingVisitorMeta[]>(() => {
+    if (visitingHouse) {
+      return visitingPeerVisitors.map((v) => ({
+        catId: `peer-${v.id}`,
+        visitorName: v.visitorName,
+        catName: v.cat.name,
+        enteredAt: v.enteredAt,
+        isPeer: true,
+      }));
+    }
+    return hostStageVisitors.map((v) => ({
+      catId: `incoming-${v.id}`,
+      visitorName: v.visitorName,
+      catName: v.cat.name,
+      enteredAt: v.enteredAt,
+      isPeer: false,
+    }));
+  }, [visitingHouse, visitingPeerVisitors, hostStageVisitors]);
 
   const latestVisitLog = useMemo(() => {
     const logs = store.save.visitLogs ?? [];
@@ -397,15 +423,15 @@ export function App() {
       store.save.showCompanions ?? true
         ? store.save.cats.filter((c) => c.id !== store.activeCat?.id)
         : [];
-    if (activeLiveVisitor) {
-      const visitorCat = {
-        ...snapshotToCatRecord(activeLiveVisitor.cat),
-        id: `incoming-${activeLiveVisitor.id}`,
-      };
-      return [visitorCat, ...myCompanions].slice(0, 2);
+    if (hostStageVisitors.length > 0) {
+      const visitorCats = hostStageVisitors.map((v) => ({
+        ...snapshotToCatRecord(v.cat),
+        id: `incoming-${v.id}`,
+      }));
+      return [...visitorCats, ...myCompanions].slice(0, MAX_STAGE_COMPANION_CATS);
     }
-    return myCompanions.slice(0, 2);
-  }, [activeLiveVisitor, store.save.showCompanions, store.save.cats, store.activeCat?.id]);
+    return myCompanions.slice(0, MAX_STAGE_COMPANION_CATS);
+  }, [hostStageVisitors, store.save.showCompanions, store.save.cats, store.activeCat?.id]);
 
   const weather: WeatherMode = store.save.weather ?? 'clear';
   const companionDays = Math.max(1, store.save.companionDays ?? 1);
@@ -445,7 +471,7 @@ export function App() {
           lampOn={visitingHouse ? true : store.save.lampOn}
           isVisiting={Boolean(visitingHouse)}
           guestCatId={visitingGuestCatId}
-          incomingVisitor={incomingVisitorMeta}
+          incomingVisitors={incomingVisitorsMeta}
           placedFurniture={
             visitingHouse ? visitingHouse.placedFurniture : store.save.placedFurniture
           }
@@ -756,7 +782,7 @@ export function App() {
           )}
           {/* Live Visitor / Recent Visit Reminder Pill or Visiting Banner (flows cleanly below header & stat bars) */}
           {!visitingHouse &&
-            (activeLiveVisitor ? (
+            (store.liveVisitors.length > 0 ? (
               <div className="flex justify-center">
                 <button
                   type="button"
@@ -767,12 +793,7 @@ export function App() {
                   className="pointer-events-auto flex w-max max-w-[92vw] items-center gap-1.5 rounded-full border border-[#E8B4BC] bg-[#FFF2F4]/95 px-3.5 py-1.5 text-xs font-bold text-[#9B3D52] shadow-md backdrop-blur-md transition hover:bg-[#FFE6EA]"
                 >
                   <span className="truncate">
-                    🐾 {activeLiveVisitor.visitorName} 正帶著 {activeLiveVisitor.cat.name} 來作客（
-                    {(() => {
-                      const d = new Date(activeLiveVisitor.enteredAt);
-                      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-                    })()}
-                    ）
+                    {formatLiveVisitorSummary(store.liveVisitors, 'host')}
                   </span>
                 </button>
               </div>
@@ -849,24 +870,39 @@ export function App() {
                   {store.save.cats.length === 0 ? '🐱 我也要領養貓咪！' : '回自己家'}
                 </button>
               </div>
-              {store.isFirebaseConfigured &&
+              {((store.isFirebaseConfigured &&
                 !visitingHouse.isNpc &&
                 visitingHouse.houseCode &&
-                visitingHouse.houseCode !== 'NEKO-CARD' && (
-                  <div className="pointer-events-none flex w-max items-center gap-1.5 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 px-3 py-1 text-[11px] font-bold text-[#6B5340] shadow-md backdrop-blur-md">
-                    <span>🐾 光臨人次：</span>
-                    <span>
-                      今日{' '}
-                      <strong className="text-[#B85E18]">
-                        {store.visitingVisitCounts.todayCount}
-                      </strong>{' '}
-                      / 累計{' '}
-                      <strong className="text-[#4A3728]">
-                        {store.visitingVisitCounts.totalCount}
-                      </strong>
-                    </span>
-                  </div>
-                )}
+                visitingHouse.houseCode !== 'NEKO-CARD') ||
+                store.visitingLiveVisitors.length > 0) && (
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {store.isFirebaseConfigured &&
+                    !visitingHouse.isNpc &&
+                    visitingHouse.houseCode &&
+                    visitingHouse.houseCode !== 'NEKO-CARD' && (
+                      <div className="pointer-events-none flex w-max items-center gap-1.5 rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 px-3 py-1 text-[11px] font-bold text-[#6B5340] shadow-md backdrop-blur-md">
+                        <span>🐾 光臨人次：</span>
+                        <span>
+                          今日{' '}
+                          <strong className="text-[#B85E18]">
+                            {store.visitingVisitCounts.todayCount}
+                          </strong>{' '}
+                          / 累計{' '}
+                          <strong className="text-[#4A3728]">
+                            {store.visitingVisitCounts.totalCount}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
+                  {store.visitingLiveVisitors.length > 0 && (
+                    <div className="pointer-events-none flex w-max max-w-[92vw] items-center gap-1.5 rounded-full border border-[#E8B4BC] bg-[#FFF2F4]/95 px-3 py-1 text-[11px] font-bold text-[#9B3D52] shadow-md backdrop-blur-md">
+                      <span className="truncate">
+                        {formatLiveVisitorSummary(store.visitingLiveVisitors, 'peer')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

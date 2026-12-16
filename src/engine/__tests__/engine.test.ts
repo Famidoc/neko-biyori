@@ -61,10 +61,13 @@ import {
   decodeHouseCard,
   encodeHouseCard,
   extractVisitParams,
+  filterActiveLiveVisitors,
+  formatLiveVisitorSummary,
   generateHouseCode,
   getTaipeiDateKey,
   ingestIncomingGuestbook,
   isOwnHouse,
+  LIVE_VISITOR_STALE_MS,
   markHouseVisitCounted,
   normalizeCustomHouseCode,
   recordIncomingVisitLog,
@@ -1050,5 +1053,121 @@ describe('Neko Biyori Core Engine', () => {
     expect(shouldCountHouseVisit('NEKO-LEAF', map1, t0 + VISIT_COUNT_COOLDOWN_MS - 1)).toBe(false);
     expect(shouldCountHouseVisit('NEKO-LEAF', map1, t0 + VISIT_COUNT_COOLDOWN_MS)).toBe(true);
     expect(shouldCountHouseVisit('NEKO-OTHER', map1, t0 + 1000)).toBe(true);
+  });
+
+  it('filters active live visitors by excluding self, pruning stale entries, deduplicating multi-tab sessions, and sorting newest first', () => {
+    const now = 1_700_000_100_000;
+    const makeVisitor = (overrides: Partial<{
+      id: string;
+      visitorUid: string;
+      visitorName: string;
+      visitorHouseCode: string;
+      catName: string;
+      enteredAt: number;
+      lastSeenAt: number;
+    }>) => ({
+      id: overrides.id ?? 'sess-a',
+      visitorUid: overrides.visitorUid,
+      visitorName: overrides.visitorName ?? '小花',
+      visitorHouseCode: overrides.visitorHouseCode,
+      cat: {
+        id: `cat-${overrides.id ?? 'a'}`,
+        breed: 'orange' as const,
+        name: overrides.catName ?? '橘子',
+        intimacyXp: 200,
+        equippedAccessories: [],
+      },
+      enteredAt: overrides.enteredAt ?? now - 20_000,
+      lastSeenAt: overrides.lastSeenAt ?? now - 5_000,
+    });
+
+    const list = [
+      // Self by sessionId
+      makeVisitor({ id: 'self-sess', visitorUid: 'other-uid', visitorName: '自己分身1' }),
+      // Self by uid (another tab of current user)
+      makeVisitor({ id: 'other-tab', visitorUid: 'my-uid', visitorName: '自己分身2' }),
+      // Self by houseCode (when logged out on another device)
+      makeVisitor({ id: 'other-dev', visitorHouseCode: 'neko-mine', visitorName: '自己分身3' }),
+      // Stale visitor beyond LIVE_VISITOR_STALE_MS
+      makeVisitor({
+        id: 'stale-1',
+        visitorUid: 'uid-stale',
+        visitorName: '離線貓友',
+        lastSeenAt: now - LIVE_VISITOR_STALE_MS - 1,
+      }),
+      // Same visitor with two open tabs (keep newer lastSeenAt)
+      makeVisitor({
+        id: 'tab-old',
+        visitorUid: 'uid-hana',
+        visitorName: '小花(舊分頁)',
+        enteredAt: now - 30_000,
+        lastSeenAt: now - 15_000,
+      }),
+      makeVisitor({
+        id: 'tab-new',
+        visitorUid: 'uid-hana',
+        visitorName: '小花',
+        enteredAt: now - 25_000,
+        lastSeenAt: now - 2_000,
+      }),
+      // Another active visitor without uid, deduped by houseCode, entered earlier
+      makeVisitor({
+        id: 'anon-1',
+        visitorHouseCode: 'NEKO-B2',
+        visitorName: '阿哲',
+        catName: '麻糬',
+        enteredAt: now - 40_000,
+        lastSeenAt: now - 3_000,
+      }),
+      // Newest anonymous visitor without uid or houseCode
+      makeVisitor({
+        id: 'anon-2',
+        visitorName: '小米',
+        catName: '奶蓋',
+        enteredAt: now - 10_000,
+        lastSeenAt: now - 1_000,
+      }),
+    ];
+
+    const filtered = filterActiveLiveVisitors(
+      list,
+      { selfSessionId: 'self-sess', selfUid: 'my-uid', selfHouseCode: 'NEKO-MINE' },
+      now,
+    );
+
+    expect(filtered.map((v) => v.id)).toEqual(['anon-2', 'tab-new', 'anon-1']);
+    expect(filtered[1].visitorName).toBe('小花');
+  });
+
+  it('formats live visitor summary cleanly for 1, 2-3, and 4+ visitors in host and peer modes', () => {
+    const t = new Date(2026, 11, 16, 20, 5, 0).getTime();
+    const mk = (visitorName: string, catName: string) => ({
+      visitorName,
+      enteredAt: t,
+      cat: {
+        id: catName,
+        breed: 'tabby' as const,
+        name: catName,
+        intimacyXp: 100,
+        equippedAccessories: [],
+      },
+    });
+
+    expect(formatLiveVisitorSummary([], 'host')).toBe('');
+    expect(formatLiveVisitorSummary([mk('小花', '橘子')], 'host')).toBe(
+      '🐾 小花 正帶著 橘子 來作客（20:05）',
+    );
+    expect(formatLiveVisitorSummary([mk('小花', '橘子')], 'peer')).toBe(
+      '🐾 小花 也帶著 橘子 在屋內作客',
+    );
+    expect(formatLiveVisitorSummary([mk('小花', '橘子'), mk('阿哲', '麻糬')], 'host')).toBe(
+      '🐾 目前有 2 位貓友正在作客：小花、阿哲',
+    );
+    expect(
+      formatLiveVisitorSummary(
+        [mk('A', '1'), mk('B', '2'), mk('C', '3'), mk('D', '4')],
+        'peer',
+      ),
+    ).toBe('🐾 屋內還有 4 位貓友同行：A、B、C 等');
   });
 });
