@@ -944,10 +944,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   );
 
   const handleStageBackgroundClick = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (mobileMenuOpen) {
-      setMobileMenuOpen(false);
-      return;
-    }
     if (!cat || !displayState || displayState.isHidingInBox) return;
     // Ignore clicks originating on interactive buttons
     if ((e.target as HTMLElement).closest('button')) return;
@@ -2544,7 +2540,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                   setToolProgress(0);
                   setBall((b) => ({ ...b, active: false }));
                   sound.playPop();
-                  setMobileMenuOpen(false);
                 }}
                 className={`flex items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition active:scale-95 ${
                   tool === 'pet'
@@ -2566,7 +2561,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                     return next;
                   });
                   setToolProgress(0);
-                  setMobileMenuOpen(false);
                 }}
                 className={`flex items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition active:scale-95 ${
                   tool === 'ball'
@@ -2586,7 +2580,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                   setToolProgress(0);
                   sound.playPop();
                   setPetFeedback('「在貓咪身上來回滑動幫忙梳毛吧 ✨」');
-                  setMobileMenuOpen(false);
                 }}
                 className={`flex items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition active:scale-95 ${
                   tool === 'brush'
@@ -2606,7 +2599,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                   setToolProgress(0);
                   sound.playPop();
                   setPetFeedback('「把肉泥移到貓咪嘴邊親手餵牠吃！」');
-                  setMobileMenuOpen(false);
                 }}
                 className={`flex items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition active:scale-95 ${
                   tool === 'treat'
@@ -2622,7 +2614,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 type="button"
                 onClick={() => {
                   handleCallCat();
-                  setMobileMenuOpen(false);
                 }}
                 className="flex items-center justify-center gap-1 rounded-2xl bg-[#FAF2E7] py-2 text-xs font-bold text-[#5C4433] transition active:scale-95"
               >
@@ -2634,7 +2625,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 type="button"
                 onClick={() => {
                   handleStartHighFive();
-                  setMobileMenuOpen(false);
                 }}
                 className={`flex items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition active:scale-95 ${
                   highFiveReady
@@ -2659,7 +2649,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 disabled={!cat}
                 onClick={() => {
                   mobileDockActions.onQuickFeed();
-                  setMobileMenuOpen(false);
                 }}
                 className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E7D6] active:scale-95 disabled:opacity-45"
               >
@@ -2671,7 +2660,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 disabled={!cat}
                 onClick={() => {
                   mobileDockActions.onOpenCare();
-                  setMobileMenuOpen(false);
                 }}
                 className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E7D6] active:scale-95 disabled:opacity-45"
               >
@@ -2683,7 +2671,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 disabled={!cat}
                 onClick={() => {
                   mobileDockActions.onOpenMinigame();
-                  setMobileMenuOpen(false);
                 }}
                 className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E7D6] active:scale-95 disabled:opacity-45"
               >
@@ -2694,7 +2681,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 type="button"
                 onClick={() => {
                   mobileDockActions.onOpenShop();
-                  setMobileMenuOpen(false);
                 }}
                 className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E7D6] active:scale-95"
               >
@@ -2705,7 +2691,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 type="button"
                 onClick={() => {
                   mobileDockActions.onOpenDiary();
-                  setMobileMenuOpen(false);
                 }}
                 className="flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E7D6] active:scale-95"
               >
@@ -2721,7 +2706,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 type="button"
                 onClick={() => {
                   onOpenGoals();
-                  setMobileMenuOpen(false);
                 }}
                 className="relative flex flex-1 items-center justify-center gap-1 rounded-2xl bg-[#FFF3DC] px-2.5 py-1.5 text-xs font-bold text-[#9C5722] transition active:scale-95"
               >
@@ -2741,7 +2725,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                   setBall((b) => ({ ...b, active: false }));
                   setTool('pet');
                   setArrangeMode((v) => !v);
-                  setMobileMenuOpen(false);
                   sound.playPop();
                 }}
                 className={`flex flex-1 items-center justify-center gap-1 rounded-2xl px-2.5 py-1.5 text-xs font-bold transition active:scale-95 ${
@@ -2760,7 +2743,6 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 onClick={() => {
                   onResetFurnitureLayout();
                   sound.playPop();
-                  setMobileMenuOpen(false);
                 }}
                 className="flex items-center gap-1 rounded-2xl bg-[#FAF2E7] px-2.5 py-1.5 text-xs font-bold text-[#9C5722] transition active:scale-95"
               >
