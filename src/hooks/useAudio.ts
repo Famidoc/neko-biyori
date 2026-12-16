@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AmbientAudioMode } from '../data/types';
 import { soundEngine } from '../engine/sound';
 
@@ -10,6 +10,19 @@ export function useAudio() {
   const [ambientMode, setAmbientState] = useState<AmbientAudioMode>(() =>
     soundEngine.getAmbientMode(),
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleUnlock = () => {
+      soundEngine.unlock();
+    };
+    window.addEventListener('pointerdown', handleUnlock, { once: true, passive: true });
+    window.addEventListener('keydown', handleUnlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+    };
+  }, []);
 
   const toggleMute = useCallback(() => {
     const next = !soundEngine.isMuted();

@@ -158,6 +158,12 @@ export function App() {
     };
   }, [latestPolaroidPreview]);
 
+  // Play gentle Japanese doorway chime when a visitor arrives
+  useEffect(() => {
+    if (store.visitorAlertNonce === 0) return;
+    sound.playDoorbell();
+  }, [store.visitorAlertNonce, sound]);
+
   // Prompt first-time adoption gently if no cat yet (wait if entering via a ?visit= / ?card= invite link)
   useEffect(() => {
     if (store.save.cats.length === 0 && !store.visitingHouse && !store.pendingUrlVisit) {

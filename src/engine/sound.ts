@@ -53,6 +53,10 @@ class SoundEngine {
     return this.ctx;
   }
 
+  unlock(): void {
+    this.getContext();
+  }
+
   isMuted(): boolean {
     return this.muted;
   }
@@ -574,6 +578,67 @@ class SoundEngine {
       osc.start(now + i * 0.08);
       osc.stop(now + i * 0.08 + 0.18);
     });
+  }
+
+  playDoorbell(): void {
+    if (this.muted || typeof window === 'undefined') return;
+    if (this.vibrateEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
+      try {
+        navigator.vibrate([20, 45, 25]);
+      } catch {
+        // Graceful fallback
+      }
+    }
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const scheduleChime = (audioCtx: AudioContext) => {
+      const now = audioCtx.currentTime;
+      const notes = [
+        { freq: 659.25, offset: 0, duration: 0.62 },
+        { freq: 783.99, offset: 0.13, duration: 0.65 },
+        { freq: 1046.5, offset: 0.27, duration: 0.9 },
+      ];
+      for (const note of notes) {
+        const start = now + note.offset;
+        const osc = audioCtx.createOscillator();
+        const overtone = audioCtx.createOscillator();
+        const overGain = audioCtx.createGain();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(note.freq, start);
+        overtone.type = 'triangle';
+        overtone.frequency.setValueAtTime(note.freq * 2, start);
+        overGain.gain.setValueAtTime(0.22, start);
+
+        gain.gain.setValueAtTime(0.0005, start);
+        gain.gain.linearRampToValueAtTime(0.095, start + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0005, start + note.duration);
+
+        osc.connect(gain);
+        overtone.connect(overGain);
+        overGain.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(start);
+        overtone.start(start);
+        osc.stop(start + note.duration + 0.04);
+        overtone.stop(start + note.duration + 0.04);
+      }
+    };
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume()
+        .then(() => {
+          if (!this.muted && ctx.state === 'running') {
+            scheduleChime(ctx);
+          }
+        })
+        .catch(() => undefined);
+    } else {
+      scheduleChime(ctx);
+    }
   }
 }
 

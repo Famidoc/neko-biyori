@@ -166,6 +166,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [transient, setTransient] = useState<TransientAction | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [visitorAlertNonce, setVisitorAlertNonce] = useState(0);
   const [unlockedGiftPopup, setUnlockedGiftPopup] = useState<GiftRecord | null>(null);
 
   const [user, setUser] = useState<User | null>(null);
@@ -204,9 +205,20 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   );
   const seenVisitorLogIdsRef = useRef<Set<string>>(new Set());
   const countingHouseRef = useRef<Set<string>>(new Set());
+  const lastVisitorAlertAtRef = useRef<number>(0);
+  const prevMyVisitStatsRef = useRef<{ houseCode: string; totalCount: number } | null>(null);
+  const peerVisitorSeededHouseRef = useRef<string | null>(null);
+  const seenPeerVisitorIdsRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
+  }, []);
+
+  const triggerVisitorAlert = useCallback(() => {
+    const now = Date.now();
+    if (now - lastVisitorAlertAtRef.current < 3000) return;
+    lastVisitorAlertAtRef.current = now;
+    setVisitorAlertNonce((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -871,6 +883,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
           ingestIncomingGuestbook(prev, entries, timeOfDayRef.current, Date.now()).save,
         );
         if (preview.newlyClaimed.length > 0) {
+          triggerVisitorAlert();
           showToast(
             `🏠 收到 ${preview.newlyClaimed.length} 則新貓友留言，領取 +${preview.totalGiftFish} 🐟！`,
           );
@@ -894,10 +907,12 @@ export function usePetStore(timeOfDay: TimeOfDay) {
         LIVE_VISITOR_STALE_MS,
       );
       setRawLiveVisitors(others);
+      let hasNewLiveVisitor = false;
       for (const v of others) {
         const logKey = `live-${v.id}-${v.enteredAt}`;
         if (!seenVisitorLogIdsRef.current.has(logKey)) {
           seenVisitorLogIdsRef.current.add(logKey);
+          hasNewLiveVisitor = true;
           commitSave((prev) =>
             recordIncomingVisitLog(prev, {
               id: logKey,
@@ -911,13 +926,16 @@ export function usePetStore(timeOfDay: TimeOfDay) {
           showToast(`🐾 ${v.visitorName} 帶著 ${v.cat.name} 來你家串門子囉！`);
         }
       }
+      if (hasNewLiveVisitor) {
+        triggerVisitorAlert();
+      }
     });
 
     return () => {
       unsubGuestbook();
       unsubVisitors();
     };
-  }, [save.houseCode, user?.uid, cloudHydratedUid, commitSave, showToast]);
+  }, [save.houseCode, user?.uid, cloudHydratedUid, commitSave, showToast, triggerVisitorAlert]);
 
   // Only run stale-visitor prune timer while at least one live visitor is tracked
   useEffect(() => {
@@ -946,6 +964,8 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   // Visiting side: also observe peer visitors currently inside the same neighbor house
   useEffect(() => {
     const targetCode = visitingHouse?.houseCode?.trim().toUpperCase();
+    peerVisitorSeededHouseRef.current = null;
+    seenPeerVisitorIdsRef.current.clear();
     if (
       !isFirebaseConfigured ||
       !visitingHouse ||
@@ -956,12 +976,43 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       setRawVisitingLiveVisitors([]);
       return;
     }
-    const unsub = subscribeLiveVisitors(targetCode, setRawVisitingLiveVisitors);
+    const unsub = subscribeLiveVisitors(targetCode, (list) => {
+      setRawVisitingLiveVisitors(list);
+      const activePeers = filterActiveLiveVisitors(
+        list,
+        {
+          selfSessionId: clientSessionIdRef.current,
+          selfUid: user?.uid,
+          selfHouseCode: saveRef.current.houseCode,
+        },
+        Date.now(),
+        LIVE_VISITOR_STALE_MS,
+      );
+      if (peerVisitorSeededHouseRef.current !== targetCode) {
+        peerVisitorSeededHouseRef.current = targetCode;
+        for (const p of activePeers) {
+          seenPeerVisitorIdsRef.current.add(p.id);
+        }
+        return;
+      }
+      let hasNewPeer = false;
+      for (const p of activePeers) {
+        if (!seenPeerVisitorIdsRef.current.has(p.id)) {
+          seenPeerVisitorIdsRef.current.add(p.id);
+          hasNewPeer = true;
+        }
+      }
+      if (hasNewPeer) {
+        triggerVisitorAlert();
+      }
+    });
     return () => {
       unsub();
+      peerVisitorSeededHouseRef.current = null;
+      seenPeerVisitorIdsRef.current.clear();
       setRawVisitingLiveVisitors([]);
     };
-  }, [visitingHouse]);
+  }, [visitingHouse, user?.uid, triggerVisitorAlert]);
 
   const visitingLiveVisitors = useMemo(
     () =>
@@ -981,12 +1032,21 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   // Real-time house visitor stats listeners (my house & currently visited cloud house)
   useEffect(() => {
     const myCode = save.houseCode?.trim().toUpperCase();
+    prevMyVisitStatsRef.current = null;
     if (!isFirebaseConfigured || !myCode || myCode === 'NEKO-CARD') {
       setMyHouseVisitStats(null);
       return;
     }
-    return subscribeHouseVisitStats(myCode, setMyHouseVisitStats);
-  }, [save.houseCode]);
+    return subscribeHouseVisitStats(myCode, (stats) => {
+      setMyHouseVisitStats(stats);
+      const nextTotal = stats?.totalCount ?? 0;
+      const prev = prevMyVisitStatsRef.current;
+      if (prev && prev.houseCode === myCode && nextTotal > prev.totalCount) {
+        triggerVisitorAlert();
+      }
+      prevMyVisitStatsRef.current = { houseCode: myCode, totalCount: nextTotal };
+    });
+  }, [save.houseCode, triggerVisitorAlert]);
 
   useEffect(() => {
     const targetCode = visitingHouse?.houseCode?.trim().toUpperCase();
@@ -1540,6 +1600,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     activeCat,
     displayState,
     toast,
+    visitorAlertNonce,
     unlockedGiftPopup,
     clearGiftPopup: () => setUnlockedGiftPopup(null),
     user,
