@@ -168,6 +168,27 @@ export function normalizeCustomHouseCode(raw: string): {
   };
 }
 
+export function isOwnHouse(
+  house: Pick<PublicHouseSnapshot, 'houseCode' | 'ownerUid'>,
+  myHouseCode?: string,
+  myUid?: string,
+): boolean {
+  if (myUid && house.ownerUid && house.ownerUid === myUid) {
+    return true;
+  }
+  const normalizedTarget = house.houseCode?.trim().toUpperCase();
+  const normalizedMine = myHouseCode?.trim().toUpperCase();
+  if (
+    normalizedMine &&
+    normalizedTarget &&
+    normalizedTarget !== 'NEKO-CARD' &&
+    normalizedTarget === normalizedMine
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function generateHouseCode(seed?: string): string {
   const len = HOUSE_CODE_ALPHABET.length;
   if (seed) {

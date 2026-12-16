@@ -55,6 +55,7 @@ import {
   extractVisitParams,
   generateHouseCode,
   ingestIncomingGuestbook,
+  isOwnHouse,
   normalizeCustomHouseCode,
   NPC_NEIGHBOR_HOUSES,
   recordIncomingVisitLog,
@@ -938,9 +939,18 @@ export function usePetStore(timeOfDay: TimeOfDay) {
 
     void (async () => {
       try {
+        const myHouseCode = saveRef.current.houseCode?.trim().toUpperCase();
+        if (visitCode && myHouseCode && visitCode === myHouseCode) {
+          showToast('🏡 這是你自己的小屋連結喔！已經直接幫你回到家了');
+          return;
+        }
         if (visitCode && isFirebaseConfigured) {
           const cloud = await fetchPublicHouseByCode(visitCode);
           if (cloud) {
+            if (isOwnHouse(cloud, saveRef.current.houseCode, user?.uid)) {
+              showToast('🏡 這是你自己的小屋連結喔！已經直接幫你回到家了');
+              return;
+            }
             setVisitingHouse(cloud);
             showToast(`🚪 歡迎來到「${cloud.ownerName}」的小屋！`);
             return;
@@ -949,6 +959,10 @@ export function usePetStore(timeOfDay: TimeOfDay) {
         if (cardRaw) {
           const decoded = decodeHouseCard(cardRaw);
           if (decoded) {
+            if (isOwnHouse(decoded, saveRef.current.houseCode, user?.uid)) {
+              showToast('🏡 這是你自己的小屋連結喔！已經直接幫你回到家了');
+              return;
+            }
             setVisitingHouse(decoded);
             showToast(`🚪 歡迎來到「${decoded.ownerName}」的小屋！`);
             return;
@@ -967,12 +981,24 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     })();
   }, [showToast]);
 
+  // If Firebase Auth or cloud save hydration later reveals the visited house is our own, exit visit mode cleanly
+  useEffect(() => {
+    if (visitingHouse && isOwnHouse(visitingHouse, save.houseCode, user?.uid)) {
+      setVisitingHouse(null);
+      showToast('🏡 這是你自己的小屋喔！已直接切回自家模式');
+    }
+  }, [visitingHouse, save.houseCode, user?.uid, showToast]);
+
   const enterVisitHouse = useCallback(
     (house: PublicHouseSnapshot) => {
+      if (isOwnHouse(house, saveRef.current.houseCode, user?.uid)) {
+        showToast('🏡 這是你自己的小屋喔！不用敲門，直接在家陪貓咪吧');
+        return;
+      }
       setVisitingHouse(house);
       showToast(`🚪 進入「${house.ownerName}」的小屋串門子！`);
     },
-    [showToast],
+    [showToast, user?.uid],
   );
 
   const leaveVisitHouse = useCallback(() => {
@@ -986,7 +1012,14 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       if (!houseCode && !card) {
         return { ok: false, error: '請輸入門牌碼（例如 NEKO-XXXX）或貼上邀請連結。' };
       }
+      const myHouseCode = saveRef.current.houseCode?.trim().toUpperCase();
       if (houseCode) {
+        if (myHouseCode && houseCode === myHouseCode) {
+          return {
+            ok: false,
+            error: '這是你自己的小屋門牌喔！請輸入朋友的門牌或邀請連結。',
+          };
+        }
         const npc = NPC_NEIGHBOR_HOUSES.find((h) => h.houseCode === houseCode);
         if (npc) {
           enterVisitHouse(npc);
@@ -995,6 +1028,12 @@ export function usePetStore(timeOfDay: TimeOfDay) {
         if (isFirebaseConfigured) {
           const cloud = await fetchPublicHouseByCode(houseCode);
           if (cloud) {
+            if (isOwnHouse(cloud, saveRef.current.houseCode, user?.uid)) {
+              return {
+                ok: false,
+                error: '這是你自己的小屋喔！不用敲門，直接在家陪貓咪吧 🏡',
+              };
+            }
             enterVisitHouse(cloud);
             return { ok: true };
           }
@@ -1003,6 +1042,12 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       if (card) {
         const decoded = decodeHouseCard(card);
         if (decoded) {
+          if (isOwnHouse(decoded, saveRef.current.houseCode, user?.uid)) {
+            return {
+              ok: false,
+              error: '這是你自己的小屋喔！不用敲門，直接在家陪貓咪吧 🏡',
+            };
+          }
           enterVisitHouse(decoded);
           return { ok: true };
         }
@@ -1014,7 +1059,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
           : '目前為單機模式，請貼上對方分享的完整「串門子邀請連結」，或拜訪下方鄰居小屋！',
       };
     },
-    [enterVisitHouse],
+    [enterVisitHouse, user?.uid],
   );
 
   const handleSendVisitBlessing = useCallback(

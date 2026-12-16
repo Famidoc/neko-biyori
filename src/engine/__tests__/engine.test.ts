@@ -62,6 +62,7 @@ import {
   extractVisitParams,
   generateHouseCode,
   ingestIncomingGuestbook,
+  isOwnHouse,
   normalizeCustomHouseCode,
   recordIncomingVisitLog,
   recordOutgoingVisitReward,
@@ -961,5 +962,12 @@ describe('Neko Biyori Core Engine', () => {
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
       ),
     ).toEqual({ isInApp: false, appName: null });
+  });
+
+  it('identifies own house accurately by houseCode or ownerUid while ignoring generic NEKO-CARD', () => {
+    expect(isOwnHouse({ houseCode: 'neko-famidoc', ownerUid: 'uid-1' }, 'NEKO-FAMIDOC', undefined)).toBe(true);
+    expect(isOwnHouse({ houseCode: 'NEKO-OTHER', ownerUid: 'uid-1' }, 'NEKO-MINE', 'uid-1')).toBe(true);
+    expect(isOwnHouse({ houseCode: 'NEKO-CARD', ownerUid: undefined }, 'NEKO-CARD', undefined)).toBe(false);
+    expect(isOwnHouse({ houseCode: 'NEKO-LEAF', ownerUid: 'uid-2' }, 'NEKO-FAMIDOC', 'uid-1')).toBe(false);
   });
 });
