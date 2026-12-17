@@ -13,7 +13,7 @@ export interface LocomotionSheetSpec {
 }
 
 const ADULT_LOCOMOTION_BREEDS = new Set<CatBreedId>(['tabby', 'orange']);
-const KITTEN_LOCOMOTION_BREEDS = new Set<CatBreedId>(['tabby']);
+const KITTEN_LOCOMOTION_BREEDS = new Set<CatBreedId>(['tabby', 'orange']);
 
 function buildAdultSheets(breed: CatBreedId): Record<CatLocomotionKind, LocomotionSheetSpec> {
   return {
