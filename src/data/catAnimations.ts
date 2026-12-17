@@ -12,75 +12,92 @@ export interface LocomotionSheetSpec {
   scaleBoost: number;
 }
 
-const TABBY_ADULT_SHEETS: Record<CatLocomotionKind, LocomotionSheetSpec> = {
-  walk: {
-    src: './assets/cats/tabby/anim/walk.webp',
-    frames: 4,
-    fps: 7.5,
-    loop: true,
-    frameWidth: 512,
-    frameHeight: 512,
-    scaleBoost: 1.12,
-  },
-  run: {
-    src: './assets/cats/tabby/anim/run.webp',
-    frames: 4,
-    fps: 10.5,
-    loop: true,
-    frameWidth: 512,
-    frameHeight: 512,
-    scaleBoost: 1.16,
-  },
-  jump: {
-    src: './assets/cats/tabby/anim/jump.webp',
-    frames: 4,
-    fps: 6,
-    loop: false,
-    frameWidth: 512,
-    frameHeight: 512,
-    scaleBoost: 1.14,
-  },
-};
+const ADULT_LOCOMOTION_BREEDS = new Set<CatBreedId>(['tabby', 'orange']);
+const KITTEN_LOCOMOTION_BREEDS = new Set<CatBreedId>(['tabby']);
 
-const TABBY_KITTEN_SHEETS: Record<CatLocomotionKind, LocomotionSheetSpec> = {
-  walk: {
-    src: './assets/cats/tabby/kitten/anim/walk.webp',
-    frames: 4,
-    fps: 8.5,
-    loop: true,
-    frameWidth: 512,
-    frameHeight: 512,
-    scaleBoost: 1.08,
-  },
-  run: {
-    src: './assets/cats/tabby/kitten/anim/run.webp',
-    frames: 4,
-    fps: 11.5,
-    loop: true,
-    frameWidth: 512,
-    frameHeight: 512,
-    scaleBoost: 1.12,
-  },
-  jump: {
-    src: './assets/cats/tabby/kitten/anim/jump.webp',
-    frames: 4,
-    fps: 6,
-    loop: false,
-    frameWidth: 512,
-    frameHeight: 512,
-    scaleBoost: 1.1,
-  },
-};
+function buildAdultSheets(breed: CatBreedId): Record<CatLocomotionKind, LocomotionSheetSpec> {
+  return {
+    walk: {
+      src: `./assets/cats/${breed}/anim/walk.webp`,
+      frames: 4,
+      fps: 7.5,
+      loop: true,
+      frameWidth: 512,
+      frameHeight: 512,
+      scaleBoost: 1.12,
+    },
+    run: {
+      src: `./assets/cats/${breed}/anim/run.webp`,
+      frames: 4,
+      fps: 10.5,
+      loop: true,
+      frameWidth: 512,
+      frameHeight: 512,
+      scaleBoost: 1.16,
+    },
+    jump: {
+      src: `./assets/cats/${breed}/anim/jump.webp`,
+      frames: 4,
+      fps: 6,
+      loop: false,
+      frameWidth: 512,
+      frameHeight: 512,
+      scaleBoost: 1.14,
+    },
+  };
+}
+
+function buildKittenSheets(breed: CatBreedId): Record<CatLocomotionKind, LocomotionSheetSpec> {
+  return {
+    walk: {
+      src: `./assets/cats/${breed}/kitten/anim/walk.webp`,
+      frames: 4,
+      fps: 8.5,
+      loop: true,
+      frameWidth: 512,
+      frameHeight: 512,
+      scaleBoost: 1.08,
+    },
+    run: {
+      src: `./assets/cats/${breed}/kitten/anim/run.webp`,
+      frames: 4,
+      fps: 11.5,
+      loop: true,
+      frameWidth: 512,
+      frameHeight: 512,
+      scaleBoost: 1.12,
+    },
+    jump: {
+      src: `./assets/cats/${breed}/kitten/anim/jump.webp`,
+      frames: 4,
+      fps: 6,
+      loop: false,
+      frameWidth: 512,
+      frameHeight: 512,
+      scaleBoost: 1.1,
+    },
+  };
+}
+
+const SHEET_CACHE = new Map<string, Record<CatLocomotionKind, LocomotionSheetSpec>>();
 
 export function getCatLocomotionSheet(
   breed: CatBreedId,
   kind: CatLocomotionKind,
   isKitten = false,
 ): LocomotionSheetSpec | null {
-  if (breed === 'tabby') {
-    return isKitten ? TABBY_KITTEN_SHEETS[kind] : TABBY_ADULT_SHEETS[kind];
+  const enabled = isKitten
+    ? KITTEN_LOCOMOTION_BREEDS.has(breed)
+    : ADULT_LOCOMOTION_BREEDS.has(breed);
+  if (!enabled) return null;
+
+  const key = `${breed}:${isKitten ? 'kitten' : 'adult'}`;
+  let sheets = SHEET_CACHE.get(key);
+  if (!sheets) {
+    sheets = isKitten ? buildKittenSheets(breed) : buildAdultSheets(breed);
+    SHEET_CACHE.set(key, sheets);
   }
-  return null;
+  return sheets[kind];
 }
 
 export function hasLocomotionSheets(breed: CatBreedId, isKitten = false): boolean {

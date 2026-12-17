@@ -50,7 +50,7 @@ export default defineConfig({
             options: {
               cacheName: 'neko-art-assets-v1',
               expiration: {
-                maxEntries: 140,
+                maxEntries: 200,
                 maxAgeSeconds: 60 * 24 * 60 * 60,
               },
               cacheableResponse: {

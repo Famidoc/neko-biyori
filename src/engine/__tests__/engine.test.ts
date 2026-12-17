@@ -1248,11 +1248,22 @@ describe('Neko Biyori Core Engine', () => {
     );
   });
 
-  it('resolves tabby adult & kitten locomotion sprite sheets, frame indices, and parabolic jump trajectories', () => {
+  it('resolves tabby (adult & kitten) and orange (adult) locomotion sprite sheets, frame indices, and parabolic jump trajectories', () => {
     expect(hasLocomotionSheets('tabby', false)).toBe(true);
     expect(hasLocomotionSheets('tabby', true)).toBe(true);
-    expect(hasLocomotionSheets('orange', false)).toBe(false);
+    expect(hasLocomotionSheets('orange', false)).toBe(true);
     expect(hasLocomotionSheets('orange', true)).toBe(false);
+    expect(hasLocomotionSheets('calico', false)).toBe(false);
+
+    expect(getCatLocomotionSheet('orange', 'walk', false)?.src).toBe(
+      './assets/cats/orange/anim/walk.webp',
+    );
+    expect(getCatLocomotionSheet('orange', 'run', false)?.src).toBe(
+      './assets/cats/orange/anim/run.webp',
+    );
+    expect(getCatLocomotionSheet('orange', 'jump', false)?.src).toBe(
+      './assets/cats/orange/anim/jump.webp',
+    );
 
     expect(getCatLocomotionSheet('tabby', 'walk', true)?.src).toBe(
       './assets/cats/tabby/kitten/anim/walk.webp',
