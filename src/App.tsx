@@ -46,8 +46,10 @@ import { resolveCatDisplayState } from './engine/simulation';
 import {
   BLESSING_PRESETS,
   formatLiveVisitorSummary,
+  getReturnVisitSetupStatus,
   MAX_STAGE_COMPANION_CATS,
   MAX_STAGE_VISITOR_CATS,
+  shouldShowNewVisitorReminder,
   snapshotToCatRecord,
 } from './engine/social';
 import { TIME_LABELS } from './engine/timeOfDay';
@@ -91,6 +93,7 @@ type ActiveModal =
   | 'album'
   | 'gifts'
   | 'friends'
+  | 'friends-invite'
   | 'friends-guestbook'
   | 'minigame'
   | 'sync'
@@ -98,6 +101,30 @@ type ActiveModal =
   | 'guide'
   | 'care'
   | 'goals';
+
+const GUIDE_VIEWED_STORAGE_KEY = 'neko_biyori_guide_viewed_v1';
+const VISITOR_WELCOME_DISMISSED_KEY = 'neko_biyori_visitor_welcome_dismissed_v1';
+
+function readBoolFlag(key: string): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeBoolFlag(key: string, value: boolean): void {
+  try {
+    if (typeof window === 'undefined') return;
+    if (value) {
+      window.localStorage.setItem(key, '1');
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage block
+  }
+}
 
 const WEATHER_META: Record<WeatherMode, { label: string }> = {
   clear: { label: '晴朗' },
@@ -139,6 +166,15 @@ export function App() {
   const [customBlessing, setCustomBlessing] = useState('');
   const [blessedHouseKey, setBlessedHouseKey] = useState<string | null>(null);
   const [dismissedVisitLogId, setDismissedVisitLogId] = useState<string | null>(null);
+  const [guideViewed, setGuideViewed] = useState<boolean>(() =>
+    readBoolFlag(GUIDE_VIEWED_STORAGE_KEY),
+  );
+  const [visitorWelcomeDismissed, setVisitorWelcomeDismissed] = useState<boolean>(() =>
+    readBoolFlag(VISITOR_WELCOME_DISMISSED_KEY),
+  );
+  const [visitorWelcomeActiveSession, setVisitorWelcomeActiveSession] = useState(false);
+  const returnToFriendsInviteRef = useRef(false);
+  const completedAdoptionForInviteRef = useRef(false);
   const [latestPolaroidPreview, setLatestPolaroidPreview] = useState<{
     url: string;
     caption: string;
@@ -229,6 +265,56 @@ export function App() {
     setCustomBlessing('');
     setBlessedHouseKey(null);
   }, [visitingHouse?.houseCode]);
+
+  const returnVisitSetup = useMemo(
+    () =>
+      getReturnVisitSetupStatus(store.save, {
+        isFirebaseConfigured: store.isFirebaseConfigured,
+        isSignedIn: Boolean(store.user),
+      }),
+    [store.save, store.isFirebaseConfigured, store.user],
+  );
+
+  useEffect(() => {
+    if (modal === 'guide' && !guideViewed) {
+      setGuideViewed(true);
+      writeBoolFlag(GUIDE_VIEWED_STORAGE_KEY, true);
+    }
+  }, [modal, guideViewed]);
+
+  useEffect(() => {
+    if (!visitingHouse) {
+      setVisitorWelcomeActiveSession(false);
+      return;
+    }
+    if (!visitingHouse.isNpc && !visitorWelcomeDismissed && !returnVisitSetup.ready) {
+      setVisitorWelcomeActiveSession(true);
+    }
+  }, [visitingHouse, visitorWelcomeDismissed, returnVisitSetup.ready]);
+
+  useEffect(() => {
+    if (visitorWelcomeActiveSession && visitingHouse && guideViewed && returnVisitSetup.ready) {
+      setVisitorWelcomeActiveSession(false);
+      store.showToast(
+        `🎉 太棒了！已完成使用說明與專屬門牌 ${store.save.houseCode}，${visitingHouse.ownerName} 隨時可以回訪你囉！`,
+      );
+    }
+  }, [
+    visitorWelcomeActiveSession,
+    visitingHouse,
+    guideViewed,
+    returnVisitSetup.ready,
+    store.save.houseCode,
+    store.showToast,
+  ]);
+
+  const showVisitorWelcome = shouldShowNewVisitorReminder({
+    visitingHouse,
+    returnVisitReady: returnVisitSetup.ready,
+    guideViewed,
+    dismissed: visitorWelcomeDismissed,
+    activeSessionPrompted: visitorWelcomeActiveSession,
+  });
 
   const handlePetZone = useCallback(
     (zone: PetZone) => {
@@ -740,11 +826,21 @@ export function App() {
                   sound.playPop();
                   setModal('guide');
                 }}
-                aria-label="玩法介紹與隱藏彩蛋指南"
-                title="玩法介紹與隱藏彩蛋指南"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3BD] bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:h-9 sm:w-9"
+                aria-label="使用說明：玩法介紹與隱藏彩蛋指南"
+                title="使用說明：玩法介紹與隱藏彩蛋指南"
+                className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full border bg-[#FDF9F2]/90 text-[#5C4433] shadow-md backdrop-blur-md transition hover:bg-[#FDF9F2] sm:h-9 sm:w-9 ${
+                  showVisitorWelcome && !guideViewed
+                    ? 'border-[#D97B34] ring-2 ring-[#D97B34]/65'
+                    : 'border-[#E5D3BD]'
+                }`}
               >
                 <HelpCircle className="h-3.5 w-3.5 text-[#D97B34] sm:h-4 sm:w-4" />
+                {showVisitorWelcome && !guideViewed && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 animate-pulse rounded-full border border-white bg-[#D97B34]"
+                  />
+                )}
               </button>
 
               <button
@@ -959,6 +1055,26 @@ export function App() {
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
+                  {!visitingHouse.isNpc &&
+                    visitingHouse.houseCode !== 'NEKO-CARD' &&
+                    !returnVisitSetup.ready && (
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E6C399] bg-[#FFF8EB] px-3 py-2 text-[11px] text-[#7D4B16]">
+                        <span className="font-medium">
+                          💌 還沒建立自訂門牌碼？設定後 {visitingHouse.ownerName} 就能從訪客簿一鍵回訪你！
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playPop();
+                            setVisitBlessingOpen(false);
+                            setModal('friends-invite');
+                          }}
+                          className="shrink-0 rounded-lg bg-[#D97B34] px-2.5 py-1 font-bold text-white transition hover:bg-[#C36823]"
+                        >
+                          去設定門牌 →
+                        </button>
+                      </div>
+                    )}
                   <div className="flex flex-wrap gap-1.5">
                     {BLESSING_PRESETS.map((preset) => (
                       <button
@@ -1012,6 +1128,70 @@ export function App() {
                       送出
                     </button>
                   </form>
+                </div>
+              )}
+
+              {showVisitorWelcome && !visitBlessingOpen && (
+                <div
+                  role="region"
+                  aria-label="新貓友到訪提醒"
+                  className="w-full rounded-2xl border border-[#E6C399] bg-[#FFFDF9]/95 p-3 shadow-xl backdrop-blur-md"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#9C5722]">
+                        🐾 歡迎新貓友來到 {visitingHouse.ownerName} 的小屋！
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#6B5340]">
+                        初次到訪建議先看 <span className="font-bold text-[#9C5722]">[? 使用說明]</span>，並建立自訂門牌碼讓 {visitingHouse.ownerName} 能回訪你：
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVisitorWelcomeDismissed(true);
+                        writeBoolFlag(VISITOR_WELCOME_DISMISSED_KEY, true);
+                      }}
+                      aria-label="關閉新貓友提醒"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F3E7D8] text-[#5C4433] hover:bg-[#E7D4BE]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playPop();
+                        setModal('guide');
+                      }}
+                      className={`inline-flex items-center justify-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                        guideViewed
+                          ? 'border border-[#CFE3CC] bg-[#EEF5ED] text-[#3F6B3B]'
+                          : 'border border-[#E5D3BD] bg-[#FAF2E7] text-[#5C4433] hover:bg-[#F3E4D1]'
+                      }`}
+                    >
+                      {guideViewed
+                        ? '✓ 已看過「? 使用說明」'
+                        : '❓ 查看「? 使用說明」'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playPop();
+                        setModal('friends-invite');
+                      }}
+                      className={`inline-flex items-center justify-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                        returnVisitSetup.ready
+                          ? 'border border-[#CFE3CC] bg-[#EEF5ED] text-[#3F6B3B]'
+                          : 'bg-[#D97B34] text-white shadow-xs hover:bg-[#C36823]'
+                      }`}
+                    >
+                      {returnVisitSetup.ready
+                        ? `✓ 已建立 ${store.save.houseCode}`
+                        : '💌 建立自訂門牌碼（讓主人回訪）'}
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1580,7 +1760,10 @@ export function App() {
           open={modal === 'adopt'}
           onClose={() => {
             setAdoptInitialEditCatId(null);
-            setModal(null);
+            const shouldReturn = completedAdoptionForInviteRef.current;
+            returnToFriendsInviteRef.current = false;
+            completedAdoptionForInviteRef.current = false;
+            setModal(shouldReturn ? 'friends-invite' : null);
           }}
           cats={store.save.cats}
           activeCatId={store.save.activeCatId}
@@ -1588,6 +1771,9 @@ export function App() {
           showCompanions={store.save.showCompanions ?? true}
           onToggleShowCompanions={store.handleToggleShowCompanions}
           onAdopt={(breed, name) => {
+            if (returnToFriendsInviteRef.current) {
+              completedAdoptionForInviteRef.current = true;
+            }
             store.handleAdopt(breed, name);
             sound.playMeow(1.32);
           }}
@@ -1668,7 +1854,12 @@ export function App() {
 
         <SyncModal
           open={modal === 'sync'}
-          onClose={() => setModal(null)}
+          onClose={() => {
+            const shouldReturn = returnToFriendsInviteRef.current && Boolean(store.user);
+            returnToFriendsInviteRef.current = false;
+            completedAdoptionForInviteRef.current = false;
+            setModal(shouldReturn ? 'friends-invite' : null);
+          }}
           save={store.save}
           user={store.user}
           syncStatus={store.syncStatus}
@@ -1691,11 +1882,29 @@ export function App() {
 
         <QrShareModal open={modal === 'qr'} onClose={() => setModal(null)} />
 
-        <GuideModal open={modal === 'guide'} onClose={() => setModal(null)} />
+        <GuideModal
+          open={modal === 'guide'}
+          onClose={() => setModal(null)}
+          showSetupHouseCta={!returnVisitSetup.ready}
+          onOpenHouseSetup={() => {
+            sound.playPop();
+            setModal('friends-invite');
+          }}
+        />
 
         <FriendsModal
-          open={modal === 'friends' || modal === 'friends-guestbook'}
-          initialTab={modal === 'friends-guestbook' ? 'guestbook' : 'visit'}
+          open={
+            modal === 'friends' ||
+            modal === 'friends-invite' ||
+            modal === 'friends-guestbook'
+          }
+          initialTab={
+            modal === 'friends-guestbook'
+              ? 'guestbook'
+              : modal === 'friends-invite'
+                ? 'invite'
+                : 'visit'
+          }
           onClose={() => setModal(null)}
           save={store.save}
           timeOfDay={timeOfDay}
@@ -1711,6 +1920,18 @@ export function App() {
           onRefreshGuestbook={store.handleRefreshGuestbook}
           onDeleteGuestbookEntry={store.handleDeleteGuestbookEntry}
           myVisitCounts={store.myVisitCounts}
+          onOpenAdopt={() => {
+            sound.playPop();
+            returnToFriendsInviteRef.current = true;
+            completedAdoptionForInviteRef.current = false;
+            setModal('adopt');
+          }}
+          onOpenSync={() => {
+            sound.playPop();
+            returnToFriendsInviteRef.current = true;
+            completedAdoptionForInviteRef.current = false;
+            setModal('sync');
+          }}
           onUpdateHouseProfile={async (patch) => {
             sound.playPop();
             return store.handleUpdateHouseProfile(patch);

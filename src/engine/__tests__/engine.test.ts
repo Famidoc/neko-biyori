@@ -72,7 +72,9 @@ import {
   filterActiveLiveVisitors,
   formatLiveVisitorSummary,
   generateHouseCode,
+  getReturnVisitSetupStatus,
   getTaipeiDateKey,
+  hasCustomHouseCode,
   ingestIncomingGuestbook,
   isOwnHouse,
   LIVE_VISITOR_STALE_MS,
@@ -83,6 +85,7 @@ import {
   removeGuestbookEntry,
   resolveEffectiveVisitStats,
   shouldCountHouseVisit,
+  shouldShowNewVisitorReminder,
   updateHouseProfile,
   VISIT_COUNT_COOLDOWN_MS,
   VISIT_GIFT_FISH,
@@ -1346,5 +1349,147 @@ describe('Neko Biyori Core Engine', () => {
       airborneFactor: 0,
       liftPct: 0,
     });
+  });
+
+  it('detects custom house codes, return-visit readiness, and new-visitor reminder visibility accurately', () => {
+    const t0 = 1_700_000_000_000;
+    const base = createInitialSave(t0);
+
+    // Auto-generated 4-char code is not considered customized
+    const autoCoded = updateHouseProfile(base, { houseCode: 'NEKO-7K3A' }, t0 + 100);
+    expect(hasCustomHouseCode(autoCoded)).toBe(false);
+
+    // Explicit flag marks 4-char custom code as customized
+    const explicit4 = updateHouseProfile(
+      autoCoded,
+      { houseCode: 'NEKO-MOMO', hasCustomizedHouseCode: true },
+      t0 + 200,
+    );
+    expect(hasCustomHouseCode(explicit4)).toBe(true);
+
+    // Legacy 5-8 char custom code without flag is still recognized as customized
+    const legacyLong = updateHouseProfile(base, { houseCode: 'NEKO-FAMIDOC' }, t0 + 300);
+    expect(hasCustomHouseCode(legacyLong)).toBe(true);
+
+    // Return-visit readiness checks: no cat -> unready
+    expect(
+      getReturnVisitSetupStatus(explicit4, { isFirebaseConfigured: true, isSignedIn: true }),
+    ).toEqual({
+      hasCat: false,
+      needsCloudSignIn: false,
+      isPublic: true,
+      hasCustomCode: true,
+      ready: false,
+    });
+
+    // With cat, Firebase configured but signed out -> unready
+    const withCat = adoptCat(autoCoded, 'tabby', '小麥', 'afternoon', t0 + 400).save;
+    expect(
+      getReturnVisitSetupStatus(withCat, { isFirebaseConfigured: true, isSignedIn: false }),
+    ).toEqual({
+      hasCat: true,
+      needsCloudSignIn: true,
+      isPublic: true,
+      hasCustomCode: false,
+      ready: false,
+    });
+
+    // With cat, signed in, but housePublic === false -> unready
+    const privateHouse = updateHouseProfile(
+      withCat,
+      { houseCode: 'NEKO-XIAO', hasCustomizedHouseCode: true, housePublic: false },
+      t0 + 500,
+    );
+    expect(
+      getReturnVisitSetupStatus(privateHouse, { isFirebaseConfigured: true, isSignedIn: true }).ready,
+    ).toBe(false);
+
+    // All conditions met (cloud mode) -> ready
+    const readyCloud = updateHouseProfile(
+      privateHouse,
+      { housePublic: true },
+      t0 + 600,
+    );
+    expect(
+      getReturnVisitSetupStatus(readyCloud, { isFirebaseConfigured: true, isSignedIn: true }).ready,
+    ).toBe(true);
+
+    // Offline mode (no Firebase) with cat + custom code -> ready
+    expect(
+      getReturnVisitSetupStatus(readyCloud, { isFirebaseConfigured: false, isSignedIn: false }).ready,
+    ).toBe(true);
+
+    // Cross-device merge preserves hasCustomizedHouseCode: true
+    const remoteWithoutFlag = updateHouseProfile(withCat, { houseCode: 'NEKO-MOMO' }, t0 + 700);
+    const merged = mergeSaveData(readyCloud, remoteWithoutFlag);
+    expect(merged.hasCustomizedHouseCode).toBe(true);
+
+    // New visitor reminder visibility rules
+    expect(
+      shouldShowNewVisitorReminder({
+        visitingHouse: null,
+        returnVisitReady: false,
+        guideViewed: false,
+        dismissed: false,
+        activeSessionPrompted: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowNewVisitorReminder({
+        visitingHouse: { isNpc: true },
+        returnVisitReady: false,
+        guideViewed: false,
+        dismissed: false,
+        activeSessionPrompted: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowNewVisitorReminder({
+        visitingHouse: { isNpc: false },
+        returnVisitReady: false,
+        guideViewed: false,
+        dismissed: false,
+        activeSessionPrompted: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowNewVisitorReminder({
+        visitingHouse: { isNpc: false },
+        returnVisitReady: false,
+        guideViewed: false,
+        dismissed: true,
+        activeSessionPrompted: true,
+      }),
+    ).toBe(false);
+    // Established user who already set up house: don't bother on new visit
+    expect(
+      shouldShowNewVisitorReminder({
+        visitingHouse: { isNpc: false },
+        returnVisitReady: true,
+        guideViewed: false,
+        dismissed: false,
+        activeSessionPrompted: false,
+      }),
+    ).toBe(false);
+    // User who just completed house setup in this session but hasn't opened guide yet: keep visible
+    expect(
+      shouldShowNewVisitorReminder({
+        visitingHouse: { isNpc: false },
+        returnVisitReady: true,
+        guideViewed: false,
+        dismissed: false,
+        activeSessionPrompted: true,
+      }),
+    ).toBe(true);
+    // Both completed -> hide automatically
+    expect(
+      shouldShowNewVisitorReminder({
+        visitingHouse: { isNpc: false },
+        returnVisitReady: true,
+        guideViewed: true,
+        dismissed: false,
+        activeSessionPrompted: true,
+      }),
+    ).toBe(false);
   });
 });

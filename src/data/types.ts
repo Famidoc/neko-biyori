@@ -196,6 +196,7 @@ export interface SaveData {
   dailyProgress?: DailyProgress;
   ownerNickname?: string;
   houseCode?: string;
+  hasCustomizedHouseCode?: boolean;
   houseGreeting?: string;
   housePublic?: boolean;
   visitProgress?: VisitProgress;

@@ -23,6 +23,7 @@ import {
   buildVisitQrUrl,
   ensureVisitProgress,
   extractHouseCodeSuffix,
+  getReturnVisitSetupStatus,
   MAX_DAILY_VISIT_REWARDS,
   normalizeCustomHouseCode,
   NPC_NEIGHBOR_HOUSES,
@@ -53,6 +54,8 @@ interface FriendsModalProps {
   onRefreshGuestbook: () => Promise<RefreshGuestbookResult>;
   onDeleteGuestbookEntry?: (entryId: string) => Promise<{ ok: boolean; error?: string }>;
   myVisitCounts?: { todayCount: number; totalCount: number };
+  onOpenAdopt?: () => void;
+  onOpenSync?: () => void;
   onUpdateHouseProfile: (patch: {
     ownerNickname?: string;
     houseGreeting?: string;
@@ -81,6 +84,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   onRefreshGuestbook,
   onDeleteGuestbookEntry,
   myVisitCounts,
+  onOpenAdopt,
+  onOpenSync,
   onUpdateHouseProfile,
 }) => {
   const [tab, setTab] = useState<FriendsTab>(initialTab);
@@ -132,9 +137,9 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       setVisitingGuestCode(null);
       return;
     }
+    setTab(initialTab);
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
-      setTab(initialTab);
       setNicknameDraft(save.ownerNickname || '愛貓主人');
       setGreetingDraft(
         save.houseGreeting || '歡迎來窗邊小屋坐坐，一起摸摸貓咪放鬆吧！',
@@ -210,6 +215,14 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const visitProgress = useMemo(() => ensureVisitProgress(save), [save]);
   const rewardedCountToday = visitProgress.visitedKeys.length;
   const guestbookList = save.guestbook ?? [];
+  const returnVisitSetup = useMemo(
+    () =>
+      getReturnVisitSetupStatus(save, {
+        isFirebaseConfigured,
+        isSignedIn,
+      }),
+    [save, isFirebaseConfigured, isSignedIn],
+  );
 
   const copyText = async (text: string, onSuccess: () => void) => {
     try {
@@ -592,6 +605,71 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
 
         {tab === 'invite' && (
           <div className="space-y-4">
+            {!returnVisitSetup.ready && (
+              <div className="rounded-2xl border border-[#E6C399] bg-[#FFF8EB] p-3.5 space-y-2">
+                <div className="text-xs font-bold text-[#9C5722]">
+                  💌 讓貓友能一鍵回訪你的快速設定
+                </div>
+                <div className="space-y-1.5 text-xs text-[#5C4433]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 px-3 py-1.5">
+                    <span>
+                      {returnVisitSetup.hasCat ? (
+                        <span className="font-bold text-[#4D7748]">✓ 已領養貓咪</span>
+                      ) : (
+                        <span>步驟 1｜領養第一隻貓咪（建立你的小屋）</span>
+                      )}
+                    </span>
+                    {!returnVisitSetup.hasCat && onOpenAdopt && (
+                      <button
+                        type="button"
+                        onClick={onOpenAdopt}
+                        className="rounded-lg bg-[#D97B34] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#C36823]"
+                      >
+                        🐱 立即領養
+                      </button>
+                    )}
+                  </div>
+
+                  {isFirebaseConfigured && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 px-3 py-1.5">
+                      <span>
+                        {!returnVisitSetup.needsCloudSignIn ? (
+                          <span className="font-bold text-[#4D7748]">✓ 已登入 Google 同步</span>
+                        ) : (
+                          <span>步驟 2｜Google 登入同步雲端名片</span>
+                        )}
+                      </span>
+                      {returnVisitSetup.needsCloudSignIn && onOpenSync && (
+                        <button
+                          type="button"
+                          onClick={onOpenSync}
+                          className="rounded-lg bg-[#D97B34] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#C36823]"
+                        >
+                          ☁️ 前往登入
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="rounded-xl bg-white/80 px-3 py-1.5">
+                    {returnVisitSetup.hasCustomCode && returnVisitSetup.isPublic ? (
+                      <span className="font-bold text-[#4D7748]">
+                        ✓ 已建立專屬門牌 {save.houseCode}
+                      </span>
+                    ) : returnVisitSetup.hasCustomCode && !returnVisitSetup.isPublic ? (
+                      <span className="text-[#9C5722]">
+                        步驟 {isFirebaseConfigured ? '3' : '2'}｜請在下方開啟「已公開至鄰居廣場」並按「儲存並更新名片」
+                      </span>
+                    ) : (
+                      <span>
+                        步驟 {isFirebaseConfigured ? '3' : '2'}｜在下方輸入 4～8 碼英數自訂門牌碼並按「儲存並更新名片」
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="rounded-2xl border border-[#EADBC8] bg-white/85 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>

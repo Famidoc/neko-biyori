@@ -5,15 +5,22 @@ import { ModalDialog } from './ModalDialog';
 interface GuideModalProps {
   open: boolean;
   onClose: () => void;
+  showSetupHouseCta?: boolean;
+  onOpenHouseSetup?: () => void;
 }
 
-export const GuideModal: React.FC<GuideModalProps> = ({ open, onClose }) => {
+export const GuideModal: React.FC<GuideModalProps> = ({
+  open,
+  onClose,
+  showSetupHouseCta = false,
+  onOpenHouseSetup,
+}) => {
   return (
     <ModalDialog
       open={open}
       onClose={onClose}
       maxWidthClass="max-w-2xl"
-      title="玩法介紹與隱藏彩蛋指南"
+      title="使用說明・玩法介紹與隱藏彩蛋指南"
       subtitle="《寵貓的日子》是一款零壓力的療癒小屋——這裡藏了許多等待你發現的溫馨細節"
     >
       <div className="space-y-4 text-xs leading-relaxed text-[#5C4433] sm:text-sm">
@@ -91,8 +98,9 @@ export const GuideModal: React.FC<GuideModalProps> = ({ open, onClose }) => {
           </div>
           <ul className="list-disc space-y-1 pl-5 text-xs text-[#6B5340]">
             <li>
-              點上方 <Users className="inline h-3.5 w-3.5 text-[#D97B34]" /> 可自訂專屬{' '}
-              <code>NEKO-XXXX</code> 門牌碼、分享短網址 QR Code、逛鄰居廣場，去朋友家摸貓留祝福還能拿伴手禮小魚乾，在訪客簿點門牌可一鍵回訪！
+              領養貓咪並登入 Google（<Cloud className="inline h-3.5 w-3.5 text-[#5A8F5E]" />）後，點上方{' '}
+              <Users className="inline h-3.5 w-3.5 text-[#D97B34]" /> 進入「💌 我的門牌與邀請」設定專屬自訂{' '}
+              <code>NEKO-XXXX</code> 門牌碼並儲存，分享短網址 QR Code 或逛鄰居廣場，去朋友家摸貓留祝福還能拿伴手禮小魚乾，貓友與屋主也能從訪客簿一鍵回訪你的小屋！
             </li>
             <li>
               點上方 <Cloud className="inline h-3.5 w-3.5 text-[#5A8F5E]" /> 登入 Google 帳號即可讓手機與電腦進度即時互通，並啟用即時來訪貓咪與雲端訪客簿。
@@ -135,6 +143,21 @@ export const GuideModal: React.FC<GuideModalProps> = ({ open, onClose }) => {
             </details>
           </div>
         </section>
+
+        {showSetupHouseCta && onOpenHouseSetup && (
+          <section className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-[#E6C399] bg-[#FFF8EB] p-4 sm:flex-row sm:items-center">
+            <p className="text-xs font-bold leading-relaxed text-[#7D4B16]">
+              💌 看完使用說明了嗎？建立你的自訂門牌碼，讓貓友可以一鍵回訪你的小屋！
+            </p>
+            <button
+              type="button"
+              onClick={onOpenHouseSetup}
+              className="shrink-0 rounded-xl bg-[#D97B34] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#C36823]"
+            >
+              建立自訂門牌碼 →
+            </button>
+          </section>
+        )}
       </div>
     </ModalDialog>
   );

@@ -1177,11 +1177,12 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     const visitorId = clientSessionIdRef.current;
     const enteredAt = Date.now();
     const catSnap = catRecordToPublicSnapshot(activeCat);
-    const visitorName =
-      (saveRef.current.ownerNickname || user?.displayName || '來訪貓友').trim().slice(0, 18) ||
-      '來訪貓友';
 
     const sendHeartbeat = () => {
+      const visitorName =
+        (saveRef.current.ownerNickname || user?.displayName || '來訪貓友')
+          .trim()
+          .slice(0, 18) || '來訪貓友';
       void upsertLiveVisitor(targetCode, {
         id: visitorId,
         visitorUid: user?.uid,
@@ -1525,6 +1526,8 @@ export function usePetStore(timeOfDay: TimeOfDay) {
         {
           ...patch,
           houseCode: nextHouseCode,
+          hasCustomizedHouseCode:
+            patch.houseCode !== undefined ? true : saveRef.current.hasCustomizedHouseCode,
         },
         now,
       );

@@ -202,6 +202,8 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     })(),
     ownerNickname: newerSave.ownerNickname ?? local.ownerNickname ?? remote.ownerNickname,
     houseCode: newerSave.houseCode ?? local.houseCode ?? remote.houseCode,
+    hasCustomizedHouseCode:
+      local.hasCustomizedHouseCode || remote.hasCustomizedHouseCode ? true : undefined,
     houseGreeting: newerSave.houseGreeting ?? local.houseGreeting ?? remote.houseGreeting,
     housePublic: newerSave.housePublic ?? local.housePublic ?? remote.housePublic,
     visitProgress: (() => {

@@ -702,6 +702,7 @@ export function updateHouseProfile(
     houseGreeting?: string;
     housePublic?: boolean;
     houseCode?: string;
+    hasCustomizedHouseCode?: boolean;
   },
   nowMs: number = Date.now(),
 ): SaveData {
@@ -718,8 +719,59 @@ export function updateHouseProfile(
     housePublic: patch.housePublic !== undefined ? patch.housePublic : save.housePublic,
     houseCode:
       patch.houseCode !== undefined ? patch.houseCode.trim().toUpperCase() : save.houseCode,
+    hasCustomizedHouseCode:
+      patch.hasCustomizedHouseCode !== undefined
+        ? patch.hasCustomizedHouseCode
+        : save.hasCustomizedHouseCode,
     lastUpdatedAt: nowMs,
   };
+}
+
+export function hasCustomHouseCode(
+  save: Pick<SaveData, 'houseCode' | 'hasCustomizedHouseCode'>,
+): boolean {
+  if (save.hasCustomizedHouseCode === true) return true;
+  const suffix = extractHouseCodeSuffix(save.houseCode);
+  // Auto-generated house codes are always 4 chars; 5-8 char suffixes indicate legacy custom codes
+  return suffix.length > 4;
+}
+
+export function getReturnVisitSetupStatus(
+  save: Pick<SaveData, 'cats' | 'houseCode' | 'housePublic' | 'hasCustomizedHouseCode'>,
+  opts: { isFirebaseConfigured: boolean; isSignedIn: boolean },
+): {
+  hasCat: boolean;
+  needsCloudSignIn: boolean;
+  isPublic: boolean;
+  hasCustomCode: boolean;
+  ready: boolean;
+} {
+  const hasCat = save.cats.length > 0;
+  const needsCloudSignIn = opts.isFirebaseConfigured && !opts.isSignedIn;
+  const isPublic = save.housePublic !== false;
+  const hasCustomCode = hasCustomHouseCode(save);
+  return {
+    hasCat,
+    needsCloudSignIn,
+    isPublic,
+    hasCustomCode,
+    ready: hasCat && !needsCloudSignIn && isPublic && hasCustomCode,
+  };
+}
+
+export function shouldShowNewVisitorReminder(opts: {
+  visitingHouse: Pick<PublicHouseSnapshot, 'isNpc'> | null;
+  returnVisitReady: boolean;
+  guideViewed: boolean;
+  dismissed: boolean;
+  activeSessionPrompted: boolean;
+}): boolean {
+  if (!opts.visitingHouse || opts.visitingHouse.isNpc) return false;
+  if (opts.dismissed) return false;
+  if (opts.returnVisitReady && opts.guideViewed) return false;
+  if (!opts.returnVisitReady) return true;
+  if (opts.activeSessionPrompted && !opts.guideViewed) return true;
+  return false;
 }
 
 /**
