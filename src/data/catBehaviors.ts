@@ -44,6 +44,7 @@ export function clampFloorBottomPct(xPct: number, rawBottomPct: number): number 
 export type CatMicroAction =
   | 'none'
   | 'walking'
+  | 'running'
   | 'jumping'
   | 'stretch'
   | 'groom'
@@ -69,6 +70,11 @@ export const MICRO_ACTION_META: Record<Exclude<CatMicroAction, 'none'>, MicroAct
     durationMs: 950,
     badge: '🐾',
     quote: '「噠噠噠⋯⋯去那邊看看！」',
+  },
+  running: {
+    durationMs: 850,
+    badge: '💨',
+    quote: '「咻咻咻——全速衝過來找你了！」',
   },
   jumping: {
     durationMs: 750,

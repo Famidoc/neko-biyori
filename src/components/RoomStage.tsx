@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { getCatAnchor } from '../data/catAnchors';
+import { evaluateJumpArc, hasLocomotionSheets } from '../data/catAnimations';
 import {
   MICRO_ACTION_META,
   ROOM_SPOTS,
@@ -244,6 +245,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         sillImgX: number;
         facingRight: boolean;
         pose: CatPose;
+        isMoving?: boolean;
       }
     >
   >({});
@@ -279,6 +281,23 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const [cursorTiltDeg, setCursorTiltDeg] = useState(0);
   const [tailExcitedUntil, setTailExcitedUntil] = useState(0);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [travelVisual, setTravelVisual] = useState<{
+    active: boolean;
+    kind: 'walking' | 'running' | 'jumping';
+    xPct: number;
+    bottomPct: number;
+    scale: number;
+    airborneFactor: number;
+    liftPct: number;
+  }>({
+    active: false,
+    kind: 'walking',
+    xPct: 50,
+    bottomPct: 10,
+    scale: 1.0,
+    airborneFactor: 0,
+    liftPct: 0,
+  });
 
   // Interactive tool mode & progress
   const [tool, setTool] = useState<InteractionTool>('pet');
@@ -307,6 +326,12 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const lastDragEndAtRef = useRef(0);
   const lastMutualNuzzleRef = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
+  const locomotionProgressRef = useRef(0);
+  const travelAnimRef = useRef<{ rafId: number }>({ rafId: 0 });
+  const travelVisualRef = useRef(travelVisual);
+  travelVisualRef.current = travelVisual;
+  const catSurfaceRef = useRef(catPos.surface);
+  catSurfaceRef.current = catPos.surface;
 
   const activeGrowth = useMemo(
     () => (cat ? getCatGrowthInfo(cat) : null),
@@ -318,11 +343,22 @@ export const RoomStage: React.FC<RoomStageProps> = ({
   const activeMeowPitchMult = activeGrowth?.meowPitchMult ?? 1;
 
   const resolvedCatWidthPx = useMemo(
-    () => getCatWidthPx(stageSize.viewportW, catPos.scale * activeSizeScale),
-    [stageSize.viewportW, catPos.scale, activeSizeScale],
+    () =>
+      getCatWidthPx(
+        stageSize.viewportW,
+        (travelVisual.active ? travelVisual.scale : catPos.scale) * activeSizeScale,
+      ),
+    [stageSize.viewportW, travelVisual.active, travelVisual.scale, catPos.scale, activeSizeScale],
   );
 
   const renderCatPos = useMemo(() => {
+    if (travelVisual.active) {
+      return {
+        xPct: travelVisual.xPct,
+        bottomPct: travelVisual.bottomPct,
+        scale: travelVisual.scale,
+      };
+    }
     if (catPos.surface === 'windowsill' && !displayState?.isHidingInBox) {
       const clampedImgX = clampWindowsillImgX(
         catPos.sillImgX,
@@ -348,7 +384,17 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       bottomPct: catPos.bottomPct,
       scale: catPos.scale,
     };
-  }, [catPos, displayState?.isHidingInBox, stageSize.width, stageSize.height, resolvedCatWidthPx]);
+  }, [
+    travelVisual.active,
+    travelVisual.xPct,
+    travelVisual.bottomPct,
+    travelVisual.scale,
+    catPos,
+    displayState?.isHidingInBox,
+    stageSize.width,
+    stageSize.height,
+    resolvedCatWidthPx,
+  ]);
 
   const catPosRef = useRef(renderCatPos);
   catPosRef.current = renderCatPos;
@@ -381,13 +427,27 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     };
   }, []);
 
-  // Clear transient micro-action & stale feedback when lamp state changes
+  const cancelTravelAnimation = useCallback(() => {
+    if (travelAnimRef.current.rafId) {
+      cancelAnimationFrame(travelAnimRef.current.rafId);
+      travelAnimRef.current.rafId = 0;
+    }
+    locomotionProgressRef.current = 0;
+    setTravelVisual((prev) =>
+      prev.active ? { ...prev, active: false, airborneFactor: 0, liftPct: 0 } : prev,
+    );
+  }, []);
+
+  useEffect(() => () => cancelTravelAnimation(), [cancelTravelAnimation]);
+
+  // Clear transient micro-action & stale feedback when lamp state or cat changes
   useEffect(() => {
+    cancelTravelAnimation();
     setMicroAction('none');
     setPetFeedback(null);
     setHighFiveReady(false);
     setBall((b) => ({ ...b, active: false }));
-  }, [lampOn]);
+  }, [lampOn, cat?.id, cancelTravelAnimation]);
 
   // Clear feedback bubble after timeout
   useEffect(() => {
@@ -396,19 +456,23 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     return () => window.clearTimeout(id);
   }, [petFeedback]);
 
-  // Clear micro-action after its natural duration
+  // Clear micro-action after its natural duration (RAF travel completion ends its own locomotion)
   useEffect(() => {
     if (microAction === 'none') return;
+    if (travelVisual.active && (microAction === 'walking' || microAction === 'running' || microAction === 'jumping')) {
+      return;
+    }
     const meta = MICRO_ACTION_META[microAction];
     const id = window.setTimeout(() => {
       setMicroAction('none');
     }, meta.durationMs);
     return () => window.clearTimeout(id);
-  }, [microAction, actionNonce]);
+  }, [microAction, actionNonce, travelVisual.active]);
 
   // Reset cat position cleanly when hiding in cardboard box
   useEffect(() => {
     if (displayState?.isHidingInBox) {
+      cancelTravelAnimation();
       setCatPos({
         surface: 'floor',
         xPct: 50,
@@ -419,7 +483,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       setFacingRight(false);
       setMicroAction('none');
     }
-  }, [displayState?.isHidingInBox, stageSize.width]);
+  }, [displayState?.isHidingInBox, stageSize.width, cancelTravelAnimation]);
 
   // Initialize and gently animate companion / visitor cats (up to MAX_STAGE_COMPANION_CATS)
   useEffect(() => {
@@ -459,6 +523,11 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         }
         if (cur.surface === 'windowsill') {
           const nextImgX = 440 + Math.round(Math.random() * 440);
+          window.setTimeout(() => {
+            setCompanionStates((p) =>
+              p[picked.id] ? { ...p, [picked.id]: { ...p[picked.id], isMoving: false } } : p,
+            );
+          }, 1100);
           return {
             ...prev,
             [picked.id]: {
@@ -466,10 +535,16 @@ export const RoomStage: React.FC<RoomStageProps> = ({
               sillImgX: nextImgX,
               facingRight: nextImgX > cur.sillImgX,
               pose: 'idle',
+              isMoving: true,
             },
           };
         }
         const nextX = 20 + Math.round(Math.random() * 58);
+        window.setTimeout(() => {
+          setCompanionStates((p) =>
+            p[picked.id] ? { ...p, [picked.id]: { ...p[picked.id], isMoving: false } } : p,
+          );
+        }, 1100);
         return {
           ...prev,
           [picked.id]: {
@@ -478,6 +553,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             bottomPct: 9 + Math.round(Math.random() * 4),
             facingRight: nextX > cur.xPct,
             pose: 'idle',
+            isMoving: true,
           },
         };
       });
@@ -595,21 +671,159 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     }
   }, []);
 
+  const startTravelAnimation = useCallback(
+    ({
+      kind,
+      startX,
+      startBottom,
+      startScale,
+      endX,
+      endBottom,
+      endScale,
+      durationMs,
+      arcHeightPct,
+      arrivalAction = 'none',
+      quoteOverride,
+      facingRightOverride,
+    }: {
+      kind: 'walking' | 'running' | 'jumping';
+      startX: number;
+      startBottom: number;
+      startScale: number;
+      endX: number;
+      endBottom: number;
+      endScale: number;
+      durationMs: number;
+      arcHeightPct?: number;
+      arrivalAction?: CatMicroAction;
+      quoteOverride?: string;
+      facingRightOverride?: boolean;
+    }) => {
+      cancelTravelAnimation();
+      if (particlesPaused) {
+        if (facingRightOverride !== undefined) {
+          setFacingRight(facingRightOverride);
+        }
+        if (arrivalAction !== 'none') {
+          triggerMicroAction(arrivalAction, quoteOverride);
+        } else {
+          setMicroAction('none');
+        }
+        return;
+      }
+
+      const startAt = performance.now();
+      locomotionProgressRef.current = 0;
+      setTravelVisual({
+        active: true,
+        kind,
+        xPct: startX,
+        bottomPct: startBottom,
+        scale: startScale,
+        airborneFactor: 0,
+        liftPct: 0,
+      });
+
+      const tick = (now: number) => {
+        const elapsed = now - startAt;
+        const p = Math.max(0, Math.min(1, elapsed / Math.max(1, durationMs)));
+        locomotionProgressRef.current = p;
+
+        if (kind === 'jumping') {
+          const pt = evaluateJumpArc({
+            startX,
+            startBottom,
+            startScale,
+            endX,
+            endBottom,
+            endScale,
+            progress: p,
+            arcHeightPct,
+          });
+          setTravelVisual({
+            active: true,
+            kind,
+            xPct: pt.xPct,
+            bottomPct: pt.bottomPct,
+            scale: pt.scale,
+            airborneFactor: pt.airborneFactor,
+            liftPct: pt.liftPct,
+          });
+        } else {
+          const eased =
+            kind === 'running'
+              ? 1 - Math.pow(1 - p, 2.1)
+              : p < 0.5
+                ? 2 * p * p
+                : 1 - Math.pow(-2 * p + 2, 2) / 2;
+          setTravelVisual({
+            active: true,
+            kind,
+            xPct: startX + (endX - startX) * eased,
+            bottomPct: startBottom + (endBottom - startBottom) * eased,
+            scale: startScale + (endScale - startScale) * eased,
+            airborneFactor: 0,
+            liftPct: 0,
+          });
+        }
+
+        if (p < 1) {
+          travelAnimRef.current.rafId = requestAnimationFrame(tick);
+        } else {
+          travelAnimRef.current.rafId = 0;
+          locomotionProgressRef.current = 0;
+          setTravelVisual((prev) => ({
+            ...prev,
+            active: false,
+            xPct: endX,
+            bottomPct: endBottom,
+            scale: endScale,
+            airborneFactor: 0,
+            liftPct: 0,
+          }));
+          if (facingRightOverride !== undefined) {
+            setFacingRight(facingRightOverride);
+          }
+          if (arrivalAction !== 'none') {
+            triggerMicroAction(arrivalAction, quoteOverride);
+          } else {
+            setMicroAction('none');
+          }
+        }
+      };
+
+      travelAnimRef.current.rafId = requestAnimationFrame(tick);
+    },
+    [cancelTravelAnimation, particlesPaused, triggerMicroAction],
+  );
+
   const moveCatTo = useCallback(
     (
       target: { xPct: number; bottomPct: number; scale: number },
       arrivalAction: CatMicroAction = 'none',
-      jump = false,
+      jumpOrMode: boolean | 'walk' | 'run' | 'jump' = false,
       quoteOverride?: string,
       facingRightOverride?: boolean,
     ) => {
+      const cur = catPosRef.current;
+      const wasOnWindowsill = catSurfaceRef.current === 'windowsill';
       const clampedX = Math.max(10, Math.min(90, target.xPct));
-      const dx = clampedX - catPosRef.current.xPct;
+      const dx = clampedX - cur.xPct;
+      const distPct = Math.hypot(dx, target.bottomPct - cur.bottomPct);
+
       if (facingRightOverride !== undefined) {
         setFacingRight(facingRightOverride);
       } else if (Math.abs(dx) > 3) {
         setFacingRight(dx > 0);
       }
+
+      const kind: 'walking' | 'running' | 'jumping' =
+        jumpOrMode === true || jumpOrMode === 'jump' || wasOnWindowsill
+          ? 'jumping'
+          : jumpOrMode === 'run' || Math.abs(dx) >= 30
+            ? 'running'
+            : 'walking';
+
       setCatPos((prev) => ({
         ...prev,
         surface: 'floor',
@@ -618,20 +832,29 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         scale: target.scale,
       }));
 
-      const travelAction: CatMicroAction = jump ? 'jumping' : 'walking';
-      triggerMicroAction(travelAction, quoteOverride);
+      const durationMs =
+        kind === 'jumping'
+          ? 780
+          : kind === 'running'
+            ? Math.round(Math.max(420, Math.min(820, distPct * 14)))
+            : Math.round(Math.max(520, Math.min(1350, distPct * 24)));
 
-      if (arrivalAction !== 'none') {
-        const delay = jump ? 680 : 880;
-        window.setTimeout(() => {
-          if (facingRightOverride !== undefined) {
-            setFacingRight(facingRightOverride);
-          }
-          triggerMicroAction(arrivalAction, quoteOverride);
-        }, delay);
-      }
+      triggerMicroAction(kind, quoteOverride);
+      startTravelAnimation({
+        kind,
+        startX: cur.xPct,
+        startBottom: cur.bottomPct,
+        startScale: cur.scale,
+        endX: clampedX,
+        endBottom: target.bottomPct,
+        endScale: target.scale,
+        durationMs,
+        arrivalAction,
+        quoteOverride,
+        facingRightOverride,
+      });
     },
-    [triggerMicroAction],
+    [startTravelAnimation, triggerMicroAction],
   );
 
   const moveCatToWindowsill = useCallback(
@@ -641,6 +864,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       quoteOverride?: string,
       facingRightOverride?: boolean,
     ) => {
+      const cur = catPosRef.current;
       const sillScale = 0.72;
       const clampedImgX = clampWindowsillImgX(targetImgX, stageSize.width, stageSize.height, 20);
       const sillWidthPx = getCatWidthPx(stageSize.viewportW, sillScale);
@@ -651,7 +875,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         spriteHeightPx: sillWidthPx,
         kind: 'cat',
       });
-      const dx = placed.xPct - catPosRef.current.xPct;
+      const dx = placed.xPct - cur.xPct;
       if (facingRightOverride !== undefined) {
         setFacingRight(facingRightOverride);
       } else if (Math.abs(dx) > 3) {
@@ -666,16 +890,21 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       });
 
       triggerMicroAction('jumping', quoteOverride);
-      if (arrivalAction !== 'none') {
-        window.setTimeout(() => {
-          if (facingRightOverride !== undefined) {
-            setFacingRight(facingRightOverride);
-          }
-          triggerMicroAction(arrivalAction, quoteOverride);
-        }, 680);
-      }
+      startTravelAnimation({
+        kind: 'jumping',
+        startX: cur.xPct,
+        startBottom: cur.bottomPct,
+        startScale: cur.scale,
+        endX: placed.xPct,
+        endBottom: placed.bottomPct,
+        endScale: sillScale,
+        durationMs: 780,
+        arrivalAction,
+        quoteOverride,
+        facingRightOverride,
+      });
     },
-    [stageSize.width, stageSize.height, stageSize.viewportW, triggerMicroAction],
+    [stageSize.width, stageSize.height, stageSize.viewportW, startTravelAnimation, triggerMicroAction],
   );
 
   // Autonomous life loop: stroll, jump to windowsill, knead cushion, scratch post, stretch, groom, yawn
@@ -789,12 +1018,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         }
       }
 
-      // Cat chases the ball horizontally
+      // Cat chases the ball horizontally (pause horizontal push while mid-catch jump arc plays)
       const c = catPosRef.current;
+      const isJumpCatching = travelVisualRef.current.active && travelVisualRef.current.kind === 'jumping';
       const dx = b.xPct - c.xPct;
-      if (Math.abs(dx) > 2.2) {
+      if (!isJumpCatching && Math.abs(dx) > 2.2) {
         const dir = Math.sign(dx);
-        const speed = 38; // % per sec
+        const speed = 46; // % per sec
         const nextX = Math.max(16, Math.min(84, c.xPct + dir * speed * dt));
         setFacingRight(dir > 0);
         setCatPos((prev) => ({
@@ -804,8 +1034,8 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           bottomPct: 11,
           scale: 1.0,
         }));
-        if (microAction !== 'walking' && microAction !== 'jumping') {
-          setMicroAction('walking');
+        if (microAction !== 'running' && microAction !== 'jumping') {
+          setMicroAction('running');
         }
       }
 
@@ -818,6 +1048,17 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         sound.playBounce();
         sound.playMeow(1.18 * activeMeowPitchMult);
         triggerMicroAction('jumping', '「喵哈哈！接到毛線球拍回去給你！」');
+        startTravelAnimation({
+          kind: 'jumping',
+          startX: c.xPct,
+          startBottom: 11,
+          startScale: 1.0,
+          endX: c.xPct,
+          endBottom: 11,
+          endScale: 1.0,
+          durationMs: 680,
+          arcHeightPct: 15,
+        });
         const res = onInteractivePlay('ball-catch');
         const fishText = res && res.fishReward > 0 ? ` +${res.fishReward}🐟` : '';
         spawnParticleAtStagePct(b.xPct, b.bottomPct + 8, `🧶 撲抓！${fishText}`, 'amber');
@@ -1007,8 +1248,13 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     setTool('pet');
     sound.playCall();
     sound.playMeow(activeMeowPitchMult);
-    const wasHigh = catPosRef.current.bottomPct > 25;
-    moveCatTo(ROOM_SPOTS.center, 'call-wave', wasHigh, `「喵！${cat.name}跑過來跟你揮手打招呼♪」`);
+    const wasHigh = catPosRef.current.bottomPct > 25 || catSurfaceRef.current === 'windowsill';
+    moveCatTo(
+      ROOM_SPOTS.center,
+      'call-wave',
+      wasHigh ? 'jump' : 'run',
+      `「喵！${cat.name}跑過來跟你揮手打招呼♪」`,
+    );
     onInteractivePlay('call');
   };
 
@@ -1052,11 +1298,22 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       placedFurniture.includes('cardboard-box'),
   );
 
+  const isUsingLocomotionSheet = Boolean(
+    cat &&
+      (microAction === 'walking' || microAction === 'running' || microAction === 'jumping') &&
+      hasLocomotionSheets(cat.breed, isKitten),
+  );
+
   const effectivePose: CatPose = useMemo(() => {
     if (!displayState) return 'idle';
     if (microAction === 'box-peek') return 'idle';
     if (microAction === 'sniff') return 'idle';
-    if (microAction === 'jumping' || microAction === 'highfive' || microAction === 'scratch-post') {
+    if (
+      microAction === 'jumping' ||
+      microAction === 'running' ||
+      microAction === 'highfive' ||
+      microAction === 'scratch-post'
+    ) {
       return 'playful';
     }
     if (microAction === 'chomp') return 'eating';
@@ -1074,11 +1331,14 @@ export const RoomStage: React.FC<RoomStageProps> = ({
 
   const catAnimClass = useMemo(() => {
     if (particlesPaused || !displayState) return '';
+    if (isUsingLocomotionSheet) return '';
     switch (microAction) {
       case 'box-peek':
         return 'nb-cat-box-peek';
       case 'walking':
         return 'nb-cat-walk-bob';
+      case 'running':
+        return 'nb-cat-run-bob';
       case 'jumping':
         return 'nb-cat-jump';
       case 'stretch':
@@ -1157,6 +1417,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         meowPitchMult: growth.meowPitchMult,
         facingRight: st.facingRight,
         pose: effectiveCompPose,
+        isMoving: Boolean(st.isMoving) && lampOn,
         hasNightEyes: comp.breed === 'black' && timeOfDay === 'night' && !lampOn,
       };
     });
@@ -1897,20 +2158,28 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 pose={comp.pose}
                 alt={comp.cat.name}
                 isKitten={comp.isKitten}
-                microAction="none"
+                microAction={comp.isMoving ? 'walking' : 'none'}
                 highFiveReady={false}
                 tailExcited={false}
                 isAirplaneEars={false}
                 isSleeping={comp.pose === 'sleeping'}
                 paused={particlesPaused}
               />
-              <AccessoryOverlay
-                breed={comp.cat.breed}
-                pose={comp.pose}
-                equipped={comp.cat.equippedAccessories}
-                hasNightEyes={comp.hasNightEyes}
-                isKitten={comp.isKitten}
-              />
+              <div
+                className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${
+                  comp.isMoving && hasLocomotionSheets(comp.cat.breed, comp.isKitten)
+                    ? 'opacity-0'
+                    : 'opacity-100'
+                }`}
+              >
+                <AccessoryOverlay
+                  breed={comp.cat.breed}
+                  pose={comp.pose}
+                  equipped={comp.cat.equippedAccessories}
+                  hasNightEyes={comp.hasNightEyes}
+                  isKitten={comp.isKitten}
+                />
+              </div>
               <button
                 type="button"
                 title={
@@ -1981,7 +2250,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
             bottom: `${isInsideBox ? peekCatBottomPct : renderCatPos.bottomPct}%`,
             width: `${isInsideBox ? peekCatWidthPx : resolvedCatWidthPx}px`,
             transition:
-              'left 880ms cubic-bezier(0.32, 0.9, 0.42, 1), bottom 680ms cubic-bezier(0.25, 0.85, 0.4, 1), width 500ms ease',
+              travelVisual.active || ball.active
+                ? 'none'
+                : 'left 880ms cubic-bezier(0.32, 0.9, 0.42, 1), bottom 680ms cubic-bezier(0.25, 0.85, 0.4, 1), width 500ms ease',
           }}
         >
           {/* Speech / feedback bubble (clamped so it never clips off left/right viewport edges) */}
@@ -2097,19 +2368,30 @@ export const RoomStage: React.FC<RoomStageProps> = ({
           {!isInsideBox && (
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute bottom-[5.2%] left-1/2 -z-10 -translate-x-1/2 rounded-full bg-[#3A2414]/35 blur-[4px] transition-all duration-300 ${
-                microAction === 'jumping' || microAction === 'highfive'
-                  ? 'h-2.5 w-[38%] opacity-45'
-                  : effectivePose === 'sleeping'
-                    ? 'h-3.5 w-[68%] opacity-85'
-                    : 'h-3.5 w-[56%] opacity-85'
+              className={`pointer-events-none absolute bottom-[5.2%] left-1/2 -z-10 -translate-x-1/2 rounded-full bg-[#3A2414]/35 blur-[4px] ${
+                travelVisual.active
+                  ? 'h-3.5 w-[56%]'
+                  : microAction === 'jumping' || microAction === 'highfive'
+                    ? 'h-2.5 w-[38%] opacity-45 transition-all duration-300'
+                    : effectivePose === 'sleeping'
+                      ? 'h-3.5 w-[68%] opacity-85 transition-all duration-300'
+                      : 'h-3.5 w-[56%] opacity-85 transition-all duration-300'
               }`}
+              style={
+                travelVisual.active && travelVisual.kind === 'jumping'
+                  ? {
+                      bottom: `calc(5.2% - ${((travelVisual.liftPct / 100) * stageSize.height).toFixed(1)}px)`,
+                      opacity: Math.max(0.28, 0.85 - travelVisual.airborneFactor * 0.55),
+                      transform: `translateX(-50%) scale(${1 - travelVisual.airborneFactor * 0.42}, ${1 - travelVisual.airborneFactor * 0.3})`,
+                    }
+                  : undefined
+              }
             />
           )}
 
           {/* Cat Sprite Container with facing flip + physics micro-action + box-peek clip */}
           <div
-            key={`${microAction}-${actionNonce}`}
+            key={`${isUsingLocomotionSheet ? 'loco' : microAction}-${isUsingLocomotionSheet ? 'steady' : actionNonce}`}
             className={`relative aspect-square w-full touch-none ${catAnimClass}`}
             style={
               {
@@ -2141,6 +2423,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 alt={cat.name}
                 isKitten={isKitten}
                 microAction={microAction}
+                locomotionProgressRef={locomotionProgressRef}
                 highFiveReady={highFiveReady}
                 tailExcited={tailExcitedUntil > nowTick}
                 isAirplaneEars={
@@ -2150,13 +2433,19 @@ export const RoomStage: React.FC<RoomStageProps> = ({
                 paused={particlesPaused}
               />
 
-              <AccessoryOverlay
-                breed={cat.breed}
-                pose={effectivePose}
-                equipped={cat.equippedAccessories}
-                hasNightEyes={displayState.hasNightEyes}
-                isKitten={isKitten}
-              />
+              <div
+                className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${
+                  isUsingLocomotionSheet ? 'opacity-0' : 'opacity-100'
+                }`}
+              >
+                <AccessoryOverlay
+                  breed={cat.breed}
+                  pose={effectivePose}
+                  equipped={cat.equippedAccessories}
+                  hasNightEyes={displayState.hasNightEyes}
+                  isKitten={isKitten}
+                />
+              </div>
 
               {/* Interactive petting zones placed inside flipped wrapper so they always match anatomy */}
               <button

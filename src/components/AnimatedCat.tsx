@@ -1,5 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getCatAnchor, type PawPalette } from '../data/catAnchors';
+import {
+  getCatLocomotionSheet,
+  hasLocomotionSheets,
+  resolveLocomotionFrameIndex,
+  type CatLocomotionKind,
+} from '../data/catAnimations';
 import type { CatMicroAction } from '../data/catBehaviors';
 import { getCatSpritePath } from '../data/growth';
 import type { CatBreedId, CatPose } from '../data/types';
@@ -10,6 +16,7 @@ interface AnimatedCatProps {
   alt: string;
   isKitten?: boolean;
   microAction: CatMicroAction;
+  locomotionProgressRef?: React.RefObject<number>;
   highFiveReady: boolean;
   tailExcited: boolean;
   isAirplaneEars: boolean;
@@ -121,6 +128,7 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   alt,
   isKitten = false,
   microAction,
+  locomotionProgressRef,
   highFiveReady,
   tailExcited,
   isAirplaneEars,
@@ -152,6 +160,8 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
     isAirplaneEars,
     isSleeping,
   };
+  const progressHolderRef = useRef(locomotionProgressRef);
+  progressHolderRef.current = locomotionProgressRef;
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -165,7 +175,7 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   const src = getCatSpritePath(breed, pose, isKitten);
   const loadedImg = getOrLoadCatImage(src, () => setImgReadyTick((t) => t + 1));
 
-  // Eagerly preload all 5 poses for the current breed & growth appearance
+  // Eagerly preload all 5 poses (and lazy-load locomotion sheets if available) for current breed & growth appearance
   useEffect(() => {
     const poses: CatPose[] = ['idle', 'happy', 'eating', 'sleeping', 'playful'];
     poses.forEach((p) => {
@@ -173,6 +183,14 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
         setImgReadyTick((t) => t + 1),
       );
     });
+    if (hasLocomotionSheets(breed, isKitten)) {
+      (['walk', 'run', 'jump'] as const).forEach((kind) => {
+        const spec = getCatLocomotionSheet(breed, kind, isKitten);
+        if (spec) {
+          getOrLoadCatImage(spec.src, () => setImgReadyTick((t) => t + 1));
+        }
+      });
+    }
   }, [breed, isKitten]);
 
   useEffect(() => {
@@ -192,6 +210,48 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
         if (ctx) {
           const S = 768;
           ctx.clearRect(0, 0, S, S);
+
+          const locoKind: CatLocomotionKind | null =
+            st.microAction === 'walking'
+              ? 'walk'
+              : st.microAction === 'running'
+                ? 'run'
+                : st.microAction === 'jumping'
+                  ? 'jump'
+                  : null;
+
+          if (locoKind && !st.isSleeping) {
+            const sheetSpec = getCatLocomotionSheet(st.breed, locoKind, st.isKitten);
+            if (sheetSpec) {
+              const sheetImg = getOrLoadCatImage(sheetSpec.src, () =>
+                setImgReadyTick((t) => t + 1),
+              );
+              if (sheetImg) {
+                const frameIdx = resolveLocomotionFrameIndex(
+                  sheetSpec,
+                  now / 1000,
+                  progressHolderRef.current?.current ?? 0,
+                );
+                const drawW = S * sheetSpec.scaleBoost;
+                const drawH = S * sheetSpec.scaleBoost;
+                const dx = (S - drawW) / 2;
+                const dy = S - drawH;
+                ctx.drawImage(
+                  sheetImg,
+                  frameIdx * sheetSpec.frameWidth,
+                  0,
+                  sheetSpec.frameWidth,
+                  sheetSpec.frameHeight,
+                  dx,
+                  dy,
+                  drawW,
+                  drawH,
+                );
+                rafId = requestAnimationFrame(renderFrame);
+                return;
+              }
+            }
+          }
 
           if (st.pose === 'sleeping' || st.isSleeping) {
             ctx.drawImage(img, 0, 0, S, S);
@@ -284,13 +344,15 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
           // 3. SEAMLESS ANIMATED REAL WATERCOLOR TAIL
           const tailFreq = st.tailExcited
             ? 11.5
-            : st.pose === 'playful' || st.microAction === 'walking' || isScratching
-              ? 6.4
-              : st.microAction === 'sniff'
-                ? 4.5
-                : st.isSleeping
-                  ? 1.4
-                  : 3.1;
+            : st.microAction === 'running'
+              ? 8.5
+              : st.pose === 'playful' || st.microAction === 'walking' || isScratching
+                ? 6.4
+                : st.microAction === 'sniff'
+                  ? 4.5
+                  : st.isSleeping
+                    ? 1.4
+                    : 3.1;
           const tailAmp = st.tailExcited
             ? 24
             : st.pose === 'playful' || st.pose === 'happy' || isScratching
@@ -356,10 +418,15 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
             }
           }
 
-          // 5. ALTERNATING REAL FRONT PAWS (y: pawTopY..S) during walking, kneading, or scratching post
+          // 5. ALTERNATING REAL FRONT PAWS (y: pawTopY..S) during walking, running, kneading, or scratching post
           const pawX0 = anchor.tailSide === 'left' ? anchor.tailRootX : 0;
           const pawX1 = anchor.tailSide === 'left' ? S : anchor.tailRootX;
-          const isStepping = st.microAction === 'walking' || st.microAction === 'knead' || isScratching;
+          const isRunning = st.microAction === 'running';
+          const isStepping =
+            st.microAction === 'walking' ||
+            isRunning ||
+            st.microAction === 'knead' ||
+            isScratching;
 
           if (!isStepping) {
             ctx.drawImage(
@@ -374,8 +441,20 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
               S - pawTopY,
             );
           } else {
-            const stepSpeed = isScratching ? 15 : st.microAction === 'walking' ? 14 : 7.5;
-            const stepAmp = isScratching ? 30 : st.microAction === 'walking' ? 20 : 14;
+            const stepSpeed = isScratching
+              ? 15
+              : isRunning
+                ? 19
+                : st.microAction === 'walking'
+                  ? 14
+                  : 7.5;
+            const stepAmp = isScratching
+              ? 30
+              : isRunning
+                ? 24
+                : st.microAction === 'walking'
+                  ? 20
+                  : 14;
             const liftL = Math.max(0, Math.sin(tSec * stepSpeed)) * stepAmp;
             const liftR = Math.max(0, -Math.sin(tSec * stepSpeed)) * stepAmp;
             const reachL = isScratching ? liftL * 0.42 : 0;

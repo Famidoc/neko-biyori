@@ -10,6 +10,12 @@ import {
   SLEEPING_ANCHORS,
 } from '../../data/catAnchors';
 import { getCatGrowthInfo, getCatSpritePath } from '../../data/growth';
+import {
+  evaluateJumpArc,
+  getCatLocomotionSheet,
+  hasLocomotionSheets,
+  resolveLocomotionFrameIndex,
+} from '../../data/catAnimations';
 import { getIntimacyInfo, STARLIGHT_CROWN_ID } from '../../data/intimacy';
 import { getRoomImagePath } from '../../data/rooms';
 import {
@@ -1240,5 +1246,74 @@ describe('Neko Biyori Core Engine', () => {
     expect(mergedEmpty.removedCatIds).toEqual(
       expect.arrayContaining([firstCat.id, secondCat.id]),
     );
+  });
+
+  it('resolves tabby locomotion sprite sheets, frame indices, and parabolic jump trajectories', () => {
+    expect(hasLocomotionSheets('tabby', false)).toBe(true);
+    expect(hasLocomotionSheets('tabby', true)).toBe(false);
+    expect(hasLocomotionSheets('orange', false)).toBe(false);
+
+    const walkSpec = getCatLocomotionSheet('tabby', 'walk', false)!;
+    const runSpec = getCatLocomotionSheet('tabby', 'run', false)!;
+    const jumpSpec = getCatLocomotionSheet('tabby', 'jump', false)!;
+    expect(walkSpec.frames).toBe(4);
+    expect(runSpec.fps).toBeGreaterThan(walkSpec.fps);
+    expect(jumpSpec.loop).toBe(false);
+
+    // Looping walk cycles across all 4 frames
+    expect(resolveLocomotionFrameIndex(walkSpec, 0)).toBe(0);
+    expect(resolveLocomotionFrameIndex(walkSpec, 1 / walkSpec.fps)).toBe(1);
+    expect(resolveLocomotionFrameIndex(walkSpec, 4 / walkSpec.fps)).toBe(0);
+
+    // Non-looping jump maps progress phases: crouch -> takeoff -> apex -> landing
+    expect(resolveLocomotionFrameIndex(jumpSpec, 0, 0.05)).toBe(0);
+    expect(resolveLocomotionFrameIndex(jumpSpec, 0, 0.3)).toBe(1);
+    expect(resolveLocomotionFrameIndex(jumpSpec, 0, 0.65)).toBe(2);
+    expect(resolveLocomotionFrameIndex(jumpSpec, 0, 0.95)).toBe(3);
+
+    // Parabolic jump arc stays grounded during anticipation, peaks above endpoints mid-flight, and lands cleanly
+    const startPt = evaluateJumpArc({
+      startX: 30,
+      startBottom: 10,
+      startScale: 1.0,
+      endX: 60,
+      endBottom: 36,
+      endScale: 0.72,
+      progress: 0.1,
+    });
+    expect(startPt.xPct).toBe(30);
+    expect(startPt.bottomPct).toBe(10);
+    expect(startPt.airborneFactor).toBe(0);
+    expect(startPt.liftPct).toBe(0);
+
+    const apexPt = evaluateJumpArc({
+      startX: 30,
+      startBottom: 10,
+      startScale: 1.0,
+      endX: 60,
+      endBottom: 36,
+      endScale: 0.72,
+      progress: 0.51,
+    });
+    expect(apexPt.airborneFactor).toBeCloseTo(1, 2);
+    expect(apexPt.bottomPct).toBeGreaterThan(36);
+    expect(apexPt.liftPct).toBeGreaterThan(15);
+
+    const endPt = evaluateJumpArc({
+      startX: 30,
+      startBottom: 10,
+      startScale: 1.0,
+      endX: 60,
+      endBottom: 36,
+      endScale: 0.72,
+      progress: 1.0,
+    });
+    expect(endPt).toEqual({
+      xPct: 60,
+      bottomPct: 36,
+      scale: 0.72,
+      airborneFactor: 0,
+      liftPct: 0,
+    });
   });
 });
