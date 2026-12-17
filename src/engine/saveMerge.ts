@@ -97,6 +97,7 @@ function unionStrings(a: string[], b: string[]): string[] {
 export function isEmptyFreshSave(s: SaveData): boolean {
   return (
     s.cats.length === 0 &&
+    (s.removedCatIds?.length ?? 0) === 0 &&
     s.diary.length === 0 &&
     s.unlockedAccessories.length === 0 &&
     s.totalFishEarned <= 60
@@ -106,7 +107,7 @@ export function isEmptyFreshSave(s: SaveData): boolean {
 /**
  * 跨裝置溫和合併策略：
  * - 若其中一方為尚未領養貓咪的空白初始存檔，直接沿用另一方進度（方便清空本機後還原雲端）
- * - 貓咪清單取聯集，同隻貓取最高親密度與較新的即時狀態、禮物聯集
+ * - 貓咪清單取聯集，同隻貓取最高親密度與較新的即時狀態、禮物聯集（已送養移除的貓咪會以 tombstone 排除）
  * - 總賺取小魚乾、已解鎖穿搭與傢俱皆採單調遞增聯集，不因離線切換裝置而倒退
  */
 export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
@@ -117,11 +118,19 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     return { ...local };
   }
 
+  const mergedRemovedCatIds = unionStrings(
+    local.removedCatIds ?? [],
+    remote.removedCatIds ?? [],
+  ).slice(0, 100);
+  const removedCatSet = new Set(mergedRemovedCatIds);
+
   const catMap = new Map<string, CatRecord>();
   for (const c of local.cats) {
+    if (removedCatSet.has(c.id)) continue;
     catMap.set(c.id, c);
   }
   for (const rc of remote.cats) {
+    if (removedCatSet.has(rc.id)) continue;
     const existing = catMap.get(rc.id);
     if (existing) {
       catMap.set(rc.id, mergeCatRecord(existing, rc));
@@ -164,6 +173,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     totalFishEarned: Math.max(local.totalFishEarned, remote.totalFishEarned),
     activeCatId,
     cats: mergedCats,
+    removedCatIds: mergedRemovedCatIds,
     unlockedAccessories: unionStrings(local.unlockedAccessories, remote.unlockedAccessories),
     unlockedFurniture: unionStrings(local.unlockedFurniture, remote.unlockedFurniture),
     placedFurniture: newerSave.placedFurniture.length > 0

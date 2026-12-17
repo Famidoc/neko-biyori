@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { Check, HeartHandshake, Plus, Users } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, HeartHandshake, Home, Pencil, Plus, Users, X } from 'lucide-react';
 import { BREED_LIST, BREEDS } from '../data/breeds';
 import { getCatGrowthInfo, getCatSpritePath } from '../data/growth';
 import { getIntimacyInfo } from '../data/intimacy';
 import type { CatBreedId, CatRecord } from '../data/types';
+import { MAX_CAT_NAME_LENGTH } from '../engine/actions';
 import { ModalDialog } from './ModalDialog';
 
 interface AdoptionModalProps {
@@ -11,10 +12,13 @@ interface AdoptionModalProps {
   onClose: () => void;
   cats: CatRecord[];
   activeCatId: string | null;
+  initialEditCatId?: string | null;
   showCompanions?: boolean;
   onToggleShowCompanions?: () => void;
   onAdopt: (breed: CatBreedId, name: string) => void;
   onSwitchCat: (catId: string) => void;
+  onRenameCat?: (catId: string, nextName: string) => boolean;
+  onRehomeCat?: (catId: string) => boolean;
 }
 
 export const AdoptionModal: React.FC<AdoptionModalProps> = ({
@@ -22,14 +26,38 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
   onClose,
   cats,
   activeCatId,
+  initialEditCatId = null,
   showCompanions = true,
   onToggleShowCompanions,
   onAdopt,
   onSwitchCat,
+  onRenameCat,
+  onRehomeCat,
 }) => {
   const [selectedBreed, setSelectedBreed] = useState<CatBreedId>('tabby');
   const [nameInput, setNameInput] = useState('');
   const [showAdoptForm, setShowAdoptForm] = useState(cats.length === 0);
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
+  const [confirmRehomeCatId, setConfirmRehomeCatId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setEditingCatId(null);
+      setEditingName('');
+      setConfirmRehomeCatId(null);
+      return;
+    }
+    if (initialEditCatId) {
+      const target = cats.find((c) => c.id === initialEditCatId);
+      if (target) {
+        setEditingCatId(target.id);
+        setEditingName(target.name);
+        setConfirmRehomeCatId(null);
+        setShowAdoptForm(false);
+      }
+    }
+  }, [open, initialEditCatId, cats]);
 
   const isFirstTime = cats.length === 0;
   const currentBreed = BREEDS[selectedBreed];
@@ -50,7 +78,7 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
       subtitle={
         isFirstTime
           ? '挑選一隻喜歡的米克斯貓咪，開始零壓力的窗邊陪伴日常'
-          : '自由切換房間裡的主角貓，或領養新花色的夥伴'
+          : '自由切換房間裡的主角貓、替貓咪改名，或領養新花色的夥伴'
       }
       maxWidthClass="max-w-3xl"
     >
@@ -94,44 +122,188 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
             <div className="grid gap-2.5 sm:grid-cols-2">
               {cats.map((cat) => {
                 const isActive = cat.id === activeCatId;
+                const isEditing = editingCatId === cat.id;
+                const isConfirmingRehome = confirmRehomeCatId === cat.id;
                 const info = getIntimacyInfo(cat.intimacyXp);
                 const growth = getCatGrowthInfo(cat);
+                const trimmedEditName = editingName.trim();
+                const canSaveRename =
+                  trimmedEditName.length > 0 && trimmedEditName !== cat.name;
+
                 return (
-                  <button
+                  <div
                     key={cat.id}
-                    type="button"
-                    onClick={() => {
-                      onSwitchCat(cat.id);
-                      onClose();
-                    }}
-                    className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition ${
+                    className={`flex flex-col gap-2.5 rounded-2xl border p-3 transition ${
                       isActive
                         ? 'border-[#D97B34] bg-[#FFF4E6] shadow-sm'
                         : 'border-[#EADBC8] bg-white/80 hover:bg-[#FDF6EC]'
                     }`}
                   >
-                    <img
-                      src={getCatSpritePath(cat.breed, 'idle', growth.isKittenAppearance)}
-                      alt={cat.name}
-                      loading="lazy"
-                      fetchPriority="low"
-                      className="h-14 w-14 shrink-0 rounded-xl bg-[#F7EFE5] object-contain"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate font-bold text-[#4A3728]">{cat.name}</span>
-                        {isActive && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#D97B34] px-2 py-0.5 text-[10px] font-bold text-white">
-                            <Check className="h-3 w-3" /> 陪伴中
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-[#8A705C]">
-                        {BREEDS[cat.breed].name} · {growth.emoji} {growth.label} · Lv.{info.level}{' '}
-                        {info.title}
-                      </p>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSwitchCat(cat.id);
+                          onClose();
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      >
+                        <img
+                          src={getCatSpritePath(cat.breed, 'idle', growth.isKittenAppearance)}
+                          alt={cat.name}
+                          loading="lazy"
+                          fetchPriority="low"
+                          className="h-14 w-14 shrink-0 rounded-xl bg-[#F7EFE5] object-contain"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-bold text-[#4A3728]">{cat.name}</span>
+                            {isActive && (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#D97B34] px-2 py-0.5 text-[10px] font-bold text-white">
+                                <Check className="h-3 w-3" /> 陪伴中
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-xs text-[#8A705C]">
+                            {BREEDS[cat.breed].name} · {growth.emoji} {growth.label} · Lv.{info.level}{' '}
+                            {info.title}
+                          </p>
+                        </div>
+                      </button>
+
+                      {!isEditing && (onRenameCat || onRehomeCat) && (
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          {onRenameCat && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmRehomeCatId(null);
+                                setEditingCatId(cat.id);
+                                setEditingName(cat.name);
+                              }}
+                              aria-label={`替 ${cat.name} 改名字`}
+                              title="幫貓咪改名字"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E5D3BD] bg-white/90 px-2 py-1 text-[11px] font-bold text-[#5C4433] transition hover:bg-[#F5E8D8]"
+                            >
+                              <Pencil className="h-3 w-3 text-[#D97B34]" />
+                              <span>改名</span>
+                            </button>
+                          )}
+                          {onRehomeCat && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCatId(null);
+                                setConfirmRehomeCatId((prev) =>
+                                  prev === cat.id ? null : cat.id,
+                                );
+                              }}
+                              aria-label={`將 ${cat.name} 送往幸福新家`}
+                              title="送往幸福新家（移出小屋）"
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                                isConfirmingRehome
+                                  ? 'border-[#C25343] bg-[#C25343] text-white'
+                                  : 'border-[#EBD2C8] bg-[#FFF8F5] text-[#9E4937] hover:bg-[#FBEAE3]'
+                              }`}
+                            >
+                              <Home className="h-3 w-3" />
+                              <span>送往新家</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  </button>
+
+                    {isEditing && onRenameCat && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!canSaveRename) return;
+                          if (onRenameCat(cat.id, editingName)) {
+                            setEditingCatId(null);
+                            setEditingName('');
+                          }
+                        }}
+                        className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E5D3BD] bg-white p-2"
+                      >
+                        <label className="sr-only" htmlFor={`rename-cat-${cat.id}`}>
+                          修改 {cat.name} 的名字
+                        </label>
+                        <input
+                          id={`rename-cat-${cat.id}`}
+                          type="text"
+                          autoFocus
+                          maxLength={MAX_CAT_NAME_LENGTH}
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setEditingCatId(null);
+                              setEditingName('');
+                            }
+                          }}
+                          placeholder={`輸入新名字（最多 ${MAX_CAT_NAME_LENGTH} 字）`}
+                          className="min-w-0 flex-1 rounded-lg border border-[#DFCBB3] bg-[#FFFDF9] px-2.5 py-1 text-xs text-[#4A3728] focus:border-[#D97B34] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!canSaveRename}
+                          className="rounded-lg bg-[#D97B34] px-2.5 py-1 text-xs font-bold text-white transition hover:bg-[#C36823] disabled:opacity-45"
+                        >
+                          儲存
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCatId(null);
+                            setEditingName('');
+                          }}
+                          aria-label="取消改名"
+                          className="inline-flex items-center justify-center rounded-lg bg-[#F3E7D8] p-1 text-[#5C4433] hover:bg-[#E7D4BE]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </form>
+                    )}
+
+                    {isConfirmingRehome && onRehomeCat && (
+                      <div className="space-y-2.5 rounded-xl border border-[#E5B8A8] bg-[#FFF8F5] p-3">
+                        <p className="text-xs font-bold text-[#9E3D2E]">
+                          確定要送「{cat.name}」（{BREEDS[cat.breed].name} · Lv.{info.level}）前往幸福新家嗎？
+                        </p>
+                        <p className="text-[11px] leading-relaxed text-[#7B5648]">
+                          移出小屋後，這隻貓咪的親密度與專屬回禮紀錄將無法復原；您已擁有的小魚乾、傢俱、服飾與相簿照片都會完整保留，手札也會留下一篇祝福紀念。
+                          {cats.length === 1 && ' 這目前是小屋裡唯一的貓咪，送養後可以馬上再領養新的小奶貓。'}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const willBeEmpty = cats.length <= 1;
+                              if (onRehomeCat(cat.id)) {
+                                setConfirmRehomeCatId(null);
+                                if (willBeEmpty) {
+                                  setShowAdoptForm(true);
+                                }
+                              }
+                            }}
+                            className="rounded-xl bg-[#C25343] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#A94233]"
+                          >
+                            確認送往幸福新家
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRehomeCatId(null)}
+                            className="rounded-xl bg-[#F3E7D8] px-3 py-1.5 text-xs font-bold text-[#4A3728] transition hover:bg-[#E7D4BE]"
+                          >
+                            先留下陪伴
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -199,7 +371,7 @@ export const AdoptionModal: React.FC<AdoptionModalProps> = ({
                 <input
                   id="cat-name-input"
                   type="text"
-                  maxLength={14}
+                  maxLength={MAX_CAT_NAME_LENGTH}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   placeholder={`替牠取個名字（預設：${currentBreed.name}）`}

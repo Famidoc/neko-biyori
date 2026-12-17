@@ -25,6 +25,8 @@ import {
   petCat,
   PLAY_REWARD_COOLDOWN_MS,
   reconcileIntimacyMilestones,
+  rehomeCat,
+  renameCat,
   resetFurnitureLayout,
   rewardInteractivePlay,
   selectRoomTheme,
@@ -1170,5 +1172,73 @@ describe('Neko Biyori Core Engine', () => {
         'peer',
       ),
     ).toBe('🐾 屋內還有 4 位貓友同行：A、B、C 等');
+  });
+
+  it('renames an adopted cat cleanly and propagates the newer name on cross-device merge', () => {
+    const t0 = 1_700_000_000_000;
+    const { save, cat } = adoptCat(createInitialSave(t0), 'tabby', '小麥', 'afternoon', t0);
+
+    // Rejects blank, unchanged, or missing cat
+    expect(renameCat(save, cat.id, '   ', t0 + 1000)).toBeNull();
+    expect(renameCat(save, cat.id, '小麥', t0 + 1000)).toBeNull();
+    expect(renameCat(save, 'missing-id', '新名字', t0 + 1000)).toBeNull();
+
+    // Trims whitespace, enforces 14-char limit, updates cat & save timestamps
+    const longName = '  一二三四五六七八九十一二三四五六  ';
+    const renamed = renameCat(save, cat.id, longName, t0 + 5000)!;
+    expect(renamed.oldName).toBe('小麥');
+    expect(renamed.cat.name).toBe('一二三四五六七八九十一二三四');
+    expect(renamed.cat.name.length).toBe(14);
+    expect(renamed.save.cats[0].updatedAt).toBe(t0 + 5000);
+
+    // Cross-device merge keeps the newer renamed name
+    const merged = mergeSaveData(save, renamed.save);
+    expect(merged.cats[0].name).toBe('一二三四五六七八九十一二三四');
+  });
+
+  it('rehomes a single cat to a happy home, preserves progress, logs farewell diary, and prevents cross-device resurrection', () => {
+    const t0 = 1_700_000_000_000;
+    const base = {
+      ...createInitialSave(t0),
+      fishCoins: 300,
+      totalFishEarned: 300,
+    };
+    const s1 = adoptCat(base, 'tabby', '小麥', 'afternoon', t0).save;
+    const s2 = buyAccessory(s1, 'straw-hat', t0 + 500)!;
+    const s3 = buyFurniture(s2, 'plush-cushion', t0 + 1000)!;
+    const s4 = adoptCat(s3, 'calico', '麻糬', 'evening', t0 + 2000).save;
+    const firstCat = s4.cats[0];
+    const secondCat = s4.cats[1];
+    expect(s4.activeCatId).toBe(secondCat.id);
+
+    // Rehome active cat -> switches activeCatId to remaining cat & preserves assets
+    const rehomed = rehomeCat(s4, secondCat.id, 'night', t0 + 3000)!;
+    expect(rehomed.removedCat.id).toBe(secondCat.id);
+    expect(rehomed.save.cats.map((c) => c.id)).toEqual([firstCat.id]);
+    expect(rehomed.save.activeCatId).toBe(firstCat.id);
+    expect(rehomed.save.removedCatIds).toContain(secondCat.id);
+    expect(rehomed.save.diary[0].tag).toBe('幸福送養');
+    expect(rehomed.save.diary[0].content).toContain('麻糬');
+    expect(rehomed.save.fishCoins).toBe(s4.fishCoins);
+    expect(rehomed.save.unlockedAccessories).toContain('straw-hat');
+    expect(rehomed.save.unlockedFurniture).toContain('plush-cushion');
+
+    // Merging with another device that still had secondCat keeps secondCat removed
+    const mergedMulti = mergeSaveData(rehomed.save, s4);
+    expect(mergedMulti.cats.map((c) => c.id)).toEqual([firstCat.id]);
+    expect(mergedMulti.removedCatIds).toContain(secondCat.id);
+
+    // Rehoming the last remaining cat sets activeCatId to null and is NOT treated as an empty fresh save
+    const rehomedLast = rehomeCat(rehomed.save, firstCat.id, 'morning', t0 + 4000)!;
+    expect(rehomedLast.save.cats).toHaveLength(0);
+    expect(rehomedLast.save.activeCatId).toBeNull();
+    expect(isEmptyFreshSave(rehomedLast.save)).toBe(false);
+
+    // Merging last-cat rehome against remote device that still has both cats keeps both removed
+    const mergedEmpty = mergeSaveData(rehomedLast.save, s4);
+    expect(mergedEmpty.cats).toHaveLength(0);
+    expect(mergedEmpty.removedCatIds).toEqual(
+      expect.arrayContaining([firstCat.id, secondCat.id]),
+    );
   });
 });

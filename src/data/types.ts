@@ -182,6 +182,7 @@ export interface SaveData {
   totalFishEarned: number;
   activeCatId: string | null;
   cats: CatRecord[];
+  removedCatIds?: string[];
   unlockedAccessories: string[];
   unlockedFurniture: string[];
   placedFurniture: string[];

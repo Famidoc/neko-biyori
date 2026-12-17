@@ -31,6 +31,8 @@ import {
   performCare,
   petCat,
   reconcileIntimacyMilestones,
+  rehomeCat,
+  renameCat,
   resetFurnitureLayout,
   rewardInteractivePlay,
   selectRoomTheme,
@@ -462,6 +464,39 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     [commitSave],
   );
 
+  const handleRenameCat = useCallback(
+    (catId: string, nextName: string): boolean => {
+      const now = Date.now();
+      const res = renameCat(saveRef.current, catId, nextName, now);
+      if (!res) return false;
+      setNowMs(now);
+      commitSave(() => res.save);
+      showToast(`已將「${res.oldName}」改名為「${res.cat.name}」✨`);
+      return true;
+    },
+    [commitSave, showToast],
+  );
+
+  const handleRehomeCat = useCallback(
+    (catId: string): boolean => {
+      const now = Date.now();
+      const res = rehomeCat(saveRef.current, catId, timeOfDay, now);
+      if (!res) return false;
+      const wasActive = saveRef.current.activeCatId === catId;
+      setNowMs(now);
+      if (wasActive) {
+        setTransient(null);
+      }
+      commitSave(() => res.save);
+      if (res.save.cats.length === 0 && user && isFirebaseConfigured && res.save.houseCode) {
+        void deletePublicHouse(res.save.houseCode);
+      }
+      showToast(`祝福「${res.removedCat.name}」前往幸福新家，永遠快樂健康 🌷`);
+      return true;
+    },
+    [commitSave, timeOfDay, user, showToast],
+  );
+
   const handlePet = useCallback(
     (zone: PetZone) => {
       const now = Date.now();
@@ -817,6 +852,11 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     }
   }, [save.houseCode, save.activeCatId, user?.uid]);
 
+  const publicHouseCatSig = useMemo(
+    () => `${save.activeCatId ?? ''}|${save.cats.map((c) => `${c.id}:${c.name}`).join(',')}`,
+    [save.activeCatId, save.cats],
+  );
+
   useEffect(() => {
     if (!user || !isFirebaseConfigured) return;
     if (cloudHydratedUid !== user.uid) return;
@@ -858,7 +898,16 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     return () => {
       cancelled = true;
     };
-  }, [user, cloudHydratedUid, save.cats.length, save.houseCode, save.housePublic]);
+  }, [
+    user,
+    cloudHydratedUid,
+    save.cats.length,
+    save.houseCode,
+    save.housePublic,
+    save.showCompanions,
+    publicHouseCatSig,
+    commitSave,
+  ]);
 
   // Real-time incoming guestbook & live visitor listeners for my house
   useEffect(() => {
@@ -1627,6 +1676,8 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     handleResetSave,
     handleAdopt,
     handleSwitchCat,
+    handleRenameCat,
+    handleRehomeCat,
     handlePet,
     handleFeed,
     handleCare,

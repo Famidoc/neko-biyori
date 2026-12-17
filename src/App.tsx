@@ -17,6 +17,7 @@ import {
   Music,
   PanelRightClose,
   PanelRightOpen,
+  Pencil,
   QrCode,
   RefreshCw,
   ShoppingBag,
@@ -129,6 +130,7 @@ export function App() {
   } = useRegisterSW();
 
   const [modal, setModal] = useState<ActiveModal>(null);
+  const [adoptInitialEditCatId, setAdoptInitialEditCatId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [photoRefreshKey, setPhotoRefreshKey] = useState(0);
   const [shutterFlash, setShutterFlash] = useState(false);
@@ -1135,6 +1137,19 @@ export function App() {
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <h2 className="text-lg font-bold">{store.activeCat.name}</h2>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playPop();
+                            setAdoptInitialEditCatId(store.activeCat!.id);
+                            setModal('adopt');
+                          }}
+                          title="替貓咪改名字"
+                          aria-label={`替 ${store.activeCat.name} 改名字`}
+                          className="flex h-6 w-6 items-center justify-center rounded-full bg-[#FAF2E7] text-[#8A705C] transition hover:bg-[#F3E5D3] hover:text-[#D97B34]"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
                         <span
                           className="rounded-full px-2 py-0.5 text-[11px] font-bold text-[#5C4433]"
                           style={{
@@ -1563,9 +1578,13 @@ export function App() {
       <Suspense fallback={null}>
         <AdoptionModal
           open={modal === 'adopt'}
-          onClose={() => setModal(null)}
+          onClose={() => {
+            setAdoptInitialEditCatId(null);
+            setModal(null);
+          }}
           cats={store.save.cats}
           activeCatId={store.save.activeCatId}
+          initialEditCatId={adoptInitialEditCatId}
           showCompanions={store.save.showCompanions ?? true}
           onToggleShowCompanions={store.handleToggleShowCompanions}
           onAdopt={(breed, name) => {
@@ -1575,6 +1594,16 @@ export function App() {
           onSwitchCat={(id) => {
             store.handleSwitchCat(id);
             sound.playPop();
+          }}
+          onRenameCat={(id, nextName) => {
+            const ok = store.handleRenameCat(id, nextName);
+            if (ok) sound.playPop();
+            return ok;
+          }}
+          onRehomeCat={(id) => {
+            const ok = store.handleRehomeCat(id);
+            if (ok) sound.playPop();
+            return ok;
           }}
         />
 

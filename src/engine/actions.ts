@@ -203,6 +203,8 @@ export function reconcileIntimacyMilestones(
   };
 }
 
+export const MAX_CAT_NAME_LENGTH = 14;
+
 export function adoptCat(
   save: SaveData,
   breed: CatBreedId,
@@ -210,7 +212,7 @@ export function adoptCat(
   timeOfDay: TimeOfDay,
   nowMs: number = Date.now(),
 ): { save: SaveData; cat: CatRecord } {
-  const cleanName = name.trim() || BREEDS[breed].name;
+  const cleanName = name.trim().slice(0, MAX_CAT_NAME_LENGTH) || BREEDS[breed].name;
   const id = `cat-${breed}-${nowMs}`;
   const cat: CatRecord = {
     id,
@@ -270,6 +272,72 @@ export function switchActiveCat(save: SaveData, catId: string, nowMs: number = D
     ...save,
     activeCatId: catId,
     lastUpdatedAt: nowMs,
+  };
+}
+
+export function renameCat(
+  save: SaveData,
+  catId: string,
+  nextName: string,
+  nowMs: number = Date.now(),
+): { save: SaveData; cat: CatRecord; oldName: string } | null {
+  const target = save.cats.find((c) => c.id === catId);
+  const cleanName = nextName.trim().slice(0, MAX_CAT_NAME_LENGTH);
+  if (!target || !cleanName || cleanName === target.name) return null;
+
+  const updatedCat: CatRecord = {
+    ...target,
+    name: cleanName,
+    updatedAt: nowMs,
+  };
+
+  return {
+    cat: updatedCat,
+    oldName: target.name,
+    save: replaceCat(save, updatedCat, nowMs),
+  };
+}
+
+export function rehomeCat(
+  save: SaveData,
+  catId: string,
+  timeOfDay: TimeOfDay,
+  nowMs: number = Date.now(),
+): { save: SaveData; removedCat: CatRecord } | null {
+  const target = save.cats.find((c) => c.id === catId);
+  if (!target) return null;
+
+  const nextCats = save.cats.filter((c) => c.id !== catId);
+  const nextActiveCatId =
+    save.activeCatId === catId || !nextCats.some((c) => c.id === save.activeCatId)
+      ? nextCats[0]?.id ?? null
+      : save.activeCatId;
+
+  const nextRemovedCatIds = Array.from(
+    new Set([catId, ...(save.removedCatIds ?? [])]),
+  ).slice(0, 100);
+
+  const nextDiary = prependDiary(save.diary, {
+    id: `diary-rehome-${catId}-${nowMs}`,
+    catId: target.id,
+    catName: target.name,
+    breed: target.breed,
+    timestamp: nowMs,
+    timeOfDay,
+    tag: '幸福送養',
+    content: `祝福${target.name}（${BREEDS[target.breed].name}）前往充滿陽光與零食的幸福新家！感謝這段時間的溫暖陪伴，小屋永遠記得你。`,
+  });
+
+  return {
+    removedCat: target,
+    save: {
+      ...save,
+      activeCatId: nextActiveCatId,
+      cats: nextCats,
+      removedCatIds: nextRemovedCatIds,
+      diary: nextDiary,
+      lastUpdatedAt: nowMs,
+    },
   };
 }
 
