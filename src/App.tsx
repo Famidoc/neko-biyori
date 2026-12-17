@@ -464,7 +464,7 @@ export function App() {
   const tInfo = TIME_LABELS[timeOfDay];
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#F7EFE5] text-[#4A3728] lg:flex-row">
+    <div className="nb-app-shell flex flex-col overflow-hidden bg-[#F7EFE5] text-[#4A3728] lg:flex-row">
       {/* Main Cozy Room Viewport */}
       <main className="relative flex-1 overflow-hidden">
         <RoomStage
@@ -1095,7 +1095,7 @@ export function App() {
 
         {/* Toast Feedback (positioned cleanly above bottom controls) */}
         {store.toast && (
-          <div className="pointer-events-none fixed bottom-20 left-1/2 z-40 w-max max-w-[90vw] -translate-x-1/2">
+          <div className="pointer-events-none absolute bottom-20 left-1/2 z-40 w-max max-w-[90vw] -translate-x-1/2">
             <div className="rounded-full border border-[#E5D3BD] bg-[#4A3728]/92 px-4 py-2 text-center text-xs font-bold text-[#FDF9F2] shadow-lg backdrop-blur-sm sm:text-sm">
               {store.toast}
             </div>

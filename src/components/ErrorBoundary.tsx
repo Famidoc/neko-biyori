@@ -52,7 +52,7 @@ export class ErrorBoundary extends React.Component<
     }
 
     return (
-      <main className="flex min-h-dvh w-full items-center justify-center bg-[#F7EFE5] p-5 text-[#4A3728]">
+      <main className="flex h-full w-full items-center justify-center overflow-y-auto bg-[#F7EFE5] p-5 text-[#4A3728]">
         <section className="w-full max-w-md rounded-3xl border border-[#E5D3BD] bg-[#FFFDF9] p-6 text-center shadow-xl">
           <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#FFF2DF] text-3xl">
             🐾
