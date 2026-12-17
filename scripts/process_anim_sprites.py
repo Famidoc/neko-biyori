@@ -140,7 +140,8 @@ def process_action_sheet(
     if preview_dir is not None:
         preview_dir.mkdir(parents=True, exist_ok=True)
         preview = build_checkerboard_preview(strip)
-        preview.save(preview_dir / f"{breed}_{action}_preview.png", "PNG")
+        prefix = f"kitten_{breed}" if raw_path.stem.startswith("kitten_") else breed
+        preview.save(preview_dir / f"{prefix}_{action}_preview.png", "PNG")
 
     return out_path
 
@@ -148,22 +149,24 @@ def process_action_sheet(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Process 2x2 locomotion sprite sheets to horizontal WebP strips.")
     parser.add_argument("--breed", default="tabby", help="Cat breed folder name (default: tabby)")
+    parser.add_argument("--kitten", action="store_true", help="Process kitten_* raw sheets into <breed>/kitten/anim/")
     parser.add_argument("--preview-dir", default=None, help="Optional directory for checkerboard PNG previews")
     args = parser.parse_args()
 
     breed = args.breed
-    out_dir = OUT_CATS_DIR / breed / "anim"
+    out_dir = OUT_CATS_DIR / breed / "kitten" / "anim" if args.kitten else OUT_CATS_DIR / breed / "anim"
     preview_dir = Path(args.preview_dir) if args.preview_dir else None
+    stem_prefix = f"kitten_{breed}" if args.kitten else breed
 
     for action in ACTIONS:
         raw_path = None
         for ext in (".png", ".jpg", ".jpeg", ".webp"):
-            cand = RAW_ANIM_DIR / f"{breed}_{action}{ext}"
+            cand = RAW_ANIM_DIR / f"{stem_prefix}_{action}{ext}"
             if cand.exists():
                 raw_path = cand
                 break
         if not raw_path:
-            raise FileNotFoundError(f"Missing raw sprite sheet for {breed}_{action} in {RAW_ANIM_DIR}")
+            raise FileNotFoundError(f"Missing raw sprite sheet for {stem_prefix}_{action} in {RAW_ANIM_DIR}")
         out_path = process_action_sheet(
             breed=breed,
             action=action,

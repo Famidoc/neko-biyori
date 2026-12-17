@@ -42,13 +42,43 @@ const TABBY_ADULT_SHEETS: Record<CatLocomotionKind, LocomotionSheetSpec> = {
   },
 };
 
+const TABBY_KITTEN_SHEETS: Record<CatLocomotionKind, LocomotionSheetSpec> = {
+  walk: {
+    src: './assets/cats/tabby/kitten/anim/walk.webp',
+    frames: 4,
+    fps: 8.5,
+    loop: true,
+    frameWidth: 512,
+    frameHeight: 512,
+    scaleBoost: 1.08,
+  },
+  run: {
+    src: './assets/cats/tabby/kitten/anim/run.webp',
+    frames: 4,
+    fps: 11.5,
+    loop: true,
+    frameWidth: 512,
+    frameHeight: 512,
+    scaleBoost: 1.12,
+  },
+  jump: {
+    src: './assets/cats/tabby/kitten/anim/jump.webp',
+    frames: 4,
+    fps: 6,
+    loop: false,
+    frameWidth: 512,
+    frameHeight: 512,
+    scaleBoost: 1.1,
+  },
+};
+
 export function getCatLocomotionSheet(
   breed: CatBreedId,
   kind: CatLocomotionKind,
   isKitten = false,
 ): LocomotionSheetSpec | null {
-  if (breed === 'tabby' && !isKitten) {
-    return TABBY_ADULT_SHEETS[kind];
+  if (breed === 'tabby') {
+    return isKitten ? TABBY_KITTEN_SHEETS[kind] : TABBY_ADULT_SHEETS[kind];
   }
   return null;
 }
