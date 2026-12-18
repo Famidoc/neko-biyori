@@ -45,15 +45,26 @@ function mergeCatRecord(localCat: CatRecord, remoteCat: CatRecord): CatRecord {
   // Use the fresher stats snapshot, while keeping monotonic progress (max intimacyXp, union gifts)
   // and per-domain last-write-wins for accessories, appearance, and name.
   const newer = remoteCat.updatedAt > localCat.updatedAt ? remoteCat : localCat;
+  const older = newer === localCat ? remoteCat : localCat;
   const maxXp = Math.max(localCat.intimacyXp, remoteCat.intimacyXp);
 
-  const accWinner = pickByDomainTimestamp(
+  const hasExplicitAccTs =
+    localCat.accessoriesUpdatedAt !== undefined ||
+    remoteCat.accessoriesUpdatedAt !== undefined;
+  let accWinner = pickByDomainTimestamp(
     localCat,
     remoteCat,
     localCat.accessoriesUpdatedAt,
     remoteCat.accessoriesUpdatedAt,
     newer,
   );
+  if (
+    !hasExplicitAccTs &&
+    accWinner.equippedAccessories.length === 0 &&
+    older.equippedAccessories.length > 0
+  ) {
+    accWinner = older;
+  }
   const appWinner = pickByDomainTimestamp(
     localCat,
     remoteCat,
@@ -203,13 +214,27 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
       ...(remote.unlockedRooms ?? []),
     ]),
   );
-  const roomWinner = pickByDomainTimestamp(
+  const hasExplicitRoomTs =
+    local.roomUpdatedAt !== undefined || remote.roomUpdatedAt !== undefined;
+  let roomWinner = pickByDomainTimestamp(
     local,
     remote,
     local.roomUpdatedAt,
     remote.roomUpdatedAt,
     newerSave,
   );
+  if (!hasExplicitRoomTs) {
+    const olderSave = newerSave === local ? remote : local;
+    const winnerRoom = roomWinner.activeRoom ?? DEFAULT_ROOM_ID;
+    if (
+      winnerRoom === DEFAULT_ROOM_ID &&
+      olderSave.activeRoom &&
+      olderSave.activeRoom !== DEFAULT_ROOM_ID &&
+      mergedRooms.includes(olderSave.activeRoom)
+    ) {
+      roomWinner = olderSave;
+    }
+  }
   const candidateRoom =
     roomWinner.activeRoom ??
     newerSave.activeRoom ??

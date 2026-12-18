@@ -25,15 +25,44 @@ interface AnimatedCatProps {
 }
 
 const imageCache = new Map<string, HTMLImageElement>();
+const imageListeners = new Map<string, Set<() => void>>();
 
 function getOrLoadCatImage(src: string, onLoad: () => void): HTMLImageElement | null {
   const cached = imageCache.get(src);
   if (cached) {
-    if (cached.complete && cached.naturalWidth > 0) return cached;
-    return null;
+    if (cached.complete) {
+      if (cached.naturalWidth > 0) return cached;
+      // Broken/evicted image from previous attempt: drop and retry
+      imageCache.delete(src);
+      imageListeners.delete(src);
+    } else {
+      let listeners = imageListeners.get(src);
+      if (!listeners) {
+        listeners = new Set();
+        imageListeners.set(src, listeners);
+      }
+      listeners.add(onLoad);
+      return null;
+    }
   }
+
+  let listeners = imageListeners.get(src);
+  if (!listeners) {
+    listeners = new Set();
+    imageListeners.set(src, listeners);
+  }
+  listeners.add(onLoad);
+
   const img = new Image();
-  img.onload = onLoad;
+  img.onload = () => {
+    const cbs = imageListeners.get(src);
+    imageListeners.delete(src);
+    cbs?.forEach((cb) => cb());
+  };
+  img.onerror = () => {
+    imageCache.delete(src);
+    imageListeners.delete(src);
+  };
   img.src = src;
   imageCache.set(src, img);
   return null;
@@ -138,6 +167,12 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [imgReadyTick, setImgReadyTick] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [canvasFallback, setCanvasFallback] = useState(false);
+  const [hasPaintedCanvas, setHasPaintedCanvas] = useState(false);
+  const [canvasKey, setCanvasKey] = useState(0);
+  const paintedRef = useRef(false);
+  const canvasSize =
+    typeof window !== 'undefined' && window.innerWidth < 640 ? 512 : 768;
 
   // Store live props in a ref so the 60fps RAF loop doesn't tear down on prop tweaks
   const stateRef = useRef({
@@ -175,6 +210,57 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   const src = getCatSpritePath(breed, pose, isKitten);
   const loadedImg = getOrLoadCatImage(src, () => setImgReadyTick((t) => t + 1));
 
+  useEffect(() => {
+    if (!loadedImg) {
+      paintedRef.current = false;
+      setHasPaintedCanvas(false);
+    }
+  }, [src, loadedImg]);
+
+  useEffect(() => {
+    paintedRef.current = false;
+    setHasPaintedCanvas(false);
+  }, [canvasKey]);
+
+  // Recover cleanly if mobile OS evicts 2D canvas backing store while app is backgrounded
+  useEffect(() => {
+    if (paused || reducedMotion || canvasFallback || !loadedImg) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      setCanvasFallback(true);
+    };
+    const handleContextRestored = () => {
+      setCanvasFallback(false);
+      setCanvasKey((k) => k + 1);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      const ctx = canvasRef.current?.getContext('2d') as
+        | (CanvasRenderingContext2D & { isContextLost?: () => boolean })
+        | null
+        | undefined;
+      if (!ctx || ctx.isContextLost?.()) {
+        setCanvasFallback(false);
+        setCanvasKey((k) => k + 1);
+      }
+    };
+
+    canvas.addEventListener('contextlost', handleContextLost);
+    canvas.addEventListener('webglcontextlost', handleContextLost);
+    canvas.addEventListener('contextrestored', handleContextRestored);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      canvas.removeEventListener('contextlost', handleContextLost);
+      canvas.removeEventListener('webglcontextlost', handleContextLost);
+      canvas.removeEventListener('contextrestored', handleContextRestored);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [canvasKey, canvasFallback, paused, reducedMotion, loadedImg]);
+
   // Eagerly preload all 5 poses (and lazy-load locomotion sheets if available) for current breed & growth appearance
   useEffect(() => {
     const poses: CatPose[] = ['idle', 'happy', 'eating', 'sleeping', 'playful'];
@@ -194,21 +280,38 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   }, [breed, isKitten]);
 
   useEffect(() => {
-    if (paused || reducedMotion) return;
+    if (paused || reducedMotion || canvasFallback || !loadedImg) return;
 
+    let cancelled = false;
     let rafId = 0;
     const twitchSchedule = { nextAt: performance.now() + 2600, until: 0, side: 'left' as 'left' | 'right' };
 
+    const markPainted = () => {
+      if (!cancelled && !paintedRef.current) {
+        paintedRef.current = true;
+        setHasPaintedCanvas(true);
+      }
+    };
+
     const renderFrame = (now: number) => {
+      if (cancelled) return;
       const canvas = canvasRef.current;
       const st = stateRef.current;
       const curSrc = getCatSpritePath(st.breed, st.pose, st.isKitten);
       const img = getOrLoadCatImage(curSrc, () => setImgReadyTick((t) => t + 1));
 
-      if (canvas && img) {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
+      if (canvas && img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const ctx = canvas.getContext('2d') as
+          | (CanvasRenderingContext2D & { isContextLost?: () => boolean })
+          | null;
+        if (!ctx || ctx.isContextLost?.()) {
+          setCanvasFallback(true);
+          return;
+        }
+        try {
           const S = 768;
+          const scale = canvasSize / S;
+          ctx.setTransform(scale, 0, 0, scale, 0, 0);
           ctx.clearRect(0, 0, S, S);
 
           const locoKind: CatLocomotionKind | null =
@@ -226,7 +329,7 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
               const sheetImg = getOrLoadCatImage(sheetSpec.src, () =>
                 setImgReadyTick((t) => t + 1),
               );
-              if (sheetImg) {
+              if (sheetImg && sheetImg.naturalWidth > 0) {
                 const frameIdx = resolveLocomotionFrameIndex(
                   sheetSpec,
                   now / 1000,
@@ -247,7 +350,10 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
                   drawW,
                   drawH,
                 );
-                rafId = requestAnimationFrame(renderFrame);
+                markPainted();
+                if (!cancelled) {
+                  rafId = requestAnimationFrame(renderFrame);
+                }
                 return;
               }
             }
@@ -255,7 +361,10 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
 
           if (st.pose === 'sleeping' || st.isSleeping) {
             ctx.drawImage(img, 0, 0, S, S);
-            rafId = requestAnimationFrame(renderFrame);
+            markPainted();
+            if (!cancelled) {
+              rafId = requestAnimationFrame(renderFrame);
+            }
             return;
           }
 
@@ -373,17 +482,20 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
               const t = (anchor.tailRootX - (sx + sw * 0.5)) / totalW;
               const wave = Math.sin(tSec * tailFreq - t * 2.3) * tailAmp * Math.pow(t, 1.3);
               const swayX = Math.cos(tSec * tailFreq - t * 2.0) * (tailAmp * 0.25) * t;
-              ctx.drawImage(
-                img,
-                sx,
-                tailTopY,
-                sw + 0.8,
-                S - tailTopY,
-                sx + swayX,
-                tailTopY + wave,
-                sw + 0.8,
-                S - tailTopY,
-              );
+              const srcW = Math.min(sw + 0.8, img.naturalWidth - sx);
+              if (srcW > 0) {
+                ctx.drawImage(
+                  img,
+                  sx,
+                  tailTopY,
+                  srcW,
+                  S - tailTopY,
+                  sx + swayX,
+                  tailTopY + wave,
+                  srcW,
+                  S - tailTopY,
+                );
+              }
             }
           } else {
             // 2D bilinear grid over the real curled tail (u=0 at inner paw edge, v=0 at y=535) -> zero seams & zero extra shadows
@@ -403,17 +515,21 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
                 const weight = Math.pow(u, 1.1) * Math.pow(v, 0.85);
                 const dy = Math.sin(tSec * tailFreq - u * 1.9) * (tailAmp * 0.72) * weight;
                 const dx = Math.cos(tSec * tailFreq - v * 1.4) * (tailAmp * 0.65) * weight;
-                ctx.drawImage(
-                  img,
-                  sx,
-                  sy,
-                  cw + 0.8,
-                  ch + 0.8,
-                  sx + dx,
-                  sy + dy,
-                  cw + 0.8,
-                  ch + 0.8,
-                );
+                const srcW = Math.min(cw + 0.8, img.naturalWidth - sx);
+                const srcH = Math.min(ch + 0.8, img.naturalHeight - sy);
+                if (srcW > 0 && srcH > 0) {
+                  ctx.drawImage(
+                    img,
+                    sx,
+                    sy,
+                    srcW,
+                    srcH,
+                    sx + dx,
+                    sy + dy,
+                    srcW,
+                    srcH,
+                  );
+                }
               }
             }
           }
@@ -597,17 +713,26 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
             ctx.fill();
             ctx.restore();
           }
+          markPainted();
+        } catch {
+          setCanvasFallback(true);
+          return;
         }
       }
 
-      rafId = requestAnimationFrame(renderFrame);
+      if (!cancelled) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
     };
 
-    rafId = requestAnimationFrame(renderFrame);
-    return () => cancelAnimationFrame(rafId);
-  }, [paused, reducedMotion, imgReadyTick]);
+    renderFrame(performance.now());
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, [paused, reducedMotion, canvasFallback, canvasSize, canvasKey, loadedImg, imgReadyTick]);
 
-  if (paused || reducedMotion || !loadedImg) {
+  if (paused || reducedMotion || !loadedImg || canvasFallback) {
     return (
       <img
         src={src}
@@ -620,12 +745,26 @@ export const AnimatedCat: React.FC<AnimatedCatProps> = ({
   }
 
   return (
-    <canvas
-      ref={canvasRef}
-      width={768}
-      height={768}
-      aria-label={alt}
-      className="pointer-events-none h-full w-full object-contain"
-    />
+    <div className="relative h-full w-full">
+      {!hasPaintedCanvas && (
+        <img
+          src={src}
+          alt={alt}
+          fetchPriority="high"
+          draggable={false}
+          className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+        />
+      )}
+      <canvas
+        key={canvasKey}
+        ref={canvasRef}
+        width={canvasSize}
+        height={canvasSize}
+        aria-label={alt}
+        className={`pointer-events-none h-full w-full object-contain ${
+          hasPaintedCanvas ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+    </div>
   );
 };

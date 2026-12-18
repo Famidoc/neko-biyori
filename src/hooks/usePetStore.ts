@@ -567,11 +567,13 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pageshow', triggerResumeSync);
     window.addEventListener('online', triggerResumeSync);
+    window.addEventListener('focus', triggerResumeSync);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pageshow', triggerResumeSync);
       window.removeEventListener('online', triggerResumeSync);
+      window.removeEventListener('focus', triggerResumeSync);
     };
   }, [user?.uid, cloudHydratedUid, pullAndMergeFromCloud]);
 

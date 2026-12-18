@@ -148,6 +148,7 @@ export function subscribeCloudSave(
     const ref = doc(db, 'users', uid, 'petSave', 'v1');
     innerUnsub = onSnapshot(
       ref,
+      { includeMetadataChanges: true },
       (snap) => {
         if (snap.exists()) {
           onRemoteSave(snap.data() as SaveData, {

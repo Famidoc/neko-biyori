@@ -1584,4 +1584,59 @@ describe('Neko Biyori Core Engine', () => {
     expect(merged2.activeRoom).toBe('warm-wood');
     expect(hasSaveMeaningfulDiff(merged, merged2)).toBe(true);
   });
+
+  it('migrates legacy saves without per-domain timestamps without reverting non-default rooms or accessories', () => {
+    const t0 = 1_700_000_000_000;
+    const base = adoptCat(
+      { ...createInitialSave(t0), fishCoins: 500, totalFishEarned: 500 },
+      'tabby',
+      '小斑斑',
+      'night',
+      t0,
+    ).save;
+
+    // Legacy save on Desktop (pre-fix: no roomUpdatedAt / accessoriesUpdatedAt) with taiwan-retro & crown-mini + bow-tie
+    const legacyDesktop = {
+      ...base,
+      unlockedRooms: ['warm-wood' as const, 'taiwan-retro' as const],
+      activeRoom: 'taiwan-retro' as const,
+      unlockedAccessories: ['crown-mini', 'bow-tie'],
+      cats: [
+        {
+          ...base.cats[0],
+          equippedAccessories: ['crown-mini', 'bow-tie'],
+          updatedAt: t0 + 10_000,
+        },
+      ],
+      lastUpdatedAt: t0 + 10_000,
+    };
+
+    // Legacy stale Mobile save (also no per-domain timestamps, but newer overall updatedAt from old simulation bug)
+    const legacyStaleMobile = {
+      ...base,
+      activeRoom: 'warm-wood' as const,
+      cats: [
+        {
+          ...base.cats[0],
+          equippedAccessories: [],
+          updatedAt: t0 + 99_000,
+        },
+      ],
+      lastUpdatedAt: t0 + 99_000,
+    };
+
+    const migrated = mergeSaveData(legacyStaleMobile, legacyDesktop);
+    expect(migrated.activeRoom).toBe('taiwan-retro');
+    expect(migrated.cats[0].equippedAccessories).toEqual(['crown-mini', 'bow-tie']);
+
+    // Once user explicitly switches back to warm-wood or removes an accessory, explicit timestamp wins
+    const explicitRevert = selectRoomTheme(
+      toggleAccessory(migrated, 'crown-mini', t0 + 120_000),
+      'warm-wood',
+      t0 + 121_000,
+    );
+    const afterExplicit = mergeSaveData(migrated, explicitRevert);
+    expect(afterExplicit.activeRoom).toBe('warm-wood');
+    expect(afterExplicit.cats[0].equippedAccessories).toEqual(['bow-tie']);
+  });
 });

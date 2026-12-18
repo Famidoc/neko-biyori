@@ -151,10 +151,51 @@ export function App() {
   const { timeOfDay, override, setOverride } = useTimeOfDay();
   const { muted, ambientMode, toggleMute, cycleAmbientMode, sound } = useAudio();
   const store = usePetStore(timeOfDay);
+  const swCheckAtRef = useRef(0);
+  const swRegRef = useRef<ServiceWorkerRegistration | undefined>(undefined);
+  const swReloadingRef = useRef(false);
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW(_swUrl, registration) {
+      swRegRef.current = registration;
+      if (registration) {
+        swCheckAtRef.current = Date.now();
+        void registration.update().catch(() => {});
+      }
+    },
+  });
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+
+    const onControllerChange = () => {
+      if (!hadController || swReloadingRef.current) return;
+      swReloadingRef.current = true;
+      window.location.reload();
+    };
+
+    const checkSwUpdate = () => {
+      if (document.visibilityState === 'hidden') return;
+      const reg = swRegRef.current;
+      const now = Date.now();
+      if (!reg || now - swCheckAtRef.current < 60_000) return;
+      swCheckAtRef.current = now;
+      void reg.update().catch(() => {});
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    document.addEventListener('visibilitychange', checkSwUpdate);
+    window.addEventListener('pageshow', checkSwUpdate);
+
+    return () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      document.removeEventListener('visibilitychange', checkSwUpdate);
+      window.removeEventListener('pageshow', checkSwUpdate);
+    };
+  }, []);
 
   const [modal, setModal] = useState<ActiveModal>(null);
   const [adoptInitialEditCatId, setAdoptInitialEditCatId] = useState<string | null>(null);

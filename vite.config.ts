@@ -48,13 +48,13 @@ export default defineConfig({
               sameOrigin && /\/assets\/.*\.(?:webp|png|jpg|jpeg)$/i.test(url.pathname),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'neko-art-assets-v1',
+              cacheName: 'neko-art-assets-v2',
               expiration: {
                 maxEntries: 200,
                 maxAgeSeconds: 60 * 24 * 60 * 60,
               },
               cacheableResponse: {
-                statuses: [0, 200],
+                statuses: [200],
               },
             },
           },
