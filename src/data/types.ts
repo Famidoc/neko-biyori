@@ -80,6 +80,8 @@ export interface CatRecord {
   stats: CatStats;
   intimacyXp: number;
   appearanceOverride?: 'auto' | 'kitten';
+  appearanceUpdatedAt?: number;
+  nameUpdatedAt?: number;
   lastPetXpAt?: number;
   lastPetFishAt?: number;
   lastCareRewardAt?: number;
@@ -88,6 +90,7 @@ export interface CatRecord {
   claimedIntimacyLevel?: number;
   claimedStarlightCount?: number;
   equippedAccessories: string[];
+  accessoriesUpdatedAt?: number;
   gifts: GiftRecord[];
 }
 
@@ -187,8 +190,10 @@ export interface SaveData {
   unlockedFurniture: string[];
   placedFurniture: string[];
   furnitureLayout?: Record<string, FurniturePlacement>;
+  furnitureUpdatedAt?: number;
   unlockedRooms?: RoomThemeId[];
   activeRoom?: RoomThemeId;
+  roomUpdatedAt?: number;
   showCompanions?: boolean;
   weather?: WeatherMode;
   companionDays?: number;

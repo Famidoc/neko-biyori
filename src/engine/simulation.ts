@@ -62,7 +62,6 @@ export function simulateElapsedTime(
       stats: nextStats,
       recentSnackBoost: clampStat(cat.recentSnackBoost - snackDecay, 0, 100),
       lastSimulatedAt: nowMs,
-      updatedAt: Math.max(cat.updatedAt, nowMs),
     },
   };
 }

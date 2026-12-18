@@ -49,7 +49,7 @@ import {
   markDailyGoalCompleted,
 } from '../engine/dailyGoals';
 import { generateOfflineDiary } from '../engine/diary';
-import { isEmptyFreshSave, mergeSaveData } from '../engine/saveMerge';
+import { hasSaveMeaningfulDiff, isEmptyFreshSave, mergeSaveData } from '../engine/saveMerge';
 import { resolveCatDisplayState, simulateElapsedTime } from '../engine/simulation';
 import {
   buildPublicHouseSnapshot,
@@ -200,6 +200,13 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   const timeOfDayRef = useRef<TimeOfDay>(timeOfDay);
   timeOfDayRef.current = timeOfDay;
   const lastPushedTsRef = useRef<number>(0);
+  const recentPushedTsRef = useRef<Set<number>>(new Set());
+  const pushSeqRef = useRef<number>(0);
+  const cloudHydratedUidRef = useRef<string | null>(null);
+  cloudHydratedUidRef.current = cloudHydratedUid;
+  const hasPendingLocalEditRef = useRef<boolean>(false);
+  const lastForegroundSyncAtRef = useRef<number>(0);
+  const isForegroundSyncingRef = useRef<boolean>(false);
   const hasSimulatedStartupRef = useRef(false);
   const hasCheckedUrlVisitRef = useRef(false);
   const clientSessionIdRef = useRef<string>(
@@ -229,8 +236,14 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  const readyForStartupSim =
+    authResolved && (!user || cloudHydratedUid === user.uid || syncStatus === 'error');
+
   // Periodic tick & initial offline time evolution + diary generation + milestone reconciliation
+  // Wait for initial cloud hydration so passive offline simulation never stamps stale local data over cloud state
   useEffect(() => {
+    if (!readyForStartupSim) return;
+
     let startupAnnouncement: string | null = null;
     const runSimulation = (isStartup: boolean) => {
       const now = Date.now();
@@ -264,7 +277,6 @@ export function usePetStore(timeOfDay: TimeOfDay) {
               ...prev,
               cats: nextCats,
               diary: newDiaryEntries.slice(0, 100),
-              lastUpdatedAt: now,
             }
           : prev;
 
@@ -278,6 +290,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
         }
 
         if (!changed) return prev;
+        saveRef.current = candidate;
         saveLocalSave(candidate);
         return candidate;
       });
@@ -293,7 +306,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
 
     const timer = window.setInterval(() => runSimulation(false), 30_000);
     return () => window.clearInterval(timer);
-  }, [timeOfDay, showToast]);
+  }, [readyForStartupSim, timeOfDay, showToast]);
 
   // Expire transient poses accurately
   useEffect(() => {
@@ -306,31 +319,116 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     return () => window.clearTimeout(id);
   }, [transient]);
 
-  // Persist save locally whenever it changes, and push to Firestore if signed in
+  const recordPushedTs = useCallback((ts: number) => {
+    lastPushedTsRef.current = ts;
+    recentPushedTsRef.current.add(ts);
+    if (recentPushedTsRef.current.size > 20) {
+      const oldest = recentPushedTsRef.current.values().next().value;
+      if (typeof oldest === 'number') {
+        recentPushedTsRef.current.delete(oldest);
+      }
+    }
+  }, []);
+
+  const pushWithTracking = useCallback(
+    async (uid: string, data: SaveData) => {
+      const seq = ++pushSeqRef.current;
+      recordPushedTs(data.lastUpdatedAt);
+      setSyncStatus('syncing');
+      try {
+        await pushSaveToCloud(uid, data);
+        if (pushSeqRef.current === seq) {
+          setSyncStatus('synced');
+          setSyncError(null);
+        }
+      } catch (err: unknown) {
+        if (pushSeqRef.current === seq) {
+          setSyncStatus('error');
+          setSyncError(err instanceof Error ? err.message : '雲端同步失敗');
+        }
+        throw err;
+      }
+    },
+    [recordPushedTs],
+  );
+
+  const pullAndMergeFromCloud = useCallback(
+    async (uid: string): Promise<SaveData> => {
+      const remote = await pullSaveFromCloud(uid);
+      const localNow = saveRef.current;
+      const now = Date.now();
+
+      if (remote) {
+        const merged = reconcileIntimacyMilestones(
+          mergeSaveData(localNow, remote),
+          timeOfDayRef.current,
+          now,
+        ).save;
+
+        const needsPush =
+          !isEmptyFreshSave(merged) &&
+          (hasPendingLocalEditRef.current || hasSaveMeaningfulDiff(remote, merged));
+
+        const finalSave: SaveData =
+          needsPush && merged.lastUpdatedAt <= remote.lastUpdatedAt
+            ? { ...merged, lastUpdatedAt: remote.lastUpdatedAt + 1 }
+            : merged;
+
+        if (hasSaveMeaningfulDiff(localNow, finalSave)) {
+          saveRef.current = finalSave;
+          saveLocalSave(finalSave);
+          setSave(finalSave);
+        }
+
+        if (needsPush) {
+          hasPendingLocalEditRef.current = false;
+          await pushWithTracking(uid, finalSave);
+        } else {
+          hasPendingLocalEditRef.current = false;
+          setSyncStatus('synced');
+          setSyncError(null);
+        }
+        return finalSave;
+      }
+
+      hasPendingLocalEditRef.current = false;
+      if (!isEmptyFreshSave(localNow)) {
+        await pushWithTracking(uid, localNow);
+      } else {
+        setSyncStatus('synced');
+        setSyncError(null);
+      }
+      return localNow;
+    },
+    [pushWithTracking],
+  );
+
+  // Persist save locally whenever it changes, and push to Firestore ONLY after cloud hydration completes
   // Never overwrite cloud with an empty un-adopted save during automatic/background commits
   const commitSave = useCallback(
     (updater: (prev: SaveData) => SaveData) => {
-      setSave((prev) => {
-        const next = updater(prev);
-        saveRef.current = next;
-        saveLocalSave(next);
-        if (user && isFirebaseConfigured && !isEmptyFreshSave(next)) {
-          setSyncStatus('syncing');
-          lastPushedTsRef.current = next.lastUpdatedAt;
-          void pushSaveToCloud(user.uid, next)
-            .then(() => {
-              setSyncStatus('synced');
-              setSyncError(null);
-            })
-            .catch((err: unknown) => {
-              setSyncStatus('error');
-              setSyncError(err instanceof Error ? err.message : '雲端同步失敗');
-            });
+      const prev = saveRef.current;
+      const rawNext = updater(prev);
+      if (rawNext === prev) return;
+      const next: SaveData = {
+        ...rawNext,
+        lastUpdatedAt: Math.max(rawNext.lastUpdatedAt, prev.lastUpdatedAt + 1),
+      };
+      saveRef.current = next;
+      saveLocalSave(next);
+      setSave(next);
+
+      if (user && isFirebaseConfigured && !isEmptyFreshSave(next)) {
+        if (cloudHydratedUidRef.current === user.uid) {
+          void pushWithTracking(user.uid, next).catch(() => {
+            // Error state already set inside pushWithTracking
+          });
+        } else {
+          hasPendingLocalEditRef.current = true;
         }
-        return next;
-      });
+      }
     },
-    [user],
+    [user, pushWithTracking],
   );
 
   // Firebase Auth + sequential cloud hydration before realtime Firestore listener
@@ -340,7 +438,9 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       setUser(u);
       setAuthResolved(true);
       if (!u) {
+        cloudHydratedUidRef.current = null;
         setCloudHydratedUid(null);
+        hasPendingLocalEditRef.current = false;
         setSyncStatus('idle');
       }
     });
@@ -349,66 +449,72 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   useEffect(() => {
     const uid = user?.uid;
     if (!uid || !isFirebaseConfigured) {
+      cloudHydratedUidRef.current = null;
       setCloudHydratedUid(null);
       return;
     }
 
     let cancelled = false;
     let unsub: (() => void) | undefined;
+    cloudHydratedUidRef.current = null;
     setCloudHydratedUid(null);
     setSyncStatus('syncing');
 
     void (async () => {
       try {
-        const remote = await pullSaveFromCloud(uid);
+        await pullAndMergeFromCloud(uid);
         if (cancelled) return;
 
-        const localNow = saveRef.current;
-        if (remote) {
-          const merged = reconcileIntimacyMilestones(
-            mergeSaveData(localNow, remote),
-            timeOfDayRef.current,
-            Date.now(),
-          ).save;
-          saveRef.current = merged;
-          saveLocalSave(merged);
-          setSave(merged);
-
-          if (
-            !isEmptyFreshSave(merged) &&
-            (merged.lastUpdatedAt !== remote.lastUpdatedAt ||
-              merged.cats.length !== remote.cats.length)
-          ) {
-            lastPushedTsRef.current = merged.lastUpdatedAt;
-            await pushSaveToCloud(uid, merged);
-          }
-        } else if (!isEmptyFreshSave(localNow)) {
-          lastPushedTsRef.current = localNow.lastUpdatedAt;
-          await pushSaveToCloud(uid, localNow);
-        }
-
-        if (cancelled) return;
+        cloudHydratedUidRef.current = uid;
         setCloudHydratedUid(uid);
         setSyncStatus('synced');
         setSyncError(null);
 
         unsub = subscribeCloudSave(
           uid,
-          (remoteSnap) => {
-            if (remoteSnap.lastUpdatedAt === lastPushedTsRef.current) {
-              setSyncStatus('synced');
+          (remoteSnap, meta) => {
+            if (meta.hasPendingWrites || meta.fromCache) {
               return;
             }
+            if (
+              remoteSnap.lastUpdatedAt === lastPushedTsRef.current ||
+              recentPushedTsRef.current.has(remoteSnap.lastUpdatedAt)
+            ) {
+              setSyncStatus('synced');
+              setSyncError(null);
+              return;
+            }
+            const localNow = saveRef.current;
             const merged = reconcileIntimacyMilestones(
-              mergeSaveData(saveRef.current, remoteSnap),
+              mergeSaveData(localNow, remoteSnap),
               timeOfDayRef.current,
               Date.now(),
             ).save;
-            saveRef.current = merged;
-            saveLocalSave(merged);
-            setSave(merged);
-            setSyncStatus('synced');
-            setSyncError(null);
+
+            if (hasSaveMeaningfulDiff(localNow, merged)) {
+              saveRef.current = merged;
+              saveLocalSave(merged);
+              setSave(merged);
+            }
+
+            if (!isEmptyFreshSave(merged) && hasSaveMeaningfulDiff(remoteSnap, merged)) {
+              const bumpedTs = Math.max(merged.lastUpdatedAt, remoteSnap.lastUpdatedAt + 1);
+              const toPush: SaveData =
+                bumpedTs === merged.lastUpdatedAt
+                  ? merged
+                  : { ...merged, lastUpdatedAt: bumpedTs };
+              if (toPush !== merged) {
+                saveRef.current = toPush;
+                saveLocalSave(toPush);
+                setSave(toPush);
+              }
+              void pushWithTracking(uid, toPush).catch(() => {
+                // Error state handled inside pushWithTracking
+              });
+            } else {
+              setSyncStatus('synced');
+              setSyncError(null);
+            }
           },
           (err) => {
             setSyncStatus('error');
@@ -427,7 +533,47 @@ export function usePetStore(timeOfDay: TimeOfDay) {
       cancelled = true;
       unsub?.();
     };
-  }, [user?.uid]);
+  }, [user?.uid, pullAndMergeFromCloud, pushWithTracking]);
+
+  // Re-pull from server when returning to foreground or reconnecting online (mobile Safari / PWA)
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid || !isFirebaseConfigured || cloudHydratedUid !== uid) return;
+
+    const triggerResumeSync = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (isForegroundSyncingRef.current || now - lastForegroundSyncAtRef.current < 3000) {
+        return;
+      }
+      isForegroundSyncingRef.current = true;
+      lastForegroundSyncAtRef.current = now;
+      void pullAndMergeFromCloud(uid)
+        .catch((err: unknown) => {
+          setSyncStatus('error');
+          setSyncError(err instanceof Error ? err.message : '雲端同步失敗');
+        })
+        .finally(() => {
+          isForegroundSyncingRef.current = false;
+        });
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerResumeSync();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pageshow', triggerResumeSync);
+    window.addEventListener('online', triggerResumeSync);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', triggerResumeSync);
+      window.removeEventListener('online', triggerResumeSync);
+    };
+  }, [user?.uid, cloudHydratedUid, pullAndMergeFromCloud]);
 
   const activeCat = useMemo(() => getActiveCat(save), [save]);
 
@@ -784,7 +930,10 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   const handleGoogleLogout = useCallback(async () => {
     await signOutGoogle();
     setUser(null);
+    cloudHydratedUidRef.current = null;
     setCloudHydratedUid(null);
+    hasPendingLocalEditRef.current = false;
+    recentPushedTsRef.current.clear();
     setSyncStatus('idle');
     showToast('已登出雲端帳號，仍完整保留本機存檔');
   }, [showToast]);
@@ -799,25 +948,8 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     }
     try {
       setSyncStatus('syncing');
-      const remote = await pullSaveFromCloud(user.uid);
-      const localNow = saveRef.current;
-      const merged = remote
-        ? reconcileIntimacyMilestones(
-            mergeSaveData(localNow, remote),
-            timeOfDay,
-            Date.now(),
-          ).save
-        : localNow;
-
-      saveRef.current = merged;
-      saveLocalSave(merged);
-      setSave(merged);
-
-      if (!isEmptyFreshSave(merged)) {
-        lastPushedTsRef.current = merged.lastUpdatedAt;
-        await pushSaveToCloud(user.uid, merged);
-      }
-
+      const merged = await pullAndMergeFromCloud(user.uid);
+      cloudHydratedUidRef.current = user.uid;
       setCloudHydratedUid(user.uid);
       setSyncStatus('synced');
       setSyncError(null);
@@ -837,7 +969,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
         error: msg,
       };
     }
-  }, [user, timeOfDay, showToast]);
+  }, [user, pullAndMergeFromCloud, showToast]);
 
   // Ensure local houseCode exists even offline, and sync cloud social profile & incoming guestbook AFTER cloud hydration
   useEffect(() => {
@@ -853,8 +985,20 @@ export function usePetStore(timeOfDay: TimeOfDay) {
   }, [save.houseCode, save.activeCatId, user?.uid]);
 
   const publicHouseCatSig = useMemo(
-    () => `${save.activeCatId ?? ''}|${save.cats.map((c) => `${c.id}:${c.name}`).join(',')}`,
-    [save.activeCatId, save.cats],
+    () =>
+      [
+        save.activeCatId ?? '',
+        save.activeRoom ?? '',
+        save.weather ?? '',
+        save.placedFurniture.join(','),
+        save.cats
+          .map(
+            (c) =>
+              `${c.id}:${c.name}:${c.appearanceOverride ?? 'auto'}:${c.equippedAccessories.join('+')}`,
+          )
+          .join(','),
+      ].join('|'),
+    [save.activeCatId, save.activeRoom, save.weather, save.placedFurniture, save.cats],
   );
 
   useEffect(() => {
@@ -909,11 +1053,14 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     commitSave,
   ]);
 
-  // Real-time incoming guestbook & live visitor listeners for my house
+  // Real-time incoming guestbook & live visitor listeners for my house (wait for cloud hydration when signed in)
   useEffect(() => {
     const myCode = save.houseCode?.trim().toUpperCase();
     if (!isFirebaseConfigured || !myCode) {
       setRawLiveVisitors([]);
+      return;
+    }
+    if (user && cloudHydratedUid !== user.uid) {
       return;
     }
 
@@ -1598,14 +1745,15 @@ export function usePetStore(timeOfDay: TimeOfDay) {
           if (prevHouseCode) {
             await deletePublicHouse(prevHouseCode);
           }
-          lastPushedTsRef.current = fresh.lastUpdatedAt;
-          await pushSaveToCloud(user.uid, fresh);
-          setSyncStatus('synced');
-          setSyncError(null);
+          hasPendingLocalEditRef.current = false;
+          await pushWithTracking(user.uid, fresh);
         } else if (scope === 'local-only' && user && isFirebaseConfigured) {
           await signOutGoogle();
           setUser(null);
+          cloudHydratedUidRef.current = null;
           setCloudHydratedUid(null);
+          hasPendingLocalEditRef.current = false;
+          recentPushedTsRef.current.clear();
           setSyncStatus('idle');
           setSyncError(null);
         }

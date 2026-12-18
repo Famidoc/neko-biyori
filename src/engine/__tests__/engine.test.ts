@@ -36,6 +36,7 @@ import {
   resetFurnitureLayout,
   rewardInteractivePlay,
   selectRoomTheme,
+  toggleAccessory,
   toggleCatKittenRecall,
   toggleFurniture,
   updateFurniturePosition,
@@ -59,7 +60,7 @@ import {
   SPRITE_BOTTOM_PAD_RATIO,
   stageToRoomImg,
 } from '../roomProjection';
-import { isEmptyFreshSave, mergeSaveData } from '../saveMerge';
+import { hasSaveMeaningfulDiff, isEmptyFreshSave, mergeSaveData } from '../saveMerge';
 import { MIN_STAT_FLOOR, resolveCatDisplayState, simulateElapsedTime } from '../simulation';
 import {
   buildPublicHouseSnapshot,
@@ -1491,5 +1492,96 @@ describe('Neko Biyori Core Engine', () => {
         activeSessionPrompted: true,
       }),
     ).toBe(false);
+  });
+
+  it('preserves cloud accessories and room themes when a stale device runs offline simulation before merging', () => {
+    const t0 = 1_700_000_000_000;
+    const base = adoptCat(
+      { ...createInitialSave(t0), fishCoins: 500, totalFishEarned: 500 },
+      'tabby',
+      '小麥',
+      'afternoon',
+      t0,
+    ).save;
+
+    // Device A (desktop) equips two accessories and switches to sunlit-conservatory at t0 + 10s
+    let desktop = buyAccessory(base, 'straw-hat', t0 + 10_000)!;
+    desktop = buyAccessory(desktop, 'red-bandana', t0 + 11_000)!;
+    desktop = buyRoomTheme(desktop, 'sunlit-conservatory', t0 + 12_000)!;
+    expect(desktop.cats[0].equippedAccessories).toEqual(['straw-hat', 'red-bandana']);
+    expect(desktop.activeRoom).toBe('sunlit-conservatory');
+
+    // Device B (mobile) stays offline for 30 minutes and runs simulateElapsedTime at t0 + 30m
+    const t30m = t0 + 30 * 60_000;
+    const { cat: simulatedMobileCat } = simulateElapsedTime(base.cats[0], t30m, 'afternoon', true);
+    expect(simulatedMobileCat.updatedAt).toBe(t0);
+    expect(simulatedMobileCat.lastSimulatedAt).toBe(t30m);
+
+    const staleMobile = {
+      ...base,
+      cats: [simulatedMobileCat],
+    };
+
+    const merged = mergeSaveData(staleMobile, desktop);
+    expect(merged.cats[0].equippedAccessories).toEqual(['straw-hat', 'red-bandana']);
+    expect(merged.activeRoom).toBe('sunlit-conservatory');
+    expect(merged.unlockedRooms).toContain('sunlit-conservatory');
+
+    // Non-spending equip + room switch: merging with stale simulated device produces zero diff against cloud
+    const shared = {
+      ...base,
+      unlockedAccessories: ['straw-hat', 'red-bandana'],
+      unlockedRooms: ['warm-wood' as const, 'sunlit-conservatory' as const],
+    };
+    let desktop2 = toggleAccessory(shared, 'straw-hat', t0 + 10_000);
+    desktop2 = toggleAccessory(desktop2, 'red-bandana', t0 + 11_000);
+    desktop2 = selectRoomTheme(desktop2, 'sunlit-conservatory', t0 + 12_000);
+    const { cat: simulatedMobileCat2 } = simulateElapsedTime(
+      shared.cats[0],
+      t30m,
+      'afternoon',
+      true,
+    );
+    const staleMobile2 = { ...shared, cats: [simulatedMobileCat2] };
+    const merged2 = mergeSaveData(staleMobile2, desktop2);
+    expect(merged2.cats[0].equippedAccessories).toEqual(['straw-hat', 'red-bandana']);
+    expect(merged2.activeRoom).toBe('sunlit-conservatory');
+    expect(hasSaveMeaningfulDiff(desktop2, merged2)).toBe(false);
+    expect(hasSaveMeaningfulDiff(staleMobile2, merged2)).toBe(true);
+  });
+
+  it('keeps newer per-domain edits (accessories, rooms, furniture) when another device pets the cat later', () => {
+    const t0 = 1_700_000_000_000;
+    const base = adoptCat(
+      { ...createInitialSave(t0), fishCoins: 600, totalFishEarned: 600 },
+      'calico',
+      '麻糬',
+      'afternoon',
+      t0,
+    ).save;
+
+    // Device A buys/equips beret-hat, buys/selects cat-cafe, and packs away cardboard-box at t0 + 5s..7s
+    let devA = buyAccessory(base, 'beret-hat', t0 + 5_000)!;
+    devA = buyRoomTheme(devA, 'cat-cafe', t0 + 6_000)!;
+    devA = toggleFurniture(devA, 'cardboard-box', t0 + 7_000);
+    expect(devA.placedFurniture).toEqual([]);
+
+    // Device B only pets the cat later at t0 + 30s (bumping cat.updatedAt & save.lastUpdatedAt)
+    const devB = petCat(base, 'head', 'afternoon', t0 + 30_000)!.save;
+
+    // Merge must preserve Device A's accessories, room, and empty placedFurniture AND Device B's petting XP
+    const merged = mergeSaveData(devB, devA);
+    expect(merged.cats[0].equippedAccessories).toEqual(['beret-hat']);
+    expect(merged.activeRoom).toBe('cat-cafe');
+    expect(merged.placedFurniture).toEqual([]);
+    expect(merged.cats[0].intimacyXp).toBe(devB.cats[0].intimacyXp);
+
+    // Explicit unequip & room switch-back at t0 + 40s cleanly wins over earlier state
+    let devA2 = toggleAccessory(merged, 'beret-hat', t0 + 40_000);
+    devA2 = selectRoomTheme(devA2, 'warm-wood', t0 + 41_000);
+    const merged2 = mergeSaveData(merged, devA2);
+    expect(merged2.cats[0].equippedAccessories).toEqual([]);
+    expect(merged2.activeRoom).toBe('warm-wood');
+    expect(hasSaveMeaningfulDiff(merged, merged2)).toBe(true);
   });
 });

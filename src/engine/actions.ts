@@ -288,6 +288,7 @@ export function renameCat(
   const updatedCat: CatRecord = {
     ...target,
     name: cleanName,
+    nameUpdatedAt: nowMs,
     updatedAt: nowMs,
   };
 
@@ -676,6 +677,7 @@ export function buyAccessory(
           ? {
               ...c,
               equippedAccessories: equipSlotHelper(c.equippedAccessories, accessoryId),
+              accessoriesUpdatedAt: nowMs,
               updatedAt: nowMs,
             }
           : c,
@@ -718,7 +720,12 @@ export function toggleAccessory(
 
   return replaceCat(
     save,
-    { ...active, equippedAccessories: nextEquipped, updatedAt: nowMs },
+    {
+      ...active,
+      equippedAccessories: nextEquipped,
+      accessoriesUpdatedAt: nowMs,
+      updatedAt: nowMs,
+    },
     nowMs,
   );
 }
@@ -738,6 +745,7 @@ export function buyFurniture(
     fishCoins: save.fishCoins - item.price,
     unlockedFurniture: [...save.unlockedFurniture, furnitureId],
     placedFurniture: [...save.placedFurniture, furnitureId],
+    furnitureUpdatedAt: nowMs,
     lastUpdatedAt: nowMs,
   };
 }
@@ -754,6 +762,7 @@ export function toggleFurniture(
     placedFurniture: isPlaced
       ? save.placedFurniture.filter((id) => id !== furnitureId)
       : [...save.placedFurniture, furnitureId],
+    furnitureUpdatedAt: nowMs,
     lastUpdatedAt: nowMs,
   };
 }
@@ -1009,6 +1018,7 @@ export function updateFurniturePosition(
       ...(save.furnitureLayout ?? {}),
       [itemId]: placement,
     },
+    furnitureUpdatedAt: nowMs,
     lastUpdatedAt: nowMs,
   };
 }
@@ -1020,6 +1030,7 @@ export function resetFurnitureLayout(
   return {
     ...save,
     furnitureLayout: {},
+    furnitureUpdatedAt: nowMs,
     lastUpdatedAt: nowMs,
   };
 }
@@ -1038,6 +1049,7 @@ export function buyRoomTheme(
       ...save,
       unlockedRooms: owned,
       activeRoom: roomId,
+      roomUpdatedAt: nowMs,
       lastUpdatedAt: nowMs,
     };
   }
@@ -1062,6 +1074,7 @@ export function buyRoomTheme(
     fishCoins: save.fishCoins - room.price,
     unlockedRooms: [...owned, roomId],
     activeRoom: roomId,
+    roomUpdatedAt: nowMs,
     diary: nextDiary,
     lastUpdatedAt: nowMs,
   };
@@ -1078,6 +1091,7 @@ export function selectRoomTheme(
     ...save,
     unlockedRooms: owned,
     activeRoom: roomId,
+    roomUpdatedAt: nowMs,
     lastUpdatedAt: nowMs,
   };
 }
@@ -1093,7 +1107,12 @@ export function toggleCatKittenRecall(
     target.appearanceOverride === 'kitten' ? 'auto' : 'kitten';
   return replaceCat(
     save,
-    { ...target, appearanceOverride: nextOverride, updatedAt: nowMs },
+    {
+      ...target,
+      appearanceOverride: nextOverride,
+      appearanceUpdatedAt: nowMs,
+      updatedAt: nowMs,
+    },
     nowMs,
   );
 }

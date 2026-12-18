@@ -125,9 +125,14 @@ export async function pullSaveFromCloud(uid: string): Promise<SaveData | null> {
   }
 }
 
+export interface CloudSnapshotMeta {
+  fromCache: boolean;
+  hasPendingWrites: boolean;
+}
+
 export function subscribeCloudSave(
   uid: string,
-  onRemoteSave: (remote: SaveData) => void,
+  onRemoteSave: (remote: SaveData, meta: CloudSnapshotMeta) => void,
   onError: (err: Error) => void,
 ): Unsubscribe {
   if (!isFirebaseConfigured) return () => {};
@@ -145,7 +150,10 @@ export function subscribeCloudSave(
       ref,
       (snap) => {
         if (snap.exists()) {
-          onRemoteSave(snap.data() as SaveData);
+          onRemoteSave(snap.data() as SaveData, {
+            fromCache: snap.metadata.fromCache,
+            hasPendingWrites: snap.metadata.hasPendingWrites,
+          });
         }
       },
       (err) => onError(err),

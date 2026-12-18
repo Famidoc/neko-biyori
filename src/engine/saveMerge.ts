@@ -27,13 +27,62 @@ function maxOptionalTimestamp(a?: number, b?: number): number | undefined {
   return Math.max(a ?? 0, b ?? 0);
 }
 
+function pickByDomainTimestamp<T>(
+  local: T,
+  remote: T,
+  localTs: number | undefined,
+  remoteTs: number | undefined,
+  fallback: T,
+): T {
+  const lt = localTs ?? 0;
+  const rt = remoteTs ?? 0;
+  if (rt > lt) return remote;
+  if (lt > rt) return local;
+  return fallback;
+}
+
 function mergeCatRecord(localCat: CatRecord, remoteCat: CatRecord): CatRecord {
   // Use the fresher stats snapshot, while keeping monotonic progress (max intimacyXp, union gifts)
+  // and per-domain last-write-wins for accessories, appearance, and name.
   const newer = remoteCat.updatedAt > localCat.updatedAt ? remoteCat : localCat;
   const maxXp = Math.max(localCat.intimacyXp, remoteCat.intimacyXp);
 
+  const accWinner = pickByDomainTimestamp(
+    localCat,
+    remoteCat,
+    localCat.accessoriesUpdatedAt,
+    remoteCat.accessoriesUpdatedAt,
+    newer,
+  );
+  const appWinner = pickByDomainTimestamp(
+    localCat,
+    remoteCat,
+    localCat.appearanceUpdatedAt,
+    remoteCat.appearanceUpdatedAt,
+    newer,
+  );
+  const nameWinner = pickByDomainTimestamp(
+    localCat,
+    remoteCat,
+    localCat.nameUpdatedAt,
+    remoteCat.nameUpdatedAt,
+    newer,
+  );
+
   return {
     ...newer,
+    name: nameWinner.name,
+    nameUpdatedAt: maxOptionalTimestamp(localCat.nameUpdatedAt, remoteCat.nameUpdatedAt),
+    appearanceOverride: appWinner.appearanceOverride,
+    appearanceUpdatedAt: maxOptionalTimestamp(
+      localCat.appearanceUpdatedAt,
+      remoteCat.appearanceUpdatedAt,
+    ),
+    equippedAccessories: [...accWinner.equippedAccessories],
+    accessoriesUpdatedAt: maxOptionalTimestamp(
+      localCat.accessoriesUpdatedAt,
+      remoteCat.accessoriesUpdatedAt,
+    ),
     intimacyXp: maxXp,
     lastPetXpAt: maxOptionalTimestamp(localCat.lastPetXpAt, remoteCat.lastPetXpAt),
     lastPetFishAt: maxOptionalTimestamp(localCat.lastPetFishAt, remoteCat.lastPetFishAt),
@@ -154,11 +203,43 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
       ...(remote.unlockedRooms ?? []),
     ]),
   );
+  const roomWinner = pickByDomainTimestamp(
+    local,
+    remote,
+    local.roomUpdatedAt,
+    remote.roomUpdatedAt,
+    newerSave,
+  );
   const candidateRoom =
-    newerSave.activeRoom ?? local.activeRoom ?? remote.activeRoom ?? DEFAULT_ROOM_ID;
+    roomWinner.activeRoom ??
+    newerSave.activeRoom ??
+    local.activeRoom ??
+    remote.activeRoom ??
+    DEFAULT_ROOM_ID;
   const activeRoom = mergedRooms.includes(candidateRoom)
     ? candidateRoom
     : DEFAULT_ROOM_ID;
+
+  const mergedUnlockedFurniture = unionStrings(
+    local.unlockedFurniture,
+    remote.unlockedFurniture,
+  );
+  const hasExplicitFurnTs =
+    (local.furnitureUpdatedAt ?? 0) > 0 || (remote.furnitureUpdatedAt ?? 0) > 0;
+  const furnWinner = pickByDomainTimestamp(
+    local,
+    remote,
+    local.furnitureUpdatedAt,
+    remote.furnitureUpdatedAt,
+    newerSave,
+  );
+  const placedFurniture = hasExplicitFurnTs
+    ? furnWinner.placedFurniture.filter((id) => mergedUnlockedFurniture.includes(id))
+    : furnWinner.placedFurniture.length > 0
+      ? furnWinner.placedFurniture
+      : unionStrings(local.placedFurniture, remote.placedFurniture);
+  const furnitureLayout =
+    furnWinner.furnitureLayout ?? local.furnitureLayout ?? remote.furnitureLayout;
 
   const mergedDeletedGuestbookIds = unionStrings(
     local.deletedGuestbookIds ?? [],
@@ -175,13 +256,13 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     cats: mergedCats,
     removedCatIds: mergedRemovedCatIds,
     unlockedAccessories: unionStrings(local.unlockedAccessories, remote.unlockedAccessories),
-    unlockedFurniture: unionStrings(local.unlockedFurniture, remote.unlockedFurniture),
-    placedFurniture: newerSave.placedFurniture.length > 0
-      ? newerSave.placedFurniture
-      : unionStrings(local.placedFurniture, remote.placedFurniture),
-    furnitureLayout: newerSave.furnitureLayout ?? local.furnitureLayout ?? remote.furnitureLayout,
+    unlockedFurniture: mergedUnlockedFurniture,
+    placedFurniture,
+    furnitureLayout,
+    furnitureUpdatedAt: maxOptionalTimestamp(local.furnitureUpdatedAt, remote.furnitureUpdatedAt),
     unlockedRooms: mergedRooms,
     activeRoom,
+    roomUpdatedAt: maxOptionalTimestamp(local.roomUpdatedAt, remote.roomUpdatedAt),
     showCompanions: newerSave.showCompanions ?? local.showCompanions ?? remote.showCompanions ?? true,
     weather: newerSave.weather ?? local.weather ?? remote.weather ?? 'clear',
     companionDays: Math.max(1, local.companionDays ?? 1, remote.companionDays ?? 1),
@@ -234,4 +315,50 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     lampOn: newerSave.lampOn,
     lastUpdatedAt: Math.max(local.lastUpdatedAt, remote.lastUpdatedAt),
   };
+}
+
+function canonicalizeValue(val: unknown): unknown {
+  if (val === undefined) return undefined;
+  if (val === null || typeof val !== 'object') return val;
+  if (Array.isArray(val)) {
+    return val.map((item) => canonicalizeValue(item));
+  }
+  const obj = val as Record<string, unknown>;
+  const sorted: Record<string, unknown> = {};
+  for (const key of Object.keys(obj).sort()) {
+    const next = canonicalizeValue(obj[key]);
+    if (next !== undefined) {
+      sorted[key] = next;
+    }
+  }
+  return sorted;
+}
+
+function normalizeSaveForDiff(s: SaveData): SaveData {
+  return {
+    ...s,
+    removedCatIds: s.removedCatIds ?? [],
+    furnitureLayout: s.furnitureLayout ?? {},
+    unlockedRooms: s.unlockedRooms ?? [DEFAULT_ROOM_ID],
+    activeRoom: s.activeRoom ?? DEFAULT_ROOM_ID,
+    showCompanions: s.showCompanions ?? true,
+    weather: s.weather ?? 'clear',
+    companionDays: Math.max(1, s.companionDays ?? 1),
+    hasCustomizedHouseCode: s.hasCustomizedHouseCode ? true : undefined,
+    guestbook: s.guestbook ?? [],
+    claimedGuestbookIds: s.claimedGuestbookIds ?? [],
+    deletedGuestbookIds: s.deletedGuestbookIds ?? [],
+    visitLogs: s.visitLogs ?? [],
+  };
+}
+
+/**
+ * 比較兩份存檔是否有實質差異（忽略鍵順序、undefined 欄位與等效預設值），
+ * 用於判斷合併後是否真的需要回寫雲端，避免無謂的覆寫或同步迴圈。
+ */
+export function hasSaveMeaningfulDiff(a: SaveData, b: SaveData): boolean {
+  return (
+    JSON.stringify(canonicalizeValue(normalizeSaveForDiff(a))) !==
+    JSON.stringify(canonicalizeValue(normalizeSaveForDiff(b)))
+  );
 }
