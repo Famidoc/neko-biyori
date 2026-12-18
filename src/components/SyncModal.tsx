@@ -36,6 +36,7 @@ interface SyncModalProps {
   onGoogleLogin: () => Promise<void>;
   onGoogleLogout: () => Promise<void>;
   onForceSync: () => Promise<ForceSyncResult>;
+  onRefreshApp?: () => Promise<void>;
   onImportSave: (imported: SaveData) => void;
   onResetSave: (opts: { scope: ResetSaveScope; clearPhotos: boolean }) => Promise<ResetSaveResult>;
 }
@@ -51,6 +52,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   onGoogleLogin,
   onGoogleLogout,
   onForceSync,
+  onRefreshApp,
   onImportSave,
   onResetSave,
 }) => {
@@ -69,6 +71,21 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     text: string;
   } | null>(null);
   const [copiedAppUrl, setCopiedAppUrl] = useState(false);
+  const [refreshAppBusy, setRefreshAppBusy] = useState(false);
+
+  const handleClickRefreshApp = async () => {
+    if (refreshAppBusy) return;
+    setRefreshAppBusy(true);
+    try {
+      if (onRefreshApp) {
+        await onRefreshApp();
+      } else {
+        window.location.reload();
+      }
+    } finally {
+      setRefreshAppBusy(false);
+    }
+  };
 
   const inAppBrowser = useMemo(() => detectInAppBrowser(), []);
   const shareableUrl = useMemo(() => getShareableAppUrl(), []);
@@ -306,6 +323,28 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                 </div>
               )}
             </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#EADBC8] bg-white/85 p-4">
+          <h3 className="font-bold text-[#4A3728]">App 版本更新與重新整理</h3>
+          <p className="mt-1 text-xs leading-relaxed text-[#7B624F]">
+            手機主畫面（PWA）模式為避免誤觸貓咪互動已停用下拉重整，點此即可主動檢查最新版本並重新載入畫面（存檔會完整保留）。
+          </p>
+          <div className="mt-3">
+            <button
+              type="button"
+              disabled={refreshAppBusy}
+              onClick={() => void handleClickRefreshApp()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3E7D8] px-4 py-2 text-xs font-bold text-[#4A3728] transition hover:bg-[#E7D4BE] active:scale-95 disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshAppBusy ? 'animate-spin' : ''}`}
+              />
+              <span>
+                {refreshAppBusy ? '正在檢查更新並重新整理...' : '檢查更新並重新整理'}
+              </span>
+            </button>
           </div>
         </div>
 

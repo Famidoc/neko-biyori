@@ -198,6 +198,34 @@ export function App() {
     };
   }, []);
 
+  const handleRefreshApp = useCallback(async () => {
+    try {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const regs = await Promise.race([
+          navigator.serviceWorker.getRegistrations(),
+          new Promise<readonly ServiceWorkerRegistration[]>((resolve) =>
+            window.setTimeout(() => resolve([]), 2500),
+          ),
+        ]);
+        const targets = regs.length > 0 ? regs : swRegRef.current ? [swRegRef.current] : [];
+        await Promise.race([
+          Promise.all(targets.map((reg) => reg.update().catch(() => {}))),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 2500)),
+        ]);
+        const waitingReg = targets.find((reg) => Boolean(reg.waiting));
+        if (waitingReg) {
+          swReloadingRef.current = true;
+          await updateServiceWorker(true);
+          return;
+        }
+      }
+    } catch {
+      // Proceed with standard reload even if SW check fails or offline
+    }
+    swReloadingRef.current = true;
+    window.location.reload();
+  }, [updateServiceWorker]);
+
   const [modal, setModal] = useState<ActiveModal>(null);
   const [adoptInitialEditCatId, setAdoptInitialEditCatId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -1905,6 +1933,7 @@ export function App() {
           onGoogleLogin={store.handleGoogleLogin}
           onGoogleLogout={store.handleGoogleLogout}
           onForceSync={store.handleForceSync}
+          onRefreshApp={handleRefreshApp}
           onImportSave={store.handleImportSave}
           onResetSave={async (opts) => {
             sound.playPop();
