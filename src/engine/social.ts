@@ -937,3 +937,72 @@ export function formatLiveVisitorSummary(
   }
   return `🐾 屋內還有 ${visitors.length} 位貓友同行：${previewNames}${suffix}`;
 }
+
+export const ANONYMOUS_VISIT_GAP_MS = 60_000;
+
+export interface LatestVisitorBanner {
+  id: string;
+  kind: 'named' | 'anonymous';
+  visitedAt: number;
+  visitorName?: string;
+  visitorHouseCode?: string;
+  catName?: string;
+}
+
+/**
+ * 結合本機已記名的訪客紀錄（visitLogs / guestbook）與雲端 stats/visits 最新時間戳記：
+ * 即使屋主不在線上、訪客未留言或尚未領養貓咪，也能補齊最新一次光臨的時間。
+ */
+export function resolveLatestVisitorBanner(opts: {
+  visitLogs?: VisitLogEntry[];
+  guestbook?: GuestbookEntry[];
+  visitStats: HouseVisitStats | null;
+}): LatestVisitorBanner | null {
+  const logs = opts.visitLogs ?? [];
+  let named: LatestVisitorBanner | null = null;
+  if (logs.length > 0) {
+    const first = logs[0];
+    named = {
+      id: first.id,
+      kind: 'named',
+      visitedAt: first.visitedAt,
+      visitorName: first.visitorName,
+      visitorHouseCode: first.visitorHouseCode,
+      catName: first.catName,
+    };
+  } else {
+    const gbWithCat = (opts.guestbook ?? []).find((g) => g.visitorCat);
+    if (gbWithCat?.visitorCat) {
+      named = {
+        id: `gb-${gbWithCat.id}`,
+        kind: 'named',
+        visitedAt: gbWithCat.createdAt,
+        visitorName: gbWithCat.visitorName,
+        visitorHouseCode: gbWithCat.visitorHouseCode,
+        catName: gbWithCat.visitorCat.name,
+      };
+    }
+  }
+
+  const statsVisitAt =
+    opts.visitStats &&
+    opts.visitStats.totalCount > 0 &&
+    typeof opts.visitStats.updatedAt === 'number' &&
+    Number.isFinite(opts.visitStats.updatedAt) &&
+    opts.visitStats.updatedAt > 0
+      ? opts.visitStats.updatedAt
+      : null;
+
+  if (
+    statsVisitAt !== null &&
+    (!named || statsVisitAt > named.visitedAt + ANONYMOUS_VISIT_GAP_MS)
+  ) {
+    return {
+      id: `stats-${statsVisitAt}`,
+      kind: 'anonymous',
+      visitedAt: statsVisitAt,
+    };
+  }
+
+  return named;
+}

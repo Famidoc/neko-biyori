@@ -85,6 +85,7 @@ import {
   recordOutgoingVisitReward,
   removeGuestbookEntry,
   resolveEffectiveVisitStats,
+  resolveLatestVisitorBanner,
   shouldCountHouseVisit,
   shouldShowNewVisitorReminder,
   updateHouseProfile,
@@ -1638,5 +1639,90 @@ describe('Neko Biyori Core Engine', () => {
     const afterExplicit = mergeSaveData(migrated, explicitRevert);
     expect(afterExplicit.activeRoom).toBe('warm-wood');
     expect(afterExplicit.cats[0].equippedAccessories).toEqual(['bow-tie']);
+  });
+
+  it('falls back to latest stats/visits timestamp for offline or cat-less anonymous visitors', () => {
+    const tNamed = new Date(2026, 11, 17, 19, 15, 0).getTime();
+    const tToday = new Date(2026, 11, 18, 14, 20, 0).getTime();
+    const namedLog = [
+      {
+        id: 'live-sess-1',
+        visitorName: '來訪貓友',
+        visitorHouseCode: 'NEKO-MOMO',
+        catName: '茉茉',
+        catBreed: 'calico' as const,
+        visitedAt: tNamed,
+      },
+    ];
+
+    // 1. Newer offline / cat-less visit in stats/visits overrides older named visit timestamp
+    const newerStats = resolveLatestVisitorBanner({
+      visitLogs: namedLog,
+      guestbook: [],
+      visitStats: {
+        todayDate: '2026-12-18',
+        todayCount: 1,
+        totalCount: 22,
+        updatedAt: tToday,
+      },
+    });
+    expect(newerStats).toEqual({
+      id: `stats-${tToday}`,
+      kind: 'anonymous',
+      visitedAt: tToday,
+    });
+
+    // 2. Empty visitLogs & guestbook still shows anonymous latest visit timestamp from stats/visits
+    const emptyLogsBanner = resolveLatestVisitorBanner({
+      visitLogs: [],
+      guestbook: [],
+      visitStats: {
+        todayDate: '2026-12-18',
+        todayCount: 1,
+        totalCount: 1,
+        updatedAt: tToday,
+      },
+    });
+    expect(emptyLogsBanner).toEqual({
+      id: `stats-${tToday}`,
+      kind: 'anonymous',
+      visitedAt: tToday,
+    });
+
+    // 3. Stats commit within 60s of the same named visit keeps the named visitor & return-visit code
+    const sameVisit = resolveLatestVisitorBanner({
+      visitLogs: namedLog,
+      guestbook: [],
+      visitStats: {
+        todayDate: '2026-12-17',
+        todayCount: 1,
+        totalCount: 21,
+        updatedAt: tNamed + 12_000,
+      },
+    });
+    expect(sameVisit).toEqual({
+      id: 'live-sess-1',
+      kind: 'named',
+      visitedAt: tNamed,
+      visitorName: '來訪貓友',
+      visitorHouseCode: 'NEKO-MOMO',
+      catName: '茉茉',
+    });
+
+    // 4. Null or zero stats falls back to named (or null if none)
+    expect(
+      resolveLatestVisitorBanner({
+        visitLogs: namedLog,
+        guestbook: [],
+        visitStats: null,
+      })?.kind,
+    ).toBe('named');
+    expect(
+      resolveLatestVisitorBanner({
+        visitLogs: [],
+        guestbook: [],
+        visitStats: null,
+      }),
+    ).toBeNull();
   });
 });

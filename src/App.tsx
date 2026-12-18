@@ -49,6 +49,7 @@ import {
   getReturnVisitSetupStatus,
   MAX_STAGE_COMPANION_CATS,
   MAX_STAGE_VISITOR_CATS,
+  resolveLatestVisitorBanner,
   shouldShowNewVisitorReminder,
   snapshotToCatRecord,
 } from './engine/social';
@@ -535,23 +536,15 @@ export function App() {
     }));
   }, [visitingHouse, visitingPeerVisitors, hostStageVisitors]);
 
-  const latestVisitLog = useMemo(() => {
-    const logs = store.save.visitLogs ?? [];
-    if (logs.length > 0) return logs[0];
-    const gbWithCat = (store.save.guestbook ?? []).find((g) => g.visitorCat);
-    if (gbWithCat?.visitorCat) {
-      return {
-        id: `gb-${gbWithCat.id}`,
-        visitorName: gbWithCat.visitorName,
-        visitorHouseCode: gbWithCat.visitorHouseCode,
-        catName: gbWithCat.visitorCat.name,
-        catBreed: gbWithCat.visitorCat.breed,
-        visitedAt: gbWithCat.createdAt,
-        message: gbWithCat.message,
-      };
-    }
-    return null;
-  }, [store.save.visitLogs, store.save.guestbook]);
+  const latestVisitBanner = useMemo(
+    () =>
+      resolveLatestVisitorBanner({
+        visitLogs: store.save.visitLogs,
+        guestbook: store.save.guestbook,
+        visitStats: store.myHouseVisitStats,
+      }),
+    [store.save.visitLogs, store.save.guestbook, store.myHouseVisitStats],
+  );
 
   const companionCats = useMemo(() => {
     const myCompanions =
@@ -943,8 +936,8 @@ export function App() {
                 </button>
               </div>
             ) : (
-              latestVisitLog &&
-              dismissedVisitLogId !== latestVisitLog.id && (
+              latestVisitBanner &&
+              dismissedVisitLogId !== latestVisitBanner.id && (
                 <div className="flex justify-center">
                   <div className="pointer-events-auto flex w-max max-w-[92vw] items-center gap-1.5 rounded-full border border-[#E5D3BD] bg-[#FFFDF9]/92 py-1 pr-1.5 pl-3 text-[11px] font-bold text-[#6B5340] shadow-md backdrop-blur-md">
                     <button
@@ -955,38 +948,41 @@ export function App() {
                       }}
                       className="truncate text-left hover:text-[#9C5722]"
                     >
-                      🐾 {latestVisitLog.visitorName} 帶著 {latestVisitLog.catName} 於{' '}
                       {(() => {
-                        const d = new Date(latestVisitLog.visitedAt);
-                        return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-                      })()}{' '}
-                      來訪過
+                        const d = new Date(latestVisitBanner.visitedAt);
+                        const timeText = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                        if (latestVisitBanner.kind === 'named') {
+                          return `🐾 ${latestVisitBanner.visitorName} 帶著 ${latestVisitBanner.catName} 於 ${timeText} 來訪過`;
+                        }
+                        return `🐾 有訪客於 ${timeText} 來訪過`;
+                      })()}
                     </button>
-                    {(() => {
-                      const code = latestVisitLog.visitorHouseCode?.trim().toUpperCase();
-                      const myCode = store.save.houseCode?.trim().toUpperCase();
-                      if (!code || code === 'NEKO-CARD' || (myCode && code === myCode)) {
-                        return null;
-                      }
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            sound.playPop();
-                            void store.handleVisitByInput(code).then((res) => {
-                              if (!res.ok && res.error) store.showToast(res.error);
-                            });
-                          }}
-                          title={`回訪 ${latestVisitLog.visitorName} 的小屋（${code}）`}
-                          className="shrink-0 rounded-full bg-[#D97B34] px-2 py-0.5 text-[10px] font-bold text-white transition hover:bg-[#C36823]"
-                        >
-                          🚪 回訪
-                        </button>
-                      );
-                    })()}
+                    {latestVisitBanner.kind === 'named' &&
+                      (() => {
+                        const code = latestVisitBanner.visitorHouseCode?.trim().toUpperCase();
+                        const myCode = store.save.houseCode?.trim().toUpperCase();
+                        if (!code || code === 'NEKO-CARD' || (myCode && code === myCode)) {
+                          return null;
+                        }
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playPop();
+                              void store.handleVisitByInput(code).then((res) => {
+                                if (!res.ok && res.error) store.showToast(res.error);
+                              });
+                            }}
+                            title={`回訪 ${latestVisitBanner.visitorName} 的小屋（${code}）`}
+                            className="shrink-0 rounded-full bg-[#D97B34] px-2 py-0.5 text-[10px] font-bold text-white transition hover:bg-[#C36823]"
+                          >
+                            🚪 回訪
+                          </button>
+                        );
+                      })()}
                     <button
                       type="button"
-                      onClick={() => setDismissedVisitLogId(latestVisitLog.id)}
+                      onClick={() => setDismissedVisitLogId(latestVisitBanner.id)}
                       aria-label="隱藏來訪提醒"
                       className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F3E7D8] text-[#6B5340] hover:bg-[#E7D4BE]"
                     >

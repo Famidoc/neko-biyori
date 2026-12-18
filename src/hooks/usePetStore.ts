@@ -1813,6 +1813,7 @@ export function usePetStore(timeOfDay: TimeOfDay) {
     pendingUrlVisit,
     liveVisitors,
     visitingLiveVisitors,
+    myHouseVisitStats,
     myVisitCounts,
     visitingVisitCounts,
     publicPlaza,
