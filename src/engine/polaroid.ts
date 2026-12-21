@@ -709,7 +709,7 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
   const calcSnapshotCatSize = (scale: number) => {
     if (liveScene && liveScene.stageWidth > 0) {
       const stageCatW = Math.max(195, Math.min(330, liveScene.viewportWidth * 0.34)) * scale;
-      return Math.max(150, Math.min(360, (stageCatW / liveScene.stageWidth) * pw));
+      return Math.max(88, Math.min(360, (stageCatW / liveScene.stageWidth) * pw));
     }
     return 320 * scale;
   };
@@ -744,6 +744,7 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
       furniturePlacements['cardboard-box'],
     );
   } else {
+    const fallbackScale = getCatGrowthInfo(cat).sizeScale;
     await drawSnapshotCatToPolaroid(
       ctx,
       {
@@ -751,7 +752,7 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
         pose,
         xPct: 50,
         bottomPct: 12,
-        scale: 1,
+        scale: fallbackScale,
         facingRight: false,
         isInsideBox: false,
         hasSunlitAura: false,
@@ -762,7 +763,7 @@ export async function renderPolaroidBlob(input: PolaroidInput): Promise<{ blob: 
       py,
       pw,
       ph,
-      360,
+      360 * fallbackScale,
     );
   }
 

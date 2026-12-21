@@ -48,10 +48,12 @@ import type {
 import type { InteractivePlayKind } from '../engine/actions';
 import { MAX_STAGE_COMPANION_CATS } from '../engine/social';
 import {
+  ACTIVE_WINDOWSILL_SCALE,
   clampFloorBottomPctForStage,
   clampWindowsillImgX,
   DEFAULT_CAT_SILL_IMG_X,
   getCatWidthPx,
+  getCompanionBaseScale,
   getCoverTransform,
   getWindowsillSpritePlacement,
   isPointOnWindowsill,
@@ -865,9 +867,9 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       facingRightOverride?: boolean,
     ) => {
       const cur = catPosRef.current;
-      const sillScale = 0.72;
+      const sillScale = ACTIVE_WINDOWSILL_SCALE;
       const clampedImgX = clampWindowsillImgX(targetImgX, stageSize.width, stageSize.height, 20);
-      const sillWidthPx = getCatWidthPx(stageSize.viewportW, sillScale);
+      const sillWidthPx = getCatWidthPx(stageSize.viewportW, sillScale * activeSizeScale);
       const placed = getWindowsillSpritePlacement({
         imgX: clampedImgX,
         stageW: stageSize.width,
@@ -904,7 +906,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         facingRightOverride,
       });
     },
-    [stageSize.width, stageSize.height, stageSize.viewportW, startTravelAnimation, triggerMicroAction],
+    [stageSize.width, stageSize.height, stageSize.viewportW, activeSizeScale, startTravelAnimation, triggerMicroAction],
   );
 
   // Autonomous life loop: stroll, jump to windowsill, knead cushion, scratch post, stretch, groom, yawn
@@ -1230,7 +1232,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         bottomPct,
         stageSize.width,
         stageSize.height,
-        getCatWidthPx(stageSize.viewportW, floorScale),
+        getCatWidthPx(stageSize.viewportW, floorScale * activeSizeScale),
       );
       moveCatTo(
         { xPct, bottomPct: targetBottom, scale: floorScale },
@@ -1385,7 +1387,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
         pose: lampOn ? 'idle' : 'sleeping',
       };
       const growth = getCatGrowthInfo(comp);
-      const baseScale = st.surface === 'windowsill' ? 0.64 : 0.86;
+      const baseScale = getCompanionBaseScale(st.surface);
       const scale = baseScale * growth.sizeScale;
       const widthPx = getCatWidthPx(stageSize.viewportW, scale);
       let xPct = st.xPct;
@@ -1528,7 +1530,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
     const postPos = getFloorPlacement('scratch-post');
     const postWpx = getFloorItemSizePx('scratch-post');
     const catScale = 0.88;
-    const catWpx = getCatWidthPx(stageSize.viewportW, catScale);
+    const catWpx = getCatWidthPx(stageSize.viewportW, catScale * activeSizeScale);
     // Exact pixel reach: cat paws extend ~24% of cat sprite width toward the rope column
     const offsetPct =
       ((catWpx * 0.24 + postWpx * 0.12) / Math.max(1, stageSize.width)) * 100;
@@ -1539,7 +1541,7 @@ export const RoomStage: React.FC<RoomStageProps> = ({
       scale: catScale,
       facingRight: standOnLeft,
     };
-  }, [getFloorPlacement, getFloorItemSizePx, stageSize.viewportW, stageSize.width]);
+  }, [getFloorPlacement, getFloorItemSizePx, stageSize.viewportW, stageSize.width, activeSizeScale]);
 
   const getSniffPotCatTarget = useCallback(() => {
     const standRight = livePotImgX <= 740;

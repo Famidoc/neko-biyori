@@ -43,7 +43,7 @@ export function getCatGrowthInfo(
       isRecallingKitten,
       label: '小奶貓',
       emoji: '🍼',
-      sizeScale: 0.78,
+      sizeScale: 0.66,
       meowPitchMult: 1.32,
       nextStageNote:
         naturalStage === 'kitten' ? '親密度達 Lv.3 長大成少年貓' : null,

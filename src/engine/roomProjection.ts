@@ -166,6 +166,14 @@ export function clampFloorBottomPctForStage(
   return Math.max(8, Math.min(maxFloorBottomPct, rawBottomPct));
 }
 
+export const ACTIVE_WINDOWSILL_SCALE = 0.72;
+export const COMPANION_WINDOWSILL_SCALE = 0.72;
+export const COMPANION_FLOOR_SCALE = 0.96;
+
+export function getCompanionBaseScale(surface: 'floor' | 'windowsill'): number {
+  return surface === 'windowsill' ? COMPANION_WINDOWSILL_SCALE : COMPANION_FLOOR_SCALE;
+}
+
 export function getCatWidthPx(viewportW: number, scale: number): number {
   return Math.max(195, Math.min(330, viewportW * 0.34)) * scale;
 }

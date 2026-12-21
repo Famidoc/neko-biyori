@@ -50,8 +50,10 @@ import {
 } from '../dailyGoals';
 import { generateOfflineDiary } from '../diary';
 import {
+  ACTIVE_WINDOWSILL_SCALE,
   clampFloorBottomPctForStage,
   getCatWidthPx,
+  getCompanionBaseScale,
   getWindowGlassProjection,
   getWindowsillSpritePlacement,
   isPointOnWindowsill,
@@ -648,7 +650,7 @@ describe('Neko Biyori Core Engine', () => {
     const g1 = getCatGrowthInfo(cat);
     expect(g1.naturalStage).toBe('kitten');
     expect(g1.isKittenAppearance).toBe(true);
-    expect(g1.sizeScale).toBe(0.78);
+    expect(g1.sizeScale).toBe(0.66);
     expect(g1.meowPitchMult).toBe(1.32);
     expect(getCatSpritePath('calico', 'idle', true)).toBe('./assets/cats/calico/kitten/idle.webp');
     expect(getCatAnchor('calico', true)).toBe(KITTEN_ANCHORS.calico);
@@ -678,6 +680,16 @@ describe('Neko Biyori Core Engine', () => {
     expect(g5.sizeScale).toBe(1.0);
     expect(g5.meowPitchMult).toBe(1.0);
     expect(recAdult.save.diary.filter((d) => d.tag === '成長紀念')).toHaveLength(2);
+
+    // Ensure higher growth stage always renders larger even when companion vs active on the same surface
+    expect(ACTIVE_WINDOWSILL_SCALE * g1.sizeScale).toBeLessThan(
+      getCompanionBaseScale('windowsill') * g3.sizeScale,
+    );
+    expect(ACTIVE_WINDOWSILL_SCALE * g3.sizeScale).toBeLessThan(
+      getCompanionBaseScale('windowsill') * g5.sizeScale,
+    );
+    expect(1.0 * g1.sizeScale).toBeLessThan(getCompanionBaseScale('floor') * g3.sizeScale);
+    expect(1.0 * g3.sizeScale).toBeLessThan(getCompanionBaseScale('floor') * g5.sizeScale);
 
     // Kitten recall toggle switches appearance without modifying XP
     const recalled = toggleCatKittenRecall(recAdult.save, cat.id, t0 + 3000);
