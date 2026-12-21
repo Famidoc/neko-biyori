@@ -18,12 +18,14 @@ const ADULT_LOCOMOTION_BREEDS = new Set<CatBreedId>([
   'calico',
   'tortoiseshell',
   'tuxedo',
+  'white',
 ]);
 const KITTEN_LOCOMOTION_BREEDS = new Set<CatBreedId>([
   'tabby',
   'orange',
   'calico',
   'tortoiseshell',
+  'tuxedo',
 ]);
 
 function buildAdultSheets(breed: CatBreedId): Record<CatLocomotionKind, LocomotionSheetSpec> {
