@@ -1253,41 +1253,31 @@ describe('Neko Biyori Core Engine', () => {
     );
   });
 
-  it('resolves tabby and orange (adult & kitten) locomotion sprite sheets, frame indices, and parabolic jump trajectories', () => {
-    expect(hasLocomotionSheets('tabby', false)).toBe(true);
-    expect(hasLocomotionSheets('tabby', true)).toBe(true);
-    expect(hasLocomotionSheets('orange', false)).toBe(true);
-    expect(hasLocomotionSheets('orange', true)).toBe(true);
-    expect(hasLocomotionSheets('calico', false)).toBe(false);
+  it('resolves completed breed locomotion sprite sheets, frame indices, and parabolic jump trajectories', () => {
+    const enabledAdults = ['tabby', 'orange', 'calico', 'tortoiseshell', 'tuxedo'] as const;
+    const enabledKittens = ['tabby', 'orange', 'calico', 'tortoiseshell'] as const;
+    const actions = ['walk', 'run', 'jump'] as const;
 
-    expect(getCatLocomotionSheet('orange', 'walk', false)?.src).toBe(
-      './assets/cats/orange/anim/walk.webp',
-    );
-    expect(getCatLocomotionSheet('orange', 'run', false)?.src).toBe(
-      './assets/cats/orange/anim/run.webp',
-    );
-    expect(getCatLocomotionSheet('orange', 'jump', false)?.src).toBe(
-      './assets/cats/orange/anim/jump.webp',
-    );
-    expect(getCatLocomotionSheet('orange', 'walk', true)?.src).toBe(
-      './assets/cats/orange/kitten/anim/walk.webp',
-    );
-    expect(getCatLocomotionSheet('orange', 'run', true)?.src).toBe(
-      './assets/cats/orange/kitten/anim/run.webp',
-    );
-    expect(getCatLocomotionSheet('orange', 'jump', true)?.src).toBe(
-      './assets/cats/orange/kitten/anim/jump.webp',
-    );
+    for (const breed of enabledAdults) {
+      expect(hasLocomotionSheets(breed, false)).toBe(true);
+      for (const action of actions) {
+        const spec = getCatLocomotionSheet(breed, action, false);
+        expect(spec?.src).toBe(`./assets/cats/${breed}/anim/${action}.webp`);
+        expect(spec?.frames).toBe(4);
+      }
+    }
+    for (const breed of enabledKittens) {
+      expect(hasLocomotionSheets(breed, true)).toBe(true);
+      for (const action of actions) {
+        const spec = getCatLocomotionSheet(breed, action, true);
+        expect(spec?.src).toBe(`./assets/cats/${breed}/kitten/anim/${action}.webp`);
+        expect(spec?.frames).toBe(4);
+      }
+    }
 
-    expect(getCatLocomotionSheet('tabby', 'walk', true)?.src).toBe(
-      './assets/cats/tabby/kitten/anim/walk.webp',
-    );
-    expect(getCatLocomotionSheet('tabby', 'run', true)?.src).toBe(
-      './assets/cats/tabby/kitten/anim/run.webp',
-    );
-    expect(getCatLocomotionSheet('tabby', 'jump', true)?.src).toBe(
-      './assets/cats/tabby/kitten/anim/jump.webp',
-    );
+    expect(hasLocomotionSheets('tuxedo', true)).toBe(false);
+    expect(hasLocomotionSheets('white', false)).toBe(false);
+    expect(hasLocomotionSheets('black', false)).toBe(false);
 
     const walkSpec = getCatLocomotionSheet('tabby', 'walk', false)!;
     const runSpec = getCatLocomotionSheet('tabby', 'run', false)!;
