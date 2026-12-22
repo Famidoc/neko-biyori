@@ -1,0 +1,1331 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>Neko Biyori Promo #2 — 2.5D Storybook Motion Graphics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --cream: #F7EFE5;
+      --paper: #FFFDF9;
+      --ink: #4A3728;
+      --ink-soft: #7B5F49;
+      --accent: #D97B34;
+      --accent-deep: #A95516;
+      --border: #E5D2BA;
+      --font-main: "Zen Maru Gothic", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--cream);
+      font-family: var(--font-main);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #stage {
+      position: relative;
+      overflow: hidden;
+      background: var(--cream);
+    }
+    .fmt-9x16 #stage { width: 1080px; height: 1920px; }
+    .fmt-16x9 #stage { width: 1920px; height: 1080px; }
+
+    /* Shared layers */
+    .scene {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      visibility: hidden;
+      overflow: hidden;
+      will-change: opacity, transform;
+    }
+
+    /* Full-bleed parallax room backdrop */
+    .room-bg {
+      position: absolute;
+      inset: -6%;
+      width: 112%;
+      height: 112%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      will-change: transform;
+    }
+
+    /* Soft paper grain / vignette */
+    .paper-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+      background: radial-gradient(ellipse 80% 78% at 50% 50%, transparent 56%, rgba(74, 55, 40, 0.16) 100%);
+    }
+
+    #fxCanvas {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 35;
+    }
+
+    .progress-bar {
+      position: absolute;
+      left: 0; bottom: 0; height: 5px; width: 0%;
+      background: linear-gradient(90deg, #F0AF6C, #D97B34);
+      z-index: 60;
+    }
+
+    /* Subtle drop shadow for illustrated cutouts */
+    .sprite {
+      display: block;
+      object-fit: contain;
+      filter: drop-shadow(0 20px 26px rgba(58, 38, 22, 0.28));
+      will-change: transform;
+    }
+
+    .bubble {
+      background: rgba(255, 253, 249, 0.94);
+      border: 2.5px solid #E5D2BA;
+      border-radius: 30px;
+      padding: 16px 30px;
+      font-weight: 700;
+      color: var(--ink);
+      box-shadow: 0 18px 38px -16px rgba(74, 55, 40, 0.30);
+      position: relative;
+      text-align: center;
+    }
+    .bubble::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -14px;
+      transform: translateX(-50%) rotate(45deg);
+      width: 24px;
+      height: 24px;
+      background: rgba(255, 253, 249, 0.94);
+      border-right: 2.5px solid #E5D2BA;
+      border-bottom: 2.5px solid #E5D2BA;
+    }
+
+    .pill-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 26px;
+      border-radius: 999px;
+      background: rgba(255, 253, 249, 0.92);
+      border: 2.5px solid #E6C7A0;
+      color: #A85416;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      box-shadow: 0 12px 28px -14px rgba(130, 74, 24, 0.35);
+    }
+
+    .pill-dark {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 30px;
+      border-radius: 999px;
+      background: rgba(58, 41, 29, 0.86);
+      border: 2px solid rgba(255, 232, 200, 0.45);
+      color: #FFFDF9;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 14px 32px -12px rgba(24, 15, 9, 0.48);
+    }
+
+    /* === M1: Morning Prologue === */
+    .m1-wash {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(255, 249, 236, 0.62) 0%, rgba(255, 244, 224, 0.25) 48%, rgba(74, 55, 40, 0.14) 100%);
+    }
+    .m1-title-wrap {
+      position: absolute;
+      left: 0; right: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      z-index: 12;
+      gap: 14px;
+    }
+    .fmt-9x16 .m1-title-wrap { top: 210px; padding: 0 60px; }
+    .fmt-16x9 .m1-title-wrap { top: 82px; padding: 0 120px; }
+
+    .m1-kicker {
+      font-weight: 700;
+      color: #6B4E37;
+      background: rgba(255, 253, 249, 0.82);
+      border: 2px solid #E8D5BC;
+      border-radius: 999px;
+      padding: 10px 28px;
+      backdrop-filter: blur(6px);
+    }
+    .fmt-9x16 .m1-kicker { font-size: 32px; }
+    .fmt-16x9 .m1-kicker { font-size: 27px; }
+
+    .m1-title {
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #3E2C1E;
+      text-shadow: 0 6px 26px rgba(255, 248, 232, 0.95), 0 2px 0 rgba(255, 253, 249, 0.9);
+      line-height: 1.08;
+    }
+    .fmt-9x16 .m1-title { font-size: 112px; }
+    .fmt-16x9 .m1-title { font-size: 106px; }
+
+    .m1-en {
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      color: #C46822;
+      text-shadow: 0 2px 14px rgba(255, 250, 238, 0.95);
+    }
+    .fmt-9x16 .m1-en { font-size: 46px; }
+    .fmt-16x9 .m1-en { font-size: 40px; }
+
+    .m1-sub {
+      font-weight: 700;
+      color: #5C4330;
+      text-shadow: 0 2px 12px rgba(255, 250, 238, 0.95);
+    }
+    .fmt-9x16 .m1-sub { font-size: 38px; }
+    .fmt-16x9 .m1-sub { font-size: 32px; }
+
+    .m1-cat-group {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 10;
+    }
+    .fmt-9x16 .m1-cat-group { bottom: 200px; }
+    .fmt-16x9 .m1-cat-group { bottom: 44px; }
+
+    /* === M2: Seven Breeds Showcase === */
+    #sceneM2 {
+      transition: none;
+    }
+    .m2-watermark {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: rgba(74, 55, 40, 0.065);
+      white-space: nowrap;
+      pointer-events: none;
+      text-transform: uppercase;
+      z-index: 1;
+    }
+    .fmt-9x16 .m2-watermark { top: 580px; font-size: 210px; }
+    .fmt-16x9 .m2-watermark { top: 180px; font-size: 280px; }
+
+    .m2-deco-ring {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 253, 249, 0.88) 0%, rgba(255, 253, 249, 0.25) 68%, transparent 72%);
+      z-index: 2;
+      pointer-events: none;
+    }
+    .fmt-9x16 .m2-deco-ring { width: 760px; height: 760px; left: 50%; top: 320px; transform: translateX(-50%); }
+    .fmt-16x9 .m2-deco-ring { width: 740px; height: 740px; left: 16%; top: 50%; transform: translateY(-50%); }
+
+    .m2-layout {
+      position: relative;
+      z-index: 10;
+      width: 100%; height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .fmt-9x16 .m2-layout {
+      flex-direction: column;
+      justify-content: center;
+      gap: 64px;
+      padding: 150px 64px 130px 64px;
+    }
+    .fmt-16x9 .m2-layout {
+      flex-direction: row;
+      justify-content: center;
+      gap: 96px;
+      padding: 80px 130px 110px 130px;
+    }
+
+    .m2-head {
+      position: absolute;
+      left: 0; right: 0;
+      display: flex; justify-content: center;
+      z-index: 12;
+    }
+    .fmt-9x16 .m2-head { top: 86px; }
+    .fmt-16x9 .m2-head { top: 44px; }
+    .m2-head .pill-badge { font-size: 28px; }
+
+    .m2-cat-stage {
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .fmt-9x16 .m2-cat-stage { width: 720px; height: 680px; margin-top: 0; }
+    .fmt-16x9 .m2-cat-stage { width: 640px; height: 640px; }
+
+    .m2-cat-img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      position: relative;
+      z-index: 3;
+    }
+
+    .m2-info {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .fmt-9x16 .m2-info { align-items: center; text-align: center; max-width: 900px; }
+    .fmt-16x9 .m2-info { align-items: flex-start; text-align: left; max-width: 780px; }
+
+    .m2-breed-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 26px;
+      border-radius: 999px;
+      color: #FFFDF9;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      box-shadow: 0 12px 26px -12px rgba(74, 55, 40, 0.36);
+    }
+    .fmt-9x16 .m2-breed-tag { font-size: 32px; }
+    .fmt-16x9 .m2-breed-tag { font-size: 28px; }
+
+    .m2-name-row {
+      display: flex;
+      align-items: baseline;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .fmt-9x16 .m2-name-row { justify-content: center; }
+
+    .m2-name {
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: #3E2C1E;
+      line-height: 1.1;
+    }
+    .fmt-9x16 .m2-name { font-size: 88px; }
+    .fmt-16x9 .m2-name { font-size: 92px; }
+
+    .m2-en {
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--ink-soft);
+    }
+    .fmt-9x16 .m2-en { font-size: 38px; }
+    .fmt-16x9 .m2-en { font-size: 36px; }
+
+    .m2-quote {
+      background: rgba(255, 253, 249, 0.94);
+      border: 3px solid #E5D2BA;
+      border-radius: 32px;
+      padding: 24px 36px;
+      font-weight: 700;
+      line-height: 1.45;
+      color: #4A3728;
+      box-shadow: 0 20px 44px -18px rgba(74, 55, 40, 0.25);
+    }
+    .fmt-9x16 .m2-quote { font-size: 38px; max-width: 880px; }
+    .fmt-16x9 .m2-quote { font-size: 36px; max-width: 720px; }
+
+    .m2-dots {
+      position: absolute;
+      left: 50%; transform: translateX(-50%);
+      display: flex; gap: 16px;
+      z-index: 14;
+    }
+    .fmt-9x16 .m2-dots { bottom: 66px; }
+    .fmt-16x9 .m2-dots { bottom: 48px; }
+    .m2-dot {
+      width: 18px; height: 18px; border-radius: 999px;
+      background: rgba(74, 55, 40, 0.20);
+      transition: none;
+    }
+    .m2-dot.active {
+      width: 54px;
+      background: var(--accent);
+    }
+
+    /* === M3: Growth Timeline (Kitten -> Adult) === */
+    .m3-wash {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(255, 248, 236, 0.80) 0%, rgba(247, 239, 229, 0.72) 55%, rgba(247, 239, 229, 0.88) 100%);
+      backdrop-filter: blur(8px);
+    }
+    .m3-wrap {
+      position: relative; z-index: 10;
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: space-between;
+    }
+    .fmt-9x16 .m3-wrap { padding: 92px 54px 90px 54px; }
+    .fmt-16x9 .m3-wrap { padding: 54px 96px 56px 96px; }
+
+    .m3-head {
+      display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px;
+    }
+    .fmt-9x16 .m3-head .pill-badge { font-size: 28px; }
+    .fmt-16x9 .m3-head .pill-badge { font-size: 25px; }
+    .m3-title { font-weight: 900; line-height: 1.2; color: #3E2C1E; }
+    .fmt-9x16 .m3-title { font-size: 62px; }
+    .fmt-16x9 .m3-title { font-size: 56px; }
+    .m3-sub { font-weight: 700; color: var(--ink-soft); }
+    .fmt-9x16 .m3-sub { font-size: 32px; }
+    .fmt-16x9 .m3-sub { font-size: 28px; }
+
+    .m3-compare {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+    .fmt-9x16 .m3-compare { flex-direction: column; gap: 36px; }
+    .fmt-16x9 .m3-compare { flex-direction: row; gap: 46px; }
+
+    .m3-group {
+      background: rgba(255, 253, 249, 0.90);
+      border: 3px solid #E5D2BA;
+      border-radius: 42px;
+      display: flex; flex-direction: column; align-items: center;
+      box-shadow: 0 28px 60px -22px rgba(74, 55, 40, 0.24);
+    }
+    .fmt-9x16 .m3-group { padding: 34px 36px 28px 36px; gap: 20px; width: 920px; }
+    .fmt-16x9 .m3-group { padding: 32px 34px 28px 34px; gap: 20px; width: 690px; }
+
+    .m3-trio {
+      display: flex; align-items: flex-end; justify-content: center;
+    }
+    .fmt-9x16 .m3-trio { gap: 16px; height: 270px; }
+    .fmt-16x9 .m3-trio { gap: 8px; height: 310px; }
+
+    .m3-trio img { height: 100%; width: auto; max-width: 245px; }
+    .m3-trio.kittens img { height: 80%; }
+
+    .m3-group-label {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 10px 28px; border-radius: 999px; font-weight: 900;
+    }
+    .fmt-9x16 .m3-group-label { font-size: 32px; }
+    .fmt-16x9 .m3-group-label { font-size: 28px; }
+    .m3-label-k { background: #FFF2DC; color: #A85A18; border: 2px solid #E8C99B; }
+    .m3-label-a { background: linear-gradient(135deg, #E28840, #CC6A24); color: #FFFDF9; }
+
+    /* Center stardust timeline bar */
+    .m3-axis {
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+      flex-shrink: 0;
+    }
+    .fmt-9x16 .m3-axis { width: 780px; }
+    .fmt-16x9 .m3-axis { width: 250px; }
+
+    .m3-track {
+      position: relative;
+      height: 12px;
+      width: 100%;
+      border-radius: 999px;
+      background: #E7D6C2;
+      overflow: hidden;
+    }
+    .m3-fill {
+      height: 100%; width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #F5B869, #D97B34);
+    }
+    .m3-steps {
+      display: flex; width: 100%; justify-content: space-between;
+    }
+    .fmt-16x9 .m3-steps { flex-direction: column; gap: 12px; align-items: center; }
+    .m3-step {
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(255, 253, 249, 0.92);
+      border: 2px solid #E5D2BA;
+      font-weight: 700;
+      color: #8A705C;
+      white-space: nowrap;
+    }
+    .fmt-9x16 .m3-step { font-size: 24px; }
+    .fmt-16x9 .m3-step { font-size: 22px; }
+    .m3-step.lit {
+      background: #D97B34;
+      border-color: #BE601C;
+      color: #FFFDF9;
+      box-shadow: 0 8px 20px -8px rgba(217, 123, 52, 0.5);
+    }
+
+    .m3-foot {
+      display: flex; flex-wrap: wrap; gap: 16px; justify-content: center;
+    }
+    .m3-chip {
+      padding: 12px 26px; border-radius: 999px;
+      background: rgba(255, 253, 249, 0.94); border: 2px solid #E5D2BA;
+      font-weight: 700; color: #5C4433;
+      box-shadow: 0 10px 24px -12px rgba(74, 55, 40, 0.2);
+    }
+    .fmt-9x16 .m3-chip { font-size: 28px; }
+    .fmt-16x9 .m3-chip { font-size: 25px; }
+
+    /* === M4: Four Scenic Rooms === */
+    .m4-shot {
+      position: absolute; inset: 0;
+      opacity: 0;
+      overflow: hidden;
+    }
+    .m4-top-bar {
+      position: absolute; left: 0; right: 0;
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+      z-index: 25;
+      text-align: center;
+    }
+    .fmt-9x16 .m4-top-bar { top: 96px; padding: 0 48px; }
+    .fmt-16x9 .m4-top-bar { top: 52px; padding: 0 80px; flex-direction: row; justify-content: space-between; }
+
+    .m4-caption {
+      font-weight: 900;
+      color: #FFFDF9;
+      background: rgba(58, 41, 29, 0.72);
+      border: 2px solid rgba(255, 232, 200, 0.42);
+      padding: 12px 28px;
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+    .fmt-9x16 .m4-caption { font-size: 30px; }
+    .fmt-16x9 .m4-caption { font-size: 26px; }
+    .fmt-9x16 .m4-top-bar .pill-dark { font-size: 34px; }
+    .fmt-16x9 .m4-top-bar .pill-dark { font-size: 32px; }
+
+    /* Glowing eyes highlight for black cat at night */
+    .night-glow {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 224, 102, 0.52) 0%, rgba(255, 210, 80, 0.14) 45%, transparent 72%);
+      pointer-events: none;
+      z-index: 9;
+    }
+
+    /* === M5: Polaroid Scrapbook === */
+    .m5-bg {
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(circle at 20% 20%, #FFF9F0 0%, #F5EBDD 55%, #EBD9C2 100%);
+    }
+    .m5-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(180, 140, 100, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(180, 140, 100, 0.08) 1px, transparent 1px);
+      background-size: 46px 46px;
+    }
+    .m5-head {
+      position: absolute; left: 0; right: 0; z-index: 15;
+      display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px;
+    }
+    .fmt-9x16 .m5-head { top: 88px; padding: 0 54px; }
+    .fmt-16x9 .m5-head { top: 46px; padding: 0 100px; }
+    .fmt-9x16 .m5-head .pill-badge { font-size: 28px; }
+    .fmt-16x9 .m5-head .pill-badge { font-size: 25px; }
+    .m5-title { font-weight: 900; color: #3E2C1E; line-height: 1.2; }
+    .fmt-9x16 .m5-title { font-size: 62px; }
+    .fmt-16x9 .m5-title { font-size: 56px; }
+    .m5-sub { font-weight: 700; color: var(--ink-soft); }
+    .fmt-9x16 .m5-sub { font-size: 31px; }
+    .fmt-16x9 .m5-sub { font-size: 28px; }
+
+    .polaroid {
+      position: absolute;
+      background: #FFFDF9;
+      border-radius: 16px;
+      padding: 18px 18px 46px 18px;
+      box-shadow:
+        0 30px 60px -20px rgba(74, 55, 40, 0.34),
+        0 0 0 2px #EADBC8;
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+      z-index: 10;
+      will-change: transform, opacity;
+    }
+    .polaroid-photo {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3.4;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #EDE0CE;
+    }
+    .polaroid-photo .pr-bg {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    }
+    .polaroid-photo .pr-cat {
+      position: absolute; left: 50%; bottom: -4%; transform: translateX(-50%);
+      height: 82%; width: auto;
+      filter: drop-shadow(0 8px 12px rgba(45, 28, 14, 0.32));
+    }
+    .polaroid-cap {
+      font-weight: 900;
+      color: #4A3728;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .polaroid-tape {
+      position: absolute;
+      top: -16px; left: 50%; transform: translateX(-50%) rotate(-3deg);
+      width: 112px; height: 30px;
+      background: rgba(242, 206, 152, 0.72);
+      border-radius: 4px;
+      box-shadow: 0 2px 6px rgba(74, 55, 40, 0.12);
+    }
+
+    .fmt-9x16 .polaroid { width: 416px; }
+    .fmt-9x16 .polaroid-cap { font-size: 27px; }
+    .fmt-16x9 .polaroid { width: 390px; }
+    .fmt-16x9 .polaroid-cap { font-size: 25px; }
+
+    .m5-gifts {
+      position: absolute; left: 0; right: 0; z-index: 20;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 16px;
+    }
+    .fmt-9x16 .m5-gifts { bottom: 92px; padding: 0 40px; }
+    .fmt-16x9 .m5-gifts { bottom: 52px; padding: 0 80px; }
+    .gift-pill {
+      padding: 12px 26px; border-radius: 999px;
+      background: rgba(255, 253, 249, 0.96);
+      border: 2.5px solid #E5D2BA;
+      font-weight: 900; color: #5C4433;
+      box-shadow: 0 12px 26px -14px rgba(74, 55, 40, 0.25);
+    }
+    .fmt-9x16 .gift-pill { font-size: 28px; }
+    .fmt-16x9 .gift-pill { font-size: 26px; }
+
+    /* === M6: Storybook End Card CTA === */
+    .m6-wash {
+      position: absolute; inset: 0;
+      background: linear-gradient(160deg, rgba(255, 249, 238, 0.80) 0%, rgba(247, 239, 229, 0.72) 55%, rgba(235, 214, 188, 0.78) 100%);
+      backdrop-filter: blur(12px);
+    }
+    .m6-stage {
+      position: relative; z-index: 10;
+      width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .end-card {
+      position: relative;
+      background: rgba(255, 253, 249, 0.96);
+      border: 4px solid #E5D1B8;
+      border-radius: 50px;
+      box-shadow: 0 42px 98px -26px rgba(74, 55, 40, 0.36);
+      display: flex; align-items: center;
+      z-index: 12;
+    }
+    .app-icon {
+      border-radius: 26%;
+      box-shadow: 0 22px 44px -16px rgba(74, 55, 40, 0.36), 0 0 0 6px #FFFDF9;
+      display: block;
+    }
+    .qr-box {
+      background: #FFFFFF;
+      border: 3px solid #EADBC8;
+      border-radius: 30px;
+      padding: 18px;
+      box-shadow: 0 18px 40px -16px rgba(74, 55, 40, 0.24);
+    }
+    .qr-box img { display: block; border-radius: 14px; }
+    .url-pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: linear-gradient(135deg, #4A3728 0%, #5F4533 100%);
+      color: #FFFDF9;
+      border-radius: 999px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      box-shadow: 0 14px 30px -12px rgba(74, 55, 40, 0.45);
+    }
+
+    .fmt-9x16 .end-card {
+      width: 936px; flex-direction: column; text-align: center;
+      padding: 58px 50px 52px 50px; gap: 20px; margin-top: -120px;
+    }
+    .fmt-9x16 .end-card .app-icon { width: 138px; height: 138px; }
+    .fmt-9x16 .end-title { font-size: 66px; font-weight: 900; letter-spacing: 0.04em; }
+    .fmt-9x16 .end-en { font-size: 30px; font-weight: 700; color: var(--accent); letter-spacing: 0.16em; margin-top: -10px; }
+    .fmt-9x16 .end-slogan { font-size: 37px; font-weight: 900; color: var(--ink); line-height: 1.38; }
+    .fmt-9x16 .end-slogan-sub { font-size: 29px; font-weight: 700; color: var(--ink-soft); margin-top: -10px; }
+    .fmt-9x16 .qr-box img { width: 380px; height: 380px; }
+    .fmt-9x16 .url-pill { font-size: 30px; padding: 17px 34px; }
+    .fmt-9x16 .end-meta { font-size: 25px; font-weight: 700; color: var(--ink-soft); }
+    .fmt-9x16 .end-credit { font-size: 22px; font-weight: 500; color: #9A816C; }
+
+    .fmt-16x9 .end-card {
+      width: 1500px; flex-direction: row; text-align: left; justify-content: space-between;
+      padding: 58px 72px; gap: 60px; margin-top: -64px;
+    }
+    .fmt-16x9 .end-left { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; flex: 1; }
+    .fmt-16x9 .end-brand { display: flex; align-items: center; gap: 26px; }
+    .fmt-16x9 .end-brand .app-icon { width: 126px; height: 126px; }
+    .fmt-16x9 .end-title { font-size: 62px; font-weight: 900; line-height: 1.12; }
+    .fmt-16x9 .end-en { font-size: 29px; font-weight: 700; color: var(--accent); letter-spacing: 0.16em; }
+    .fmt-16x9 .end-slogan { font-size: 39px; font-weight: 900; line-height: 1.38; margin-top: 6px; }
+    .fmt-16x9 .end-slogan-sub { font-size: 29px; font-weight: 700; color: var(--ink-soft); }
+    .fmt-16x9 .url-pill { font-size: 29px; padding: 17px 34px; margin-top: 6px; }
+    .fmt-16x9 .end-meta { font-size: 24px; font-weight: 700; color: var(--ink-soft); }
+    .fmt-16x9 .end-credit { font-size: 20px; font-weight: 500; color: #9A816C; }
+    .fmt-16x9 .end-right { display: flex; flex-direction: column; align-items: center; gap: 14px; flex-shrink: 0; }
+    .fmt-16x9 .qr-box img { width: 376px; height: 376px; }
+    .fmt-16x9 .qr-hint { font-size: 26px; font-weight: 900; color: var(--accent-deep); }
+
+    /* Peeking trio cats on M6 */
+    .m6-cats {
+      position: absolute; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: flex-end; justify-content: center;
+      z-index: 16; pointer-events: none;
+    }
+    .fmt-9x16 .m6-cats { bottom: 36px; gap: 8px; }
+    .fmt-16x9 .m6-cats { bottom: 12px; gap: 28px; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="sceneM1" class="scene"></div>
+    <div id="sceneM2" class="scene"></div>
+    <div id="sceneM3" class="scene"></div>
+    <div id="sceneM4" class="scene"></div>
+    <div id="sceneM5" class="scene"></div>
+    <div id="sceneM6" class="scene"></div>
+
+    <canvas id="fxCanvas"></canvas>
+    <div class="paper-vignette"></div>
+    <div id="progressBar" class="progress-bar"></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const FORMAT = params.get('format') === '16x9' ? '16x9' : '9x16';
+    const IS_WIDE = FORMAT === '16x9';
+    document.body.classList.add(IS_WIDE ? 'fmt-16x9' : 'fmt-9x16');
+
+    const W = IS_WIDE ? 1920 : 1080;
+    const H = IS_WIDE ? 1080 : 1920;
+    const TOTAL_DUR = 54.0;
+
+    const fxCanvas = document.getElementById('fxCanvas');
+    fxCanvas.width = W;
+    fxCanvas.height = H;
+    const ctx = fxCanvas.getContext('2d');
+
+    const SCENES = [
+      { id: 'sceneM1', start: 0.0,  end: 5.5  },
+      { id: 'sceneM2', start: 5.5,  end: 17.5 },
+      { id: 'sceneM3', start: 17.5, end: 25.0 },
+      { id: 'sceneM4', start: 25.0, end: 36.0 },
+      { id: 'sceneM5', start: 36.0, end: 45.5 },
+      { id: 'sceneM6', start: 45.5, end: 54.0 },
+    ];
+
+    const BREEDS_M2 = [
+      { id: 'tabby', name: '虎斑貓', en: 'Tabby', tag: '親人小太陽', bg: '#EFE3D3', accent: '#9D6B43', img: '/dist/assets/cats/tabby/happy.webp', quote: '「呼嚕音量開到最大了，有沒有聽見呀？」' },
+      { id: 'orange', name: '橘貓', en: 'Orange Tabby', tag: '貪吃大橘', bg: '#FCEAD9', accent: '#D97B34', img: '/dist/assets/cats/orange/eating.webp', quote: '「圓滾滾不是胖，是裝滿了幸福和罐罐！」' },
+      { id: 'calico', name: '三花貓', en: 'Calico', tag: '傲嬌小公主', bg: '#F9EAE1', accent: '#C56E52', img: '/dist/assets/cats/calico/idle.webp', quote: '「⋯⋯我只是剛好坐這裡，才不是在等你。」' },
+      { id: 'tortoiseshell', name: '玳瑁貓', en: 'Tortoiseshell', tag: '古靈精怪', bg: '#F0E5DA', accent: '#7B543C', img: '/dist/assets/cats/tortoiseshell/playful.webp', quote: '「每隻玳瑁的花紋都是世界唯一！」' },
+      { id: 'tuxedo', name: '賓士貓', en: 'Tuxedo', tag: '精力二哈系', bg: '#E8EEF2', accent: '#3B4856', img: '/dist/assets/cats/tuxedo/playful.webp', quote: '「穿好燕尾服，隨時準備追逗貓棒！」' },
+      { id: 'white', name: '純白貓', en: 'White', tag: '優雅曬太陽派', bg: '#F1F5FB', accent: '#6D88A8', img: '/dist/assets/cats/white/idle.webp', quote: '「像一朵停在木地板上的雲陪著你。」' },
+      { id: 'black', name: '純黑貓', en: 'Black', tag: '神秘夜行俠', bg: '#E7E4EF', accent: '#4B4466', img: '/dist/assets/cats/black/idle.webp', quote: '「我的金色大眼睛，就是你的小夜燈。」' },
+    ];
+
+    const M4_ROOMS = [
+      { label: '☀️ 清晨・暖木和風窗邊', caption: '同步真實時間光影，把四季放進窗邊', bg: '/dist/assets/rooms/morning.webp', cat1: '/dist/assets/cats/tabby/idle.webp', cat2: '/dist/assets/cats/white/idle.webp', item: '/dist/assets/items/succulent-pot.webp', fx: 'sun' },
+      { label: '🌧️ 細雨・台灣花磚老宅', caption: '聽著窗外細雨輕落，靜靜陪你發呆', bg: '/dist/assets/rooms/taiwan-retro/afternoon.webp', cat1: '/dist/assets/cats/calico/idle.webp', cat2: '/dist/assets/cats/orange/kitten/idle.webp', item: '/dist/assets/items/cardboard-box.webp', fx: 'rain' },
+      { label: '🌸 落櫻・午後貓咪咖啡廳', caption: '暖紅磚與夕照裡，接住一片粉櫻花瓣', bg: '/dist/assets/rooms/cat-cafe/evening.webp', cat1: '/dist/assets/cats/tuxedo/happy.webp', cat2: '/dist/assets/cats/tortoiseshell/playful.webp', item: '/dist/assets/items/scratch-post.webp', fx: 'sakura' },
+      { label: '✨ 流螢・森林玻璃陽光房', caption: '深夜關上小燈，黑貓金眼就是你的夜燈', bg: '/dist/assets/rooms/sunlit-conservatory/night.webp', cat1: '/dist/assets/cats/black/idle.webp', cat2: '/dist/assets/cats/tabby/sleeping.webp', item: '/dist/assets/items/yarn-basket.webp', fx: 'fireflies' },
+    ];
+
+    const POLAROIDS = [
+      { bg: '/dist/assets/rooms/afternoon.webp', cat: '/dist/assets/cats/orange/eating.webp', cap: '午後窗邊的橘色麻糬', rot: -6 },
+      { bg: '/dist/assets/rooms/taiwan-retro/afternoon.webp', cat: '/dist/assets/cats/calico/idle.webp', cap: '花磚老宅聽雨聲', rot: 5 },
+      { bg: '/dist/assets/rooms/cat-cafe/evening.webp', cat: '/dist/assets/cats/tuxedo/happy.webp', cap: '咖啡廳落櫻時光', rot: -4 },
+      { bg: '/dist/assets/rooms/sunlit-conservatory/night.webp', cat: '/dist/assets/cats/black/idle.webp', cap: '深夜流螢與小夜燈', rot: 6 },
+    ];
+
+    function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+    function easeOutCubic(x) { return 1 - Math.pow(1 - clamp01(x), 3); }
+    function easeOutBack(x) {
+      const c = clamp01(x), c1 = 1.70158, c3 = c1 + 1;
+      return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+    }
+
+    function buildDOM() {
+      // M1 Morning Prologue
+      const m1 = document.getElementById('sceneM1');
+      m1.innerHTML = `
+        <img id="m1Bg" class="room-bg" src="/dist/assets/rooms/morning.webp" alt="" />
+        <div class="m1-wash"></div>
+        <img id="m1Pot" class="sprite" src="/dist/assets/items/succulent-pot.webp" alt=""
+             style="position:absolute; ${IS_WIDE ? 'left:165px;bottom:292px;width:170px;' : 'left:62px;bottom:658px;width:178px;'} z-index:8;" />
+        <img id="m1Yarn" class="sprite" src="/dist/assets/items/yarn-basket.webp" alt=""
+             style="position:absolute; ${IS_WIDE ? 'right:130px;bottom:110px;width:230px;' : 'right:54px;bottom:230px;width:220px;'} z-index:8;" />
+        <div class="m1-title-wrap" id="m1TitleWrap">
+          <span class="m1-kicker">忙碌的日子裡，總有一扇窗為你亮著</span>
+          <h1 class="m1-title">寵貓的日子</h1>
+          <div class="m1-en">Neko Biyori</div>
+          <p class="m1-sub">日系繪本風・零壓力療癒養貓小屋</p>
+        </div>
+        <div class="m1-cat-group" id="m1CatGroup">
+          <div id="m1Bubble" class="bubble" style="font-size:${IS_WIDE ? '28px' : '34px'}; margin-bottom:24px; max-width:${IS_WIDE ? '560px' : '740px'};">
+            「喵～今天也要一起在窗邊發呆嗎？」
+          </div>
+          <div style="position:relative; display:flex; align-items:flex-end; justify-content:center;">
+            <img class="sprite" src="/dist/assets/items/plush-cushion.webp" alt=""
+                 style="width:${IS_WIDE ? '430px' : '500px'}; position:relative; z-index:1;" />
+            <img id="m1Cat" class="sprite" src="/dist/assets/cats/orange/kitten/idle.webp" alt=""
+                 style="position:absolute; bottom:${IS_WIDE ? '58px' : '70px'}; width:${IS_WIDE ? '300px' : '360px'}; z-index:2; transform-origin:50% 90%;" />
+          </div>
+        </div>
+      `;
+
+      // M2 Seven Breeds
+      const m2 = document.getElementById('sceneM2');
+      m2.innerHTML = `
+        <div id="m2Watermark" class="m2-watermark">TABBY</div>
+        <div class="m2-deco-ring"></div>
+        <div class="m2-head"><span class="pill-badge">🐾 七大米克斯・遇見命定花色</span></div>
+        <div class="m2-layout" id="m2Layout">
+          <div class="m2-cat-stage">
+            <img id="m2Cat" class="sprite m2-cat-img" src="${BREEDS_M2[0].img}" alt="" style="transform-origin:50% 92%;" />
+          </div>
+          <div class="m2-info" id="m2Info">
+            <span id="m2Tag" class="m2-breed-tag"></span>
+            <div class="m2-name-row">
+              <h2 id="m2Name" class="m2-name"></h2>
+              <span id="m2En" class="m2-en"></span>
+            </div>
+            <div id="m2Quote" class="m2-quote"></div>
+          </div>
+        </div>
+        <div class="m2-dots" id="m2Dots">
+          ${BREEDS_M2.map((_, i) => `<span class="m2-dot" id="m2Dot${i}"></span>`).join('')}
+        </div>
+      `;
+
+      // M3 Growth Timeline
+      const m3 = document.getElementById('sceneM3');
+      m3.innerHTML = `
+        <img id="m3Bg" class="room-bg" src="/dist/assets/rooms/afternoon.webp" alt="" />
+        <div class="m3-wash"></div>
+        <div class="m3-wrap">
+          <div class="m3-head">
+            <span class="pill-badge">✨ 陪伴成長時光</span>
+            <h2 class="m3-title">從掌心小奶貓，長成靈魂伴侶</h2>
+            <p class="m3-sub">零壓力溫柔陪伴・絕不生病也不死亡</p>
+          </div>
+          <div class="m3-compare">
+            <div class="m3-group" id="m3Kittens">
+              <div class="m3-trio kittens">
+                <img class="sprite" src="/dist/assets/cats/orange/kitten/idle.webp" alt="" />
+                <img class="sprite" src="/dist/assets/cats/calico/kitten/playful.webp" alt="" />
+                <img class="sprite" src="/dist/assets/cats/tabby/kitten/happy.webp" alt="" />
+              </div>
+              <span class="m3-group-label m3-label-k">🍼 軟萌小奶貓</span>
+            </div>
+
+            <div class="m3-axis">
+              <div class="m3-track"><div id="m3Fill" class="m3-fill"></div></div>
+              <div class="m3-steps">
+                <span class="m3-step" id="m3Step1">Lv.1 初來乍到</span>
+                <span class="m3-step" id="m3Step2">Lv.3 敞開心扉</span>
+                <span class="m3-step" id="m3Step3">Lv.5 靈魂伴侶</span>
+              </div>
+            </div>
+
+            <div class="m3-group" id="m3Adults">
+              <div class="m3-trio adults">
+                <img class="sprite" src="/dist/assets/cats/orange/happy.webp" alt="" />
+                <img class="sprite" src="/dist/assets/cats/calico/happy.webp" alt="" />
+                <img class="sprite" src="/dist/assets/cats/tabby/happy.webp" alt="" />
+              </div>
+              <span class="m3-group-label m3-label-a">💖 親密靈魂伴侶</span>
+            </div>
+          </div>
+          <div class="m3-foot">
+            <span class="m3-chip">🐾 親密度 Lv.3 解鎖翻肚信任</span>
+            <span class="m3-chip">🍼 隨時可切換「回憶幼貓」外觀</span>
+          </div>
+        </div>
+      `;
+
+      // M4 Four Scenic Rooms
+      const m4 = document.getElementById('sceneM4');
+      m4.innerHTML = M4_ROOMS.map((r, i) => `
+        <div class="m4-shot" id="m4Shot${i}">
+          <img id="m4Bg${i}" class="room-bg" src="${r.bg}" alt="" />
+          <img id="m4Item${i}" class="sprite" src="${r.item}" alt=""
+               style="position:absolute; ${IS_WIDE
+                 ? (i === 0 ? 'left:160px;bottom:340px;width:180px;' : 'left:150px;bottom:105px;width:235px;')
+                 : (i === 0 ? 'left:62px;bottom:620px;width:170px;' : 'left:54px;bottom:230px;width:220px;')} z-index:7;" />
+          <img id="m4CatA${i}" class="sprite" src="${r.cat1}" alt=""
+               style="position:absolute; ${IS_WIDE ? 'left:36%;bottom:66px;height:420px;' : 'left:14%;bottom:240px;height:430px;'} z-index:10; transform-origin:50% 92%;" />
+          <img id="m4CatB${i}" class="sprite" src="${r.cat2}" alt=""
+               style="position:absolute; ${IS_WIDE ? 'right:22%;bottom:74px;height:360px;' : 'right:8%;bottom:290px;height:350px;'} z-index:9; transform-origin:50% 92%;" />
+        </div>
+      `).join('') + `
+        <div class="m4-top-bar">
+          <span id="m4Label" class="pill-dark">${M4_ROOMS[0].label}</span>
+          <span id="m4Cap" class="m4-caption">${M4_ROOMS[0].caption}</span>
+        </div>
+      `;
+
+      // M5 Polaroid Scrapbook
+      const m5 = document.getElementById('sceneM5');
+      const pPos9 = [
+        { left: '84px', top: '390px' },
+        { left: '576px', top: '440px' },
+        { left: '96px', top: '995px' },
+        { left: '568px', top: '1045px' },
+      ];
+      const pPos16 = [
+        { left: '92px', top: '295px' },
+        { left: '528px', top: '350px' },
+        { left: '974px', top: '285px' },
+        { left: '1414px', top: '345px' },
+      ];
+      m5.innerHTML = `
+        <div class="m5-bg"></div>
+        <div class="m5-grid"></div>
+        <div class="m5-head">
+          <span class="pill-badge">📷 實景拍立得 × 生活手札 × 貓友串門子</span>
+          <h2 class="m5-title">定格每個發呆的午後</h2>
+          <p class="m5-sub">收下貓咪秘密回禮，也帶牠去親友家作客</p>
+        </div>
+        ${POLAROIDS.map((p, i) => {
+          const pos = IS_WIDE ? pPos16[i] : pPos9[i];
+          return `
+            <div class="polaroid" id="pol${i}" style="left:${pos.left}; top:${pos.top};">
+              <div class="polaroid-tape"></div>
+              <div class="polaroid-photo">
+                <img class="pr-bg" src="${p.bg}" alt="" />
+                <img class="pr-cat" src="${p.cat}" alt="" />
+              </div>
+              <div class="polaroid-cap">${p.cap}</div>
+            </div>`;
+        }).join('')}
+        <div class="m5-gifts" id="m5Gifts">
+          <span class="gift-pill">🍀 四葉幸運草</span>
+          <span class="gift-pill">🔔 舊銅小鈴鐺</span>
+          <span class="gift-pill">🐾 貓友串門子祝福</span>
+        </div>
+      `;
+
+      // M6 Storybook End Card CTA
+      const m6 = document.getElementById('sceneM6');
+      const cardInner = !IS_WIDE ? `
+        <img class="app-icon" src="/dist/icons/icon-512.png" alt="icon" />
+        <h1 class="end-title">寵貓的日子</h1>
+        <div class="end-en">Neko Biyori</div>
+        <p class="end-slogan">不用下載，打開瀏覽器就能養貓</p>
+        <p class="end-slogan-sub">今天，也來窗邊摸摸貓咪吧 🐾</p>
+        <div class="qr-box"><img src="/tmp/qr-official.png" alt="QR Code" /></div>
+        <div class="url-pill">🔗 https://famidoc.github.io/neko-biyori/</div>
+        <p class="end-meta">電腦手機即時同步・離線也能療癒相伴</p>
+        <p class="end-credit">@2026 by Famidoc Chang &amp; Antigravity</p>
+      ` : `
+        <div class="end-left">
+          <div class="end-brand">
+            <img class="app-icon" src="/dist/icons/icon-512.png" alt="icon" />
+            <div>
+              <h1 class="end-title">寵貓的日子</h1>
+              <div class="end-en">Neko Biyori</div>
+            </div>
+          </div>
+          <p class="end-slogan">不用下載，打開瀏覽器就能養貓</p>
+          <p class="end-slogan-sub">今天，也來窗邊摸摸貓咪吧 🐾</p>
+          <div class="url-pill">🔗 https://famidoc.github.io/neko-biyori/</div>
+          <p class="end-meta">電腦手機即時同步・離線也能療癒相伴</p>
+          <p class="end-credit">@2026 by Famidoc Chang &amp; Antigravity</p>
+        </div>
+        <div class="end-right">
+          <div class="qr-box"><img src="/tmp/qr-official.png" alt="QR Code" /></div>
+          <span class="qr-hint">📱 手機掃碼立即開啟</span>
+        </div>
+      `;
+
+      m6.innerHTML = `
+        <img class="room-bg" src="/dist/assets/rooms/afternoon.webp" alt="" />
+        <div class="m6-wash"></div>
+        <div class="m6-stage">
+          <div class="end-card" id="m6Card">${cardInner}</div>
+        </div>
+        <div class="m6-cats" id="m6Cats">
+          <img class="sprite" src="/dist/assets/cats/calico/idle.webp" alt="" style="height:${IS_WIDE ? '195px' : '255px'};" />
+          <img class="sprite" src="/dist/assets/cats/orange/happy.webp" alt="" style="height:${IS_WIDE ? '220px' : '295px'};" />
+          <img class="sprite" src="/dist/assets/cats/tabby/kitten/happy.webp" alt="" style="height:${IS_WIDE ? '175px' : '225px'};" />
+        </div>
+      `;
+    }
+
+    buildDOM();
+
+    // === Deterministic Weather & Light Canvas FX ===
+    function seedRand(n) {
+      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
+
+    function drawSunDust(t, alpha) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      // Diagonal warm sunlight shafts
+      const rayGrad = ctx.createLinearGradient(0, 0, W * 0.72, H * 0.85);
+      rayGrad.addColorStop(0, `rgba(255, 244, 206, ${(0.28 * alpha).toFixed(3)})`);
+      rayGrad.addColorStop(0.55, `rgba(255, 232, 178, ${(0.12 * alpha).toFixed(3)})`);
+      rayGrad.addColorStop(1, 'rgba(255, 232, 178, 0)');
+      ctx.fillStyle = rayGrad;
+      for (let i = 0; i < 3; i++) {
+        const shift = Math.sin(t * 0.35 + i) * 35;
+        ctx.beginPath();
+        ctx.moveTo(W * (0.08 + i * 0.22) + shift, 0);
+        ctx.lineTo(W * (0.24 + i * 0.22) + shift, 0);
+        ctx.lineTo(W * (0.58 + i * 0.22) + shift, H);
+        ctx.lineTo(W * (0.32 + i * 0.22) + shift, H);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Floating golden motes
+      for (let i = 0; i < 48; i++) {
+        const bx = seedRand(i + 1) * W;
+        const by = seedRand(i + 101) * H;
+        const spd = 12 + seedRand(i + 201) * 20;
+        const x = (bx + Math.sin(t * 0.65 + i) * 28 + W) % W;
+        const y = (by - t * spd + H * 2) % H;
+        const r = 2.5 + seedRand(i + 301) * 6.5;
+        const twinkle = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 1.9 + i * 1.3));
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 245, 200, ${(0.62 * twinkle * alpha).toFixed(3)})`;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawRain(t, alpha) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.strokeStyle = `rgba(220, 236, 250, ${(0.48 * alpha).toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 110; i++) {
+        const rx = seedRand(i + 11) * (W + 300) - 100;
+        const ry = seedRand(i + 77) * H;
+        const spd = 920 + seedRand(i + 33) * 420;
+        const len = 34 + seedRand(i + 55) * 42;
+        const y = (ry + t * spd) % (H + 100) - 50;
+        const x = rx - (y * 0.16);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - len * 0.16, y + len);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawSakura(t, alpha) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      for (let i = 0; i < 42; i++) {
+        const bx = seedRand(i + 501) * (W + 200);
+        const by = seedRand(i + 601) * H;
+        const vy = 85 + seedRand(i + 701) * 90;
+        const vx = -45 - seedRand(i + 801) * 55;
+        const x = ((bx + t * vx + Math.sin(t * 1.4 + i) * 42) % (W + 160) + (W + 160)) % (W + 160) - 80;
+        const y = ((by + t * vy) % (H + 100)) - 50;
+        const rot = t * (1.2 + seedRand(i + 901) * 1.8) + i;
+        const sz = 10 + seedRand(i + 1001) * 12;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.scale(1, 0.55 + 0.35 * Math.sin(t * 2.2 + i));
+        ctx.beginPath();
+        ctx.ellipse(0, 0, sz, sz * 0.58, 0, 0, Math.PI * 2);
+        const hue = i % 2 === 0 ? '255, 200, 214' : '255, 224, 232';
+        ctx.fillStyle = `rgba(${hue}, ${(0.86 * alpha).toFixed(3)})`;
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function drawFireflies(t, alpha) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      for (let i = 0; i < 34; i++) {
+        const bx = seedRand(i + 1101) * W;
+        const by = seedRand(i + 1201) * H;
+        const x = bx + Math.sin(t * 0.72 + i * 1.7) * 55;
+        const y = by + Math.cos(t * 0.55 + i * 1.3) * 42;
+        const pulse = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 2.4 + i * 1.9));
+        const r = 10 + seedRand(i + 1301) * 18;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(255, 246, 178, ${(0.95 * pulse * alpha).toFixed(3)})`);
+        g.addColorStop(0.35, `rgba(255, 212, 102, ${(0.45 * pulse * alpha).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(255, 212, 102, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function applySceneFade(scene, t, fade = 0.55) {
+      const el = document.getElementById(scene.id);
+      const inStart = scene.start - (scene.start > 0 ? fade * 0.5 : 0);
+      const outEnd = scene.end + (scene.end < TOTAL_DUR ? fade * 0.5 : 0);
+      if (t < inStart || t > outEnd) {
+        el.style.opacity = '0';
+        el.style.visibility = 'hidden';
+        return 0;
+      }
+      let a = 1;
+      if (scene.start > 0 && t < scene.start + fade * 0.5) {
+        a = easeOutCubic((t - inStart) / fade);
+      } else if (scene.end < TOTAL_DUR && t > scene.end - fade * 0.5) {
+        a = easeOutCubic((outEnd - t) / fade);
+      }
+      el.style.visibility = 'visible';
+      el.style.opacity = a.toFixed(4);
+      return a;
+    }
+
+    function hexToRgb(hex) {
+      const v = parseInt(hex.slice(1), 16);
+      return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+    }
+
+    function blendHex(a, b, p) {
+      const ra = hexToRgb(a), rb = hexToRgb(b);
+      const r = Math.round(ra[0] + (rb[0] - ra[0]) * p);
+      const g = Math.round(ra[1] + (rb[1] - ra[1]) * p);
+      const bl = Math.round(ra[2] + (rb[2] - ra[2]) * p);
+      return `rgb(${r},${g},${bl})`;
+    }
+
+    let lastBreedIdx = -1;
+
+    window.renderAt = async function (t) {
+      const time = Math.max(0, Math.min(TOTAL_DUR, t));
+      document.getElementById('progressBar').style.width = `${((time / TOTAL_DUR) * 100).toFixed(2)}%`;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // M1 Morning Prologue (0.0 - 5.5s)
+      const a1 = applySceneFade(SCENES[0], time, 0.65);
+      if (a1 > 0) {
+        const p = clamp01(time / 5.5);
+        const bgScale = 1.09 - 0.08 * easeOutCubic(p);
+        document.getElementById('m1Bg').style.transform = `scale(${bgScale.toFixed(4)}) translate3d(${(-12 + 24 * p).toFixed(1)}px, 0, 0)`;
+        document.getElementById('m1Pot').style.transform = `translate3d(${(18 * p).toFixed(1)}px, 0, 0)`;
+        document.getElementById('m1Yarn').style.transform = `translate3d(${(-20 * p).toFixed(1)}px, 0, 0)`;
+        const breath = 1 + 0.022 * Math.sin(time * 2.4);
+        document.getElementById('m1Cat').style.transform = `scale(${breath.toFixed(4)}, ${(1 / Math.sqrt(breath)).toFixed(4)})`;
+        const pTitle = easeOutCubic((time - 0.2) / 0.9);
+        document.getElementById('m1TitleWrap').style.opacity = pTitle.toFixed(3);
+        document.getElementById('m1TitleWrap').style.transform = `translate3d(0, ${((1 - pTitle) * 28).toFixed(1)}px, 0)`;
+        const pBub = easeOutBack((time - 1.1) / 0.65);
+        document.getElementById('m1Bubble').style.opacity = clamp01((time - 1.0) / 0.4).toFixed(3);
+        document.getElementById('m1Bubble').style.transform = `scale(${(0.84 + 0.16 * pBub).toFixed(3)})`;
+        drawSunDust(time, a1);
+      }
+
+      // M2 Seven Breeds (5.5 - 17.5s)
+      const a2 = applySceneFade(SCENES[1], time, 0.55);
+      if (a2 > 0) {
+        const local = Math.max(0, time - 5.5);
+        const segDur = 12.0 / BREEDS_M2.length; // ~1.714s per cat
+        const idx = Math.min(BREEDS_M2.length - 1, Math.floor(local / segDur));
+        const subT = local - idx * segDur;
+        const b = BREEDS_M2[idx];
+        const prevB = BREEDS_M2[Math.max(0, idx - 1)];
+
+        const bgTrans = clamp01(subT / 0.45);
+        document.getElementById('sceneM2').style.background =
+          `radial-gradient(circle at 50% 42%, #FFFDF9 0%, ${blendHex(prevB.bg, b.bg, bgTrans)} 72%)`;
+
+        if (idx !== lastBreedIdx) {
+          lastBreedIdx = idx;
+          const catEl = document.getElementById('m2Cat');
+          catEl.src = b.img;
+          document.getElementById('m2Watermark').textContent = b.en.toUpperCase();
+          const tagEl = document.getElementById('m2Tag');
+          tagEl.textContent = b.tag;
+          tagEl.style.background = b.accent;
+          document.getElementById('m2Name').textContent = b.name;
+          document.getElementById('m2En').textContent = b.en;
+          document.getElementById('m2Quote').textContent = b.quote;
+          for (let i = 0; i < BREEDS_M2.length; i++) {
+            document.getElementById(`m2Dot${i}`).className = 'm2-dot' + (i === idx ? ' active' : '');
+          }
+          try { await catEl.decode(); } catch {}
+        }
+
+        const pIn = easeOutBack(subT / 0.48);
+        const pFade = clamp01(subT / 0.28) * (idx < BREEDS_M2.length - 1 ? clamp01((segDur - subT) / 0.24) : 1);
+        const floatY = Math.sin(time * 3.0) * 6;
+        document.getElementById('m2Cat').style.opacity = pFade.toFixed(3);
+        document.getElementById('m2Cat').style.transform = `translate3d(0, ${((1 - pIn) * 32 + floatY).toFixed(1)}px, 0) scale(${(0.88 + 0.12 * pIn).toFixed(4)})`;
+        const pInfo = easeOutCubic(subT / 0.42);
+        document.getElementById('m2Info').style.opacity = pFade.toFixed(3);
+        document.getElementById('m2Info').style.transform = `translate3d(${IS_WIDE ? ((1 - pInfo) * 34).toFixed(1) : '0'}px, ${IS_WIDE ? '0' : ((1 - pInfo) * 24).toFixed(1)}px, 0)`;
+        drawSunDust(time, a2 * 0.55);
+      }
+
+      // M3 Growth Timeline (17.5 - 25.0s)
+      const a3 = applySceneFade(SCENES[2], time, 0.55);
+      if (a3 > 0) {
+        const local = Math.max(0, time - 17.5);
+        const pFill = clamp01((local - 0.6) / 5.2);
+        document.getElementById('m3Bg').style.transform = `scale(${(1.03 + 0.04 * (local / 7.5)).toFixed(4)})`;
+        document.getElementById('m3Fill').style.width = `${(pFill * 100).toFixed(1)}%`;
+        document.getElementById('m3Step1').className = 'm3-step' + (pFill >= 0.02 ? ' lit' : '');
+        document.getElementById('m3Step2').className = 'm3-step' + (pFill >= 0.48 ? ' lit' : '');
+        document.getElementById('m3Step3').className = 'm3-step' + (pFill >= 0.88 ? ' lit' : '');
+
+        const pK = easeOutBack(local / 0.7);
+        const pA = easeOutBack((local - 1.2) / 0.8);
+        document.getElementById('m3Kittens').style.transform = `scale(${(0.92 + 0.08 * pK).toFixed(4)})`;
+        document.getElementById('m3Adults').style.transform = `scale(${(0.92 + 0.08 * pA).toFixed(4)})`;
+        document.getElementById('m3Adults').style.opacity = clamp01((local - 0.9) / 0.6).toFixed(3);
+        drawSunDust(time, a3 * 0.8);
+      }
+
+      // M4 Four Scenic Rooms (25.0 - 36.0s)
+      const a4 = applySceneFade(SCENES[3], time, 0.55);
+      if (a4 > 0) {
+        const local = Math.max(0, time - 25.0);
+        const segDur = 2.75;
+        const curIdx = Math.min(3, Math.floor(local / segDur));
+        document.getElementById('m4Label').textContent = M4_ROOMS[curIdx].label;
+        document.getElementById('m4Cap').textContent = M4_ROOMS[curIdx].caption;
+
+        for (let i = 0; i < 4; i++) {
+          const s0 = i * segDur;
+          const s1 = s0 + segDur;
+          const fade = 0.45;
+          let sa = 0;
+          if (local >= s0 - (i > 0 ? fade * 0.5 : 0) && local <= s1 + (i < 3 ? fade * 0.5 : 0)) {
+            if (i > 0 && local < s0 + fade * 0.5) sa = easeOutCubic((local - (s0 - fade * 0.5)) / fade);
+            else if (i < 3 && local > s1 - fade * 0.5) sa = easeOutCubic(((s1 + fade * 0.5) - local) / fade);
+            else sa = 1;
+          }
+          const el = document.getElementById(`m4Shot${i}`);
+          el.style.opacity = sa.toFixed(4);
+          if (sa > 0) {
+            const sp = clamp01((local - s0) / segDur);
+            const panDir = i % 2 === 0 ? 1 : -1;
+            document.getElementById(`m4Bg${i}`).style.transform = `scale(${(1.06 + 0.04 * sp).toFixed(4)}) translate3d(${(panDir * (-16 + 32 * sp)).toFixed(1)}px, 0, 0)`;
+            document.getElementById(`m4Item${i}`).style.transform = `translate3d(${(panDir * (22 * sp)).toFixed(1)}px, 0, 0)`;
+            const br = 1 + 0.018 * Math.sin(time * 2.5 + i);
+            document.getElementById(`m4CatA${i}`).style.transform = `translate3d(${(panDir * (14 * sp)).toFixed(1)}px, 0, 0) scale(${br.toFixed(4)})`;
+            document.getElementById(`m4CatB${i}`).style.transform = `translate3d(${(-panDir * (10 * sp)).toFixed(1)}px, 0, 0)`;
+
+            if (i === 0) drawSunDust(time, sa * a4);
+            if (i === 1) drawRain(time, sa * a4);
+            if (i === 2) drawSakura(time, sa * a4);
+            if (i === 3) drawFireflies(time, sa * a4);
+          }
+        }
+      }
+
+      // M5 Polaroid Scrapbook (36.0 - 45.5s)
+      const a5 = applySceneFade(SCENES[4], time, 0.55);
+      if (a5 > 0) {
+        const local = Math.max(0, time - 36.0);
+        POLAROIDS.forEach((p, i) => {
+          const el = document.getElementById(`pol${i}`);
+          const tEnter = 0.45 + i * 1.55;
+          const pr = clamp01((local - tEnter) / 0.65);
+          const pe = easeOutBack(pr);
+          const floatY = Math.sin(time * 1.6 + i * 1.4) * 7;
+          const rot = p.rot + Math.sin(time * 0.9 + i) * 1.2;
+          el.style.opacity = clamp01((local - tEnter) / 0.3).toFixed(3);
+          el.style.transform = `translate3d(0, ${((1 - pe) * 75 + floatY).toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${(0.84 + 0.16 * pe).toFixed(4)})`;
+        });
+        const gp = clamp01((local - 3.6) / 0.7);
+        document.getElementById('m5Gifts').style.opacity = gp.toFixed(3);
+        document.getElementById('m5Gifts').style.transform = `translate3d(0, ${((1 - easeOutCubic(gp)) * 22).toFixed(1)}px, 0)`;
+        drawSunDust(time, a5 * 0.45);
+      }
+
+      // M6 Storybook End Card CTA (45.5 - 54.0s)
+      const a6 = applySceneFade(SCENES[5], time, 0.65);
+      if (a6 > 0) {
+        const local = Math.max(0, time - 45.5);
+        const pc = easeOutBack(local / 0.8);
+        document.getElementById('m6Card').style.transform = `scale(${(0.92 + 0.08 * pc).toFixed(4)})`;
+        const pCats = easeOutCubic((local - 0.35) / 0.75);
+        document.getElementById('m6Cats').style.transform = `translateX(-50%) translate3d(0, ${((1 - pCats) * 48).toFixed(1)}px, 0)`;
+        drawSunDust(time, a6 * 0.85);
+      }
+
+      return true;
+    };
+
+    // Bulletproof preload of EVERY unique asset with retry & decode check
+    window.initComposer = async function () {
+      await document.fonts.ready;
+      const urls = new Set([
+        '/dist/icons/icon-512.png',
+        '/tmp/qr-official.png',
+      ]);
+      document.querySelectorAll('img[src]').forEach((img) => urls.add(img.getAttribute('src')));
+      BREEDS_M2.forEach((b) => urls.add(b.img));
+      M4_ROOMS.forEach((r) => { urls.add(r.bg); urls.add(r.cat1); urls.add(r.cat2); urls.add(r.item); });
+      POLAROIDS.forEach((p) => { urls.add(p.bg); urls.add(p.cat); });
+
+      const loadOne = (url) => new Promise((resolve, reject) => {
+        let attempt = 0;
+        const tryLoad = () => {
+          const im = new Image();
+          im.onload = () => {
+            if (im.naturalWidth > 0) resolve(true);
+            else if (++attempt < 3) setTimeout(tryLoad, 200);
+            else reject(new Error('Zero-width image: ' + url));
+          };
+          im.onerror = () => {
+            if (++attempt < 3) setTimeout(tryLoad, 250);
+            else reject(new Error('Failed to load image: ' + url));
+          };
+          im.src = attempt === 0 ? url : `${url}?r=${attempt}`;
+        };
+        tryLoad();
+      });
+
+      await Promise.all(Array.from(urls).map(loadOne));
+
+      // Verify DOM images also finished decoding
+      const domImgs = Array.from(document.querySelectorAll('img[src]'));
+      await Promise.all(domImgs.map((img) => img.decode().catch(() => {})));
+      await window.renderAt(0);
+      return { loaded: urls.size };
+    };
+  </script>
+</body>
+</html>

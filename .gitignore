@@ -4,6 +4,7 @@ dist
 .env.local
 scripts/raw_assets
 scripts/__pycache__/
+__pycache__/
 promo-studio/.tmp/
 *.local
 *.tsbuildinfo
