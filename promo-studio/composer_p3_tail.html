@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>Neko Biyori Promo #3 Part B — Gameplay Finale & Pop-up CTA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --paper-bg: #EFE2CE;
+      --card: #FFFDF9;
+      --ink: #4A3728;
+      --ink-soft: #7A5E49;
+      --accent: #D97B34;
+      --accent-deep: #A95516;
+      --border: #E2CBB0;
+      --font-main: "Zen Maru Gothic", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--paper-bg);
+      font-family: var(--font-main);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #stage {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 18% 12%, #FFF9F0 0%, #F2E6D4 52%, #E5D2B8 100%);
+    }
+    .fmt-9x16 #stage { width: 1080px; height: 1920px; }
+    .fmt-16x9 #stage { width: 1920px; height: 1080px; }
+
+    /* Handmade craft-paper dot grid */
+    .paper-dots {
+      position: absolute; inset: 0;
+      background-image: radial-gradient(rgba(160, 120, 80, 0.14) 1.6px, transparent 1.6px);
+      background-size: 34px 34px;
+      pointer-events: none;
+    }
+
+    .scene {
+      position: absolute; inset: 0;
+      opacity: 0; visibility: hidden;
+      display: flex; align-items: center; justify-content: center;
+      will-change: opacity, transform;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 10px 26px; border-radius: 999px;
+      background: linear-gradient(135deg, #FFFDF9 0%, #FFEBD2 100%);
+      border: 2.5px solid #E5C49A;
+      color: #A85416; font-weight: 900; letter-spacing: 0.04em;
+      box-shadow: 0 10px 22px -12px rgba(130, 74, 24, 0.3);
+    }
+
+    /* Washi tape strips for handmade papercraft feel */
+    .washi-tape {
+      position: absolute;
+      width: 140px; height: 34px;
+      background: rgba(235, 192, 134, 0.72);
+      border-radius: 5px;
+      box-shadow: 0 3px 8px rgba(74, 55, 40, 0.12);
+      z-index: 20;
+    }
+
+    /* Part B1: Transition Card (0.0 - 1.8s) */
+    .tcard {
+      position: relative;
+      background: var(--card);
+      border: 4px solid var(--border);
+      border-radius: 44px;
+      box-shadow: 0 38px 86px -24px rgba(74, 55, 40, 0.32);
+      text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 22px;
+    }
+    .fmt-9x16 .tcard { width: 900px; padding: 80px 54px; }
+    .fmt-16x9 .tcard { width: 1280px; padding: 72px 80px; }
+    .tcard-title { font-weight: 900; color: #3E2C1E; line-height: 1.32; }
+    .fmt-9x16 .tcard-title { font-size: 62px; }
+    .fmt-16x9 .tcard-title { font-size: 64px; }
+    .tcard-sub { font-weight: 700; color: var(--ink-soft); }
+    .fmt-9x16 .tcard-sub { font-size: 34px; }
+    .fmt-16x9 .tcard-sub { font-size: 32px; }
+
+    /* Phone & Desktop Mockups (same crisp non-overlapping bezel as Promo 1) */
+    .phone-frame {
+      position: relative;
+      background: linear-gradient(145deg, #523E2F 0%, #3A2B20 48%, #4F3B2C 100%);
+      border-radius: 56px;
+      padding: 26px 14px 18px 14px;
+      box-shadow:
+        0 40px 88px -24px rgba(74, 55, 40, 0.42),
+        inset 0 0 0 2px rgba(255, 238, 214, 0.30);
+      flex-shrink: 0;
+    }
+    .phone-earpiece {
+      position: absolute; top: 9px; left: 50%; transform: translateX(-50%);
+      width: 60px; height: 7px; border-radius: 999px; background: #221810;
+    }
+    .phone-screen {
+      position: relative; width: 100%; height: 100%;
+      border-radius: 36px; overflow: hidden; background: #F7EFE5;
+    }
+    .phone-screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .desktop-frame {
+      position: relative;
+      background: linear-gradient(155deg, #FFFDF9 0%, #EFE0CC 100%);
+      border-radius: 32px;
+      padding: 12px 12px 16px 12px;
+      border: 3px solid #DEC8AD;
+      box-shadow: 0 40px 86px -24px rgba(74, 55, 40, 0.34);
+      flex-shrink: 0;
+    }
+    .desktop-chrome { display: flex; align-items: center; gap: 9px; padding: 2px 8px 10px 8px; }
+    .win-dot { width: 12px; height: 12px; border-radius: 50%; }
+    .win-url {
+      margin-left: 10px; background: #FAF2E7; border: 1px solid #E5D3BD;
+      border-radius: 999px; padding: 3px 16px; font-size: 16px; font-weight: 700; color: #8A705C;
+    }
+    .desktop-screen {
+      position: relative; width: 100%; aspect-ratio: 16 / 9;
+      border-radius: 18px; overflow: hidden; border: 1.5px solid #E5D3BD; background: #F7EFE5;
+    }
+    .desktop-screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    /* Highlight Reel Layout (1.8 - 11.5s) */
+    .fmt-9x16 .hl-wrap {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 84px 52px 74px 52px;
+    }
+    .fmt-9x16 .hl-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; }
+    .fmt-9x16 .hl-head .badge { font-size: 28px; }
+    .fmt-9x16 .hl-title { font-size: 62px; font-weight: 900; line-height: 1.2; }
+    .fmt-9x16 .hl-sub { font-size: 32px; font-weight: 700; color: var(--ink-soft); }
+    .fmt-9x16 .phone-frame { width: 590px; height: 1272px; }
+    .fmt-9x16 .hl-tag { font-size: 30px; font-weight: 900; color: #FFFDF9; background: #4A3728; padding: 12px 32px; border-radius: 999px; }
+
+    .fmt-16x9 .hl-wrap {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: row; align-items: center; justify-content: center;
+      gap: 88px; padding: 56px 100px;
+    }
+    .fmt-16x9 .hl-wrap.wide-mode {
+      flex-direction: column; justify-content: space-between; gap: 22px; padding: 48px 100px 44px 100px;
+    }
+    .fmt-16x9 .phone-frame { width: 446px; height: 960px; border-radius: 50px; padding: 24px 12px 16px 12px; }
+    .fmt-16x9 .phone-screen { border-radius: 34px; }
+    .fmt-16x9 .desktop-frame { width: 1280px; }
+    .fmt-16x9 .hl-copy { max-width: 780px; display: flex; flex-direction: column; align-items: flex-start; gap: 22px; }
+    .fmt-16x9 .hl-copy .badge { font-size: 26px; }
+    .fmt-16x9 .hl-title { font-size: 66px; font-weight: 900; line-height: 1.2; }
+    .fmt-16x9 .hl-sub { font-size: 34px; font-weight: 700; color: var(--ink-soft); line-height: 1.45; }
+    .fmt-16x9 .hl-tag { font-size: 28px; font-weight: 900; color: #FFFDF9; background: #4A3728; padding: 12px 30px; border-radius: 999px; }
+    .fmt-16x9 .wide-head { display: flex; width: 100%; max-width: 1300px; align-items: center; justify-content: space-between; }
+    .fmt-16x9 .wide-head .hl-title { font-size: 50px; }
+
+    /* Part B3: Handmade Pop-up Book End Card CTA (11.5 - 20.0s) */
+    .end-card {
+      position: relative;
+      background: var(--card);
+      border: 4px solid var(--border);
+      border-radius: 50px;
+      box-shadow: 0 42px 96px -24px rgba(74, 55, 40, 0.36);
+      display: flex; align-items: center; z-index: 12;
+    }
+    .app-icon {
+      border-radius: 26%;
+      box-shadow: 0 22px 44px -16px rgba(74, 55, 40, 0.36), 0 0 0 6px #FFFDF9;
+      display: block;
+    }
+    .qr-box {
+      background: #FFFFFF; border: 3px solid #EADBC8; border-radius: 30px; padding: 18px;
+      box-shadow: 0 18px 40px -16px rgba(74, 55, 40, 0.24);
+    }
+    .qr-box img { display: block; border-radius: 14px; }
+    .url-pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: linear-gradient(135deg, #4A3728 0%, #5F4533 100%);
+      color: #FFFDF9; border-radius: 999px; font-weight: 700;
+      box-shadow: 0 14px 30px -12px rgba(74, 55, 40, 0.45);
+    }
+
+    .fmt-9x16 .end-card {
+      width: 936px; flex-direction: column; text-align: center;
+      padding: 58px 48px 50px 48px; gap: 18px; margin-top: -120px;
+    }
+    .fmt-9x16 .end-card .app-icon { width: 132px; height: 132px; }
+    .fmt-9x16 .end-title { font-size: 64px; font-weight: 900; }
+    .fmt-9x16 .end-en { font-size: 29px; font-weight: 700; color: var(--accent); letter-spacing: 0.14em; margin-top: -8px; }
+    .fmt-9x16 .end-slogan { font-size: 33px; font-weight: 900; color: var(--ink); line-height: 1.4; }
+    .fmt-9x16 .end-slogan-sub { font-size: 29px; font-weight: 700; color: var(--accent-deep); margin-top: -8px; }
+    .fmt-9x16 .qr-box img { width: 376px; height: 376px; }
+    .fmt-9x16 .url-pill { font-size: 30px; padding: 17px 34px; }
+    .fmt-9x16 .end-meta { font-size: 24px; font-weight: 700; color: var(--ink-soft); }
+    .fmt-9x16 .end-credit { font-size: 22px; font-weight: 500; color: #9A816C; }
+
+    .fmt-16x9 .end-card {
+      width: 1500px; flex-direction: row; text-align: left; justify-content: space-between;
+      padding: 56px 70px; gap: 56px; margin-top: -68px;
+    }
+    .fmt-16x9 .end-left { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; flex: 1; }
+    .fmt-16x9 .end-brand { display: flex; align-items: center; gap: 24px; }
+    .fmt-16x9 .end-brand .app-icon { width: 122px; height: 122px; }
+    .fmt-16x9 .end-title { font-size: 60px; font-weight: 900; line-height: 1.12; }
+    .fmt-16x9 .end-en { font-size: 28px; font-weight: 700; color: var(--accent); letter-spacing: 0.14em; }
+    .fmt-16x9 .end-slogan { font-size: 36px; font-weight: 900; line-height: 1.38; margin-top: 6px; }
+    .fmt-16x9 .end-slogan-sub { font-size: 29px; font-weight: 700; color: var(--accent-deep); }
+    .fmt-16x9 .url-pill { font-size: 29px; padding: 17px 34px; margin-top: 6px; }
+    .fmt-16x9 .end-meta { font-size: 24px; font-weight: 700; color: var(--ink-soft); }
+    .fmt-16x9 .end-credit { font-size: 20px; font-weight: 500; color: #9A816C; }
+    .fmt-16x9 .end-right { display: flex; flex-direction: column; align-items: center; gap: 14px; flex-shrink: 0; }
+    .fmt-16x9 .qr-box img { width: 372px; height: 372px; }
+    .fmt-16x9 .qr-hint { font-size: 26px; font-weight: 900; color: var(--accent-deep); }
+
+    .end-cats {
+      position: absolute; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: flex-end; justify-content: center;
+      z-index: 16; pointer-events: none;
+    }
+    .fmt-9x16 .end-cats { bottom: 32px; gap: 10px; }
+    .fmt-16x9 .end-cats { bottom: 12px; gap: 28px; }
+    .end-cats img { filter: drop-shadow(0 16px 22px rgba(74, 55, 40, 0.28)); display: block; }
+
+    .progress-bar {
+      position: absolute; left: 0; bottom: 0; height: 5px;
+      background: linear-gradient(90deg, #F0AF6C, #D97B34); z-index: 60;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div class="paper-dots"></div>
+    <div id="sceneT" class="scene"></div>
+    <div id="sceneHL" class="scene"></div>
+    <div id="sceneEnd" class="scene"></div>
+    <div id="progressBar" class="progress-bar"></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const FORMAT = params.get('format') === '16x9' ? '16x9' : '9x16';
+    const IS_WIDE = FORMAT === '16x9';
+    document.body.classList.add(IS_WIDE ? 'fmt-16x9' : 'fmt-9x16');
+
+    const TOTAL_DUR = 20.0; // Part B length
+    let CLIP_COUNTS = { mobile_pet: 270, mobile_play: 285, desktop_play: 285, mobile_dress: 270, mobile_social: 315, desktop_world: 274 };
+
+    const HIGHLIGHTS = [
+      { start: 1.8, end: 4.2, clip: 'mobile_pet', wide: false, badge: '實機體驗 01', title: '分區嚕貓，聽見幸福呼嚕', sub: '頭頂、背部、肚肚都有專屬愛心反應', tag: '💖 翻肚撒嬌・多貓同堂' },
+      { start: 4.2, end: 6.6, clip: IS_WIDE ? 'desktop_play' : 'mobile_play', wide: IS_WIDE, badge: '實機體驗 02', title: '逗貓棒連擊 × 丟毛線球', sub: '輕快 30 秒追逐賽，累積連擊賺小魚乾', tag: '✨ 羽毛與雷射雙模式' },
+      { start: 6.6, end: 9.0, clip: 'mobile_dress', wide: false, badge: '實機體驗 03', title: '精品衣櫥・百變時尚主子', sub: '頭飾、頸飾、眼鏡三大部位自由混搭', tag: '👒 即時試衣鏡預覽' },
+      { start: 9.0, end: 11.5, clip: 'mobile_social', wide: false, badge: '實機體驗 04', title: '拍立得收藏 × 貓友串門子', sub: '定格窗邊日常，帶愛貓拜訪鄰居留祝福', tag: '📷 一鍵拍下實景回憶' },
+    ];
+
+    function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+    function easeOutCubic(x) { return 1 - Math.pow(1 - clamp01(x), 3); }
+    function easeOutBack(x) { const c = clamp01(x), c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2); }
+    function pad4(n) { return String(n).padStart(4, '0'); }
+
+    function frameUrl(clipId, progress01) {
+      const count = Math.max(1, CLIP_COUNTS[clipId] || 1);
+      const idx = Math.min(count, Math.max(1, Math.floor(clamp01(progress01) * (count - 1)) + 1));
+      return `/tmp/frames/${clipId}/${pad4(idx)}.jpg`;
+    }
+
+    // Build Transition Card
+    document.getElementById('sceneT').innerHTML = `
+      <div class="tcard" id="tCard">
+        <div class="washi-tape" style="top:-16px; left:64px; transform:rotate(-8deg);"></div>
+        <div class="washi-tape" style="top:-16px; right:64px; transform:rotate(7deg);"></div>
+        <span class="badge" style="font-size:${IS_WIDE ? '26px' : '28px'};">🐾 寵貓的日子 Neko Biyori</span>
+        <h1 class="tcard-title">從立體紙雕世界<br/>走進你的窗邊小屋</h1>
+        <p class="tcard-sub">電腦手機打開瀏覽器・就能真實陪伴你的貓</p>
+      </div>
+    `;
+
+    // Build End Card CTA
+    const endInner = !IS_WIDE ? `
+      <div class="washi-tape" style="top:-17px; left:72px; transform:rotate(-7deg);"></div>
+      <div class="washi-tape" style="top:-17px; right:72px; transform:rotate(6deg);"></div>
+      <img class="app-icon" src="/dist/icons/icon-512.png" alt="icon" />
+      <h1 class="end-title">寵貓的日子</h1>
+      <div class="end-en">Neko Biyori</div>
+      <p class="end-slogan">把立體繪本般的貓咪小屋，放進你的口袋</p>
+      <p class="end-slogan-sub">不用下載，打開瀏覽器就能養貓 🐾</p>
+      <div class="qr-box"><img src="/tmp/qr-official.png" alt="QR Code" /></div>
+      <div class="url-pill">🔗 https://famidoc.github.io/neko-biyori/</div>
+      <p class="end-meta">手機掃碼立即開啟・電腦手機即時同步</p>
+      <p class="end-credit">@2026 by Famidoc Chang &amp; Antigravity</p>
+    ` : `
+      <div class="washi-tape" style="top:-17px; left:92px; transform:rotate(-6deg);"></div>
+      <div class="washi-tape" style="top:-17px; right:92px; transform:rotate(6deg);"></div>
+      <div class="end-left">
+        <div class="end-brand">
+          <img class="app-icon" src="/dist/icons/icon-512.png" alt="icon" />
+          <div>
+            <h1 class="end-title">寵貓的日子</h1>
+            <div class="end-en">Neko Biyori</div>
+          </div>
+        </div>
+        <p class="end-slogan">把立體繪本般的貓咪小屋，放進你的口袋</p>
+        <p class="end-slogan-sub">不用下載，打開瀏覽器就能養貓 🐾</p>
+        <div class="url-pill">🔗 https://famidoc.github.io/neko-biyori/</div>
+        <p class="end-meta">支援離線遊玩・Google 跨裝置同步・零壓力療癒體驗</p>
+        <p class="end-credit">@2026 by Famidoc Chang &amp; Antigravity</p>
+      </div>
+      <div class="end-right">
+        <div class="qr-box"><img src="/tmp/qr-official.png" alt="QR Code" /></div>
+        <span class="qr-hint">📱 手機掃碼立即開啟</span>
+      </div>
+    `;
+
+    document.getElementById('sceneEnd').innerHTML = `
+      <div class="end-card" id="endCard">${endInner}</div>
+      <div class="end-cats" id="endCats">
+        <img src="/dist/assets/cats/calico/idle.webp" alt="" style="height:${IS_WIDE ? '195px' : '250px'};" />
+        <img src="/dist/assets/cats/orange/happy.webp" alt="" style="height:${IS_WIDE ? '218px' : '288px'};" />
+        <img src="/dist/assets/cats/tabby/kitten/happy.webp" alt="" style="height:${IS_WIDE ? '175px' : '220px'};" />
+      </div>
+    `;
+
+    let lastHlIdx = -1;
+    function setHlMarkup(h) {
+      const box = document.getElementById('sceneHL');
+      if (!IS_WIDE) {
+        box.innerHTML = `
+          <div class="hl-wrap">
+            <div class="hl-head">
+              <span class="badge">${h.badge}</span>
+              <h2 class="hl-title">${h.title}</h2>
+              <p class="hl-sub">${h.sub}</p>
+            </div>
+            <div class="phone-frame">
+              <div class="phone-earpiece"></div>
+              <div class="phone-screen"><img id="hlImg" alt="" /></div>
+            </div>
+            <span class="hl-tag">${h.tag}</span>
+          </div>`;
+      } else if (h.wide) {
+        box.innerHTML = `
+          <div class="hl-wrap wide-mode">
+            <div class="wide-head">
+              <div>
+                <h2 class="hl-title">${h.title}</h2>
+                <p class="hl-sub" style="font-size:26px;">${h.sub}</p>
+              </div>
+              <span class="badge">${h.badge}</span>
+            </div>
+            <div class="desktop-frame">
+              <div class="desktop-chrome">
+                <span class="win-dot" style="background:#E58C7E"></span>
+                <span class="win-dot" style="background:#EBC46B"></span>
+                <span class="win-dot" style="background:#8EB784"></span>
+                <div class="win-url">https://famidoc.github.io/neko-biyori/</div>
+              </div>
+              <div class="desktop-screen"><img id="hlImg" alt="" /></div>
+            </div>
+            <span class="hl-tag">${h.tag}</span>
+          </div>`;
+      } else {
+        box.innerHTML = `
+          <div class="hl-wrap">
+            <div class="phone-frame">
+              <div class="phone-earpiece"></div>
+              <div class="phone-screen"><img id="hlImg" alt="" /></div>
+            </div>
+            <div class="hl-copy">
+              <span class="badge">${h.badge}</span>
+              <h2 class="hl-title">${h.title}</h2>
+              <p class="hl-sub">${h.sub}</p>
+              <span class="hl-tag">${h.tag}</span>
+            </div>
+          </div>`;
+      }
+    }
+
+    async function setImg(imgEl, src) {
+      if (!imgEl || imgEl.dataset.cur === src) return;
+      imgEl.dataset.cur = src;
+      imgEl.src = src;
+      try { await imgEl.decode(); } catch {
+        await new Promise((r) => {
+          if (imgEl.complete) return r();
+          imgEl.addEventListener('load', r, { once: true });
+          imgEl.addEventListener('error', r, { once: true });
+        });
+      }
+    }
+
+    function fadeScene(id, t, s0, s1, fade = 0.35) {
+      const el = document.getElementById(id);
+      if (t < s0 - fade * 0.5 || t > s1 + fade * 0.5) {
+        el.style.opacity = '0'; el.style.visibility = 'hidden'; return 0;
+      }
+      let a = 1;
+      if (s0 > 0 && t < s0 + fade * 0.5) a = easeOutCubic((t - (s0 - fade * 0.5)) / fade);
+      else if (s1 < TOTAL_DUR && t > s1 - fade * 0.5) a = easeOutCubic(((s1 + fade * 0.5) - t) / fade);
+      el.style.visibility = 'visible';
+      el.style.opacity = a.toFixed(4);
+      return a;
+    }
+
+    window.renderAt = async function (t) {
+      const time = Math.max(0, Math.min(TOTAL_DUR, t));
+      // Global visual continuity progress bar spanning the final 20s of a 52s film
+      document.getElementById('progressBar').style.width = `${(((32.0 + time) / 52.0) * 100).toFixed(2)}%`;
+
+      // B1 Transition Card (0.0 - 1.8s)
+      const aT = fadeScene('sceneT', time, 0.0, 1.8, 0.38);
+      if (aT > 0) {
+        const p = easeOutBack(time / 0.65);
+        document.getElementById('tCard').style.transform = `scale(${(0.92 + 0.08 * p).toFixed(4)})`;
+      }
+
+      // B2 Highlight Reel (1.8 - 11.5s)
+      const aHL = fadeScene('sceneHL', time, 1.8, 11.5, 0.35);
+      if (aHL > 0) {
+        let hi = HIGHLIGHTS.findIndex((h) => time >= h.start && time < h.end);
+        if (hi < 0) hi = HIGHLIGHTS.length - 1;
+        const h = HIGHLIGHTS[hi];
+        if (hi !== lastHlIdx) {
+          lastHlIdx = hi;
+          setHlMarkup(h);
+        }
+        const subP = clamp01((time - h.start) / (h.end - h.start));
+        // Sample the middle juicy slice of each clip (skip boring start wait!)
+        const frameP = h.clip === 'mobile_social' ? (0.12 + subP * 0.78)
+          : h.clip === 'mobile_dress' ? (0.28 + subP * 0.68)
+          : (0.15 + subP * 0.68);
+        await setImg(document.getElementById('hlImg'), frameUrl(h.clip, frameP));
+      }
+
+      // B3 End Card CTA (11.5 - 20.0s)
+      const aE = fadeScene('sceneEnd', time, 11.5, 20.0, 0.45);
+      if (aE > 0) {
+        const local = Math.max(0, time - 11.5);
+        const pc = easeOutBack(local / 0.7);
+        document.getElementById('endCard').style.transform = `scale(${(0.92 + 0.08 * pc).toFixed(4)})`;
+        const pCats = easeOutCubic((local - 0.25) / 0.7);
+        document.getElementById('endCats').style.transform = `translateX(-50%) translate3d(0, ${((1 - pCats) * 44).toFixed(1)}px, 0)`;
+      }
+
+      return true;
+    };
+
+    window.initComposer = async function () {
+      try {
+        const res = await fetch('/tmp/frames_meta.json');
+        if (res.ok) CLIP_COUNTS = await res.json();
+      } catch {}
+      await document.fonts.ready;
+      const imgs = Array.from(document.querySelectorAll('img[src]'));
+      for (const im of imgs) {
+        const orig = im.getAttribute('src');
+        for (let a = 0; a < 3; a++) {
+          if (im.complete && im.naturalWidth > 0) break;
+          await new Promise((r) => {
+            im.addEventListener('load', r, { once: true });
+            im.addEventListener('error', r, { once: true });
+            setTimeout(r, 1500);
+          });
+          if (!im.complete || im.naturalWidth === 0) im.src = orig + (orig.includes('?') ? '&' : '?') + 'r=' + a;
+        }
+        try { await im.decode(); } catch {}
+      }
+      await window.renderAt(0);
+      return { loaded: imgs.length };
+    };
+  </script>
+</body>
+</html>
