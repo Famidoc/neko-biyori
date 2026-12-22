@@ -1267,7 +1267,7 @@ describe('Neko Biyori Core Engine', () => {
 
   it('resolves completed breed locomotion sprite sheets, frame indices, and parabolic jump trajectories', () => {
     const enabledAdults = ['tabby', 'orange', 'calico', 'tortoiseshell', 'tuxedo', 'white', 'black'] as const;
-    const enabledKittens = ['tabby', 'orange', 'calico', 'tortoiseshell', 'tuxedo', 'white'] as const;
+    const enabledKittens = ['tabby', 'orange', 'calico', 'tortoiseshell', 'tuxedo', 'white', 'black'] as const;
     const actions = ['walk', 'run', 'jump'] as const;
 
     for (const breed of enabledAdults) {
@@ -1286,8 +1286,6 @@ describe('Neko Biyori Core Engine', () => {
         expect(spec?.frames).toBe(4);
       }
     }
-
-    expect(hasLocomotionSheets('black', true)).toBe(false);
 
     const walkSpec = getCatLocomotionSheet('tabby', 'walk', false)!;
     const runSpec = getCatLocomotionSheet('tabby', 'run', false)!;
