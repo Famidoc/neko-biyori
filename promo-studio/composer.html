@@ -1,0 +1,1049 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>Neko Biyori Promo #1 Master Composer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg-cream: #F7EFE5;
+      --bg-paper: #FDF9F2;
+      --ink: #4A3728;
+      --ink-soft: #7A5E49;
+      --accent: #D97B34;
+      --accent-dark: #B55C19;
+      --accent-soft: #FFE7C7;
+      --border: #E5D3BD;
+      --font-main: "Zen Maru Gothic", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-cream);
+      font-family: var(--font-main);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #stage {
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(circle at 20% 15%, #FFF8EE 0%, #F7EFE5 52%, #EEDEC8 100%);
+    }
+
+    /* Warm blurred storybook backdrop + floating particles */
+    .bg-room-wash {
+      position: absolute;
+      inset: -4%;
+      background-image: url("/dist/assets/rooms/afternoon.webp");
+      background-size: cover;
+      background-position: center;
+      filter: blur(22px) saturate(1.08) brightness(1.06);
+      opacity: 0.24;
+      transform-origin: center;
+      will-change: transform, opacity;
+    }
+
+    .bg-sunray {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 68% 54% at 15% 8%, rgba(255, 240, 204, 0.72), transparent 70%),
+        radial-gradient(ellipse 55% 48% at 88% 92%, rgba(235, 198, 152, 0.42), transparent 72%);
+      pointer-events: none;
+    }
+
+    .bg-dots {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(rgba(191, 149, 107, 0.16) 1.5px, transparent 1.5px);
+      background-size: 32px 32px;
+      opacity: 0.65;
+      pointer-events: none;
+    }
+
+    .bokeh-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .bokeh {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 250, 232, 0.88) 0%, rgba(255, 224, 168, 0.22) 60%, transparent 100%);
+      will-change: transform, opacity;
+    }
+
+    /* Scenes */
+    .scene {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      visibility: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      will-change: opacity, transform;
+    }
+
+    /* Phone Mockup */
+    .phone-frame {
+      position: relative;
+      background: linear-gradient(145deg, #523E2F 0%, #3A2B20 48%, #4F3B2C 100%);
+      border-radius: 58px;
+      padding: 26px 15px 18px 15px;
+      box-shadow:
+        0 40px 90px -22px rgba(74, 55, 40, 0.44),
+        0 18px 36px -14px rgba(74, 55, 40, 0.28),
+        inset 0 0 0 2px rgba(255, 238, 214, 0.32),
+        inset 0 0 0 5px rgba(34, 24, 17, 0.55);
+      flex-shrink: 0;
+    }
+
+    .phone-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 38px;
+      overflow: hidden;
+      background: #F7EFE5;
+    }
+
+    .phone-screen img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+    }
+
+    .phone-notch {
+      position: absolute;
+      top: 9px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 64px;
+      height: 8px;
+      border-radius: 999px;
+      background: #231912;
+      z-index: 6;
+      box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.14);
+    }
+
+    .phone-notch::after {
+      content: "";
+      position: absolute;
+      right: -18px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #1C2630;
+      box-shadow: inset 0 0 0 1.5px #3D352E;
+    }
+
+    .phone-gloss {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(122deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 26%, transparent 45%);
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* Desktop / Tablet Widescreen Frame */
+    .desktop-frame {
+      position: relative;
+      background: linear-gradient(155deg, #FFFDF9 0%, #F1E3D1 100%);
+      border-radius: 34px;
+      padding: 14px 14px 18px 14px;
+      border: 3px solid #DEC8AD;
+      box-shadow:
+        0 40px 90px -24px rgba(74, 55, 40, 0.36),
+        0 16px 32px -12px rgba(74, 55, 40, 0.2);
+      flex-shrink: 0;
+    }
+
+    .desktop-chrome {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 2px 10px 12px 10px;
+    }
+
+    .win-dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+    }
+
+    .win-url {
+      margin-left: 12px;
+      flex: 1;
+      max-width: 480px;
+      background: #FAF2E7;
+      border: 1px solid #E5D3BD;
+      border-radius: 999px;
+      padding: 4px 16px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #8A705C;
+      letter-spacing: 0.01em;
+    }
+
+    .desktop-screen {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #F7EFE5;
+      border: 1.5px solid #E5D3BD;
+    }
+
+    .desktop-screen img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Typography elements */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 26px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #FFFDF9 0%, #FFEBD1 100%);
+      border: 2px solid #E6C69F;
+      color: #A85416;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      box-shadow: 0 8px 20px -10px rgba(180, 100, 35, 0.3);
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 22px;
+      border-radius: 999px;
+      background: rgba(255, 253, 249, 0.94);
+      border: 2px solid #E5D3BD;
+      color: #5C4433;
+      font-weight: 700;
+      box-shadow: 0 10px 22px -12px rgba(74, 55, 40, 0.25);
+    }
+
+    .chip.accent {
+      background: linear-gradient(135deg, #E28840 0%, #D1702A 100%);
+      border-color: #C4631E;
+      color: #FFFDF9;
+    }
+
+    /* Progress bar at very bottom edge */
+    .timeline-bar {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      height: 6px;
+      background: linear-gradient(90deg, #E69C56, #D97B34);
+      width: 0%;
+      z-index: 50;
+    }
+
+    /* === INTRO S1 === */
+    .intro-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 52px 60px;
+      border-radius: 48px;
+      background: rgba(255, 253, 249, 0.86);
+      border: 3px solid #E6D3BC;
+      box-shadow: 0 36px 80px -24px rgba(74, 55, 40, 0.3);
+      backdrop-filter: blur(12px);
+    }
+
+    .app-icon {
+      border-radius: 26%;
+      box-shadow: 0 24px 50px -16px rgba(74, 55, 40, 0.38), 0 0 0 6px #FFFDF9;
+      display: block;
+    }
+
+    /* === END CARD S7 === */
+    .end-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      background: rgba(255, 253, 249, 0.94);
+      border: 3.5px solid #E5D1B8;
+      border-radius: 48px;
+      box-shadow: 0 40px 95px -24px rgba(74, 55, 40, 0.35);
+    }
+
+    .qr-box {
+      background: #FFFFFF;
+      border: 3px solid #EADBC8;
+      border-radius: 30px;
+      padding: 20px;
+      box-shadow: 0 18px 40px -16px rgba(74, 55, 40, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qr-box img {
+      display: block;
+      border-radius: 14px;
+    }
+
+    .url-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: linear-gradient(135deg, #4A3728 0%, #5C4433 100%);
+      color: #FFFDF9;
+      border-radius: 999px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      box-shadow: 0 14px 30px -12px rgba(74, 55, 40, 0.45);
+    }
+
+    /* === 9:16 VERTICAL (1080 x 1920) === */
+    .fmt-9x16 #stage { width: 1080px; height: 1920px; }
+
+    .fmt-9x16 .intro-card { width: 920px; gap: 22px; }
+    .fmt-9x16 .intro-card .app-icon { width: 220px; height: 220px; }
+    .fmt-9x16 .intro-card .badge { font-size: 30px; }
+    .fmt-9x16 .intro-title { font-size: 98px; font-weight: 900; letter-spacing: 0.05em; line-height: 1.1; }
+    .fmt-9x16 .intro-en { font-size: 46px; font-weight: 700; color: var(--accent); letter-spacing: 0.14em; }
+    .fmt-9x16 .intro-sub { font-size: 40px; font-weight: 700; color: var(--ink-soft); line-height: 1.45; margin-top: 8px; }
+    .fmt-9x16 .intro-chips .chip { font-size: 28px; }
+
+    .fmt-9x16 .feat-layout {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 86px 54px 76px 54px;
+    }
+
+    .fmt-9x16 .feat-head {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 16px;
+      max-width: 960px;
+    }
+    .fmt-9x16 .feat-head .badge { font-size: 28px; padding: 9px 26px; }
+    .fmt-9x16 .feat-title { font-size: 62px; font-weight: 900; line-height: 1.22; letter-spacing: 0.02em; }
+    .fmt-9x16 .feat-sub { font-size: 33px; font-weight: 700; color: var(--ink-soft); line-height: 1.38; }
+
+    .fmt-9x16 .phone-frame { width: 590px; height: 1272px; }
+    .fmt-9x16 .feat-foot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .fmt-9x16 .feat-foot .chip-row { justify-content: center; }
+    .fmt-9x16 .feat-foot .chip { font-size: 27px; padding: 11px 26px; }
+
+    .fmt-9x16 .end-card { width: 936px; padding: 62px 54px 54px 54px; gap: 22px; }
+    .fmt-9x16 .end-card .app-icon { width: 144px; height: 144px; }
+    .fmt-9x16 .end-title { font-size: 66px; font-weight: 900; letter-spacing: 0.03em; }
+    .fmt-9x16 .end-en { font-size: 30px; font-weight: 700; color: var(--accent); letter-spacing: 0.14em; margin-top: -12px; }
+    .fmt-9x16 .end-slogan { font-size: 38px; font-weight: 900; line-height: 1.42; color: var(--ink); }
+    .fmt-9x16 .end-slogan-sub { font-size: 30px; font-weight: 700; color: var(--ink-soft); margin-top: -10px; }
+    .fmt-9x16 .qr-box img { width: 390px; height: 390px; }
+    .fmt-9x16 .url-pill { font-size: 30px; padding: 18px 34px; }
+    .fmt-9x16 .end-meta { font-size: 26px; font-weight: 700; color: var(--ink-soft); }
+    .fmt-9x16 .end-credit { font-size: 22px; font-weight: 500; color: #9A816C; letter-spacing: 0.05em; }
+
+    /* === 16:9 HORIZONTAL (1920 x 1080) === */
+    .fmt-16x9 #stage { width: 1920px; height: 1080px; }
+
+    .fmt-16x9 .intro-card { width: 1380px; flex-direction: row; text-align: left; gap: 68px; padding: 66px 76px; }
+    .fmt-16x9 .intro-card .app-icon { width: 250px; height: 250px; flex-shrink: 0; }
+    .fmt-16x9 .intro-text-col { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+    .fmt-16x9 .intro-card .badge { font-size: 26px; }
+    .fmt-16x9 .intro-title { font-size: 92px; font-weight: 900; letter-spacing: 0.04em; line-height: 1.08; }
+    .fmt-16x9 .intro-en { font-size: 40px; font-weight: 700; color: var(--accent); letter-spacing: 0.14em; }
+    .fmt-16x9 .intro-sub { font-size: 36px; font-weight: 700; color: var(--ink-soft); line-height: 1.4; }
+    .fmt-16x9 .intro-chips .chip { font-size: 25px; }
+
+    .fmt-16x9 .feat-layout {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 92px;
+      padding: 64px 110px;
+    }
+
+    .fmt-16x9 .feat-layout.wide-mode {
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 46px 100px 44px 100px;
+    }
+
+    .fmt-16x9 .phone-frame { width: 446px; height: 966px; border-radius: 50px; padding: 24px 13px 16px 13px; }
+    .fmt-16x9 .phone-screen { border-radius: 34px; }
+    .fmt-16x9 .phone-notch { width: 52px; height: 7px; top: 9px; }
+
+    .fmt-16x9 .desktop-frame { width: 1290px; }
+
+    .fmt-16x9 .feat-copy {
+      max-width: 780px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 24px;
+    }
+    .fmt-16x9 .feat-copy .badge { font-size: 26px; }
+    .fmt-16x9 .feat-title { font-size: 68px; font-weight: 900; line-height: 1.2; letter-spacing: 0.02em; }
+    .fmt-16x9 .feat-sub { font-size: 34px; font-weight: 700; color: var(--ink-soft); line-height: 1.48; }
+    .fmt-16x9 .feat-cards { display: flex; flex-direction: column; gap: 16px; margin-top: 8px; width: 100%; }
+    .fmt-16x9 .feat-item {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      background: rgba(255, 253, 249, 0.92);
+      border: 2px solid #E6D3BC;
+      border-radius: 26px;
+      padding: 18px 26px;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--ink);
+      box-shadow: 0 12px 26px -14px rgba(74, 55, 40, 0.22);
+    }
+    .fmt-16x9 .feat-item .emoji { font-size: 34px; }
+
+    .fmt-16x9 .wide-head {
+      display: flex;
+      width: 100%;
+      max-width: 1320px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .fmt-16x9 .wide-title-group { display: flex; flex-direction: column; gap: 6px; }
+    .fmt-16x9 .wide-title { font-size: 48px; font-weight: 900; line-height: 1.15; }
+    .fmt-16x9 .wide-sub { font-size: 26px; font-weight: 700; color: var(--ink-soft); }
+    .fmt-16x9 .wide-head .badge { font-size: 26px; padding: 12px 28px; flex-shrink: 0; }
+
+    .fmt-16x9 .end-card {
+      width: 1520px;
+      padding: 60px 76px;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      gap: 64px;
+    }
+    .fmt-16x9 .end-left { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; flex: 1; }
+    .fmt-16x9 .end-brand { display: flex; align-items: center; gap: 26px; }
+    .fmt-16x9 .end-brand .app-icon { width: 128px; height: 128px; }
+    .fmt-16x9 .end-title { font-size: 62px; font-weight: 900; line-height: 1.12; }
+    .fmt-16x9 .end-en { font-size: 30px; font-weight: 700; color: var(--accent); letter-spacing: 0.14em; }
+    .fmt-16x9 .end-slogan { font-size: 40px; font-weight: 900; line-height: 1.4; margin-top: 8px; }
+    .fmt-16x9 .end-slogan-sub { font-size: 30px; font-weight: 700; color: var(--ink-soft); }
+    .fmt-16x9 .url-pill { font-size: 29px; padding: 18px 34px; margin-top: 8px; }
+    .fmt-16x9 .end-meta { font-size: 24px; font-weight: 700; color: var(--ink-soft); }
+    .fmt-16x9 .end-credit { font-size: 20px; font-weight: 500; color: #9A816C; letter-spacing: 0.05em; }
+    .fmt-16x9 .end-right { display: flex; flex-direction: column; align-items: center; gap: 16px; flex-shrink: 0; }
+    .fmt-16x9 .qr-box img { width: 390px; height: 390px; }
+    .fmt-16x9 .qr-hint { font-size: 26px; font-weight: 900; color: var(--accent-dark); }
+
+    /* Dynamic sub-pill highlight */
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 28px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #4A3728 0%, #5F4633 100%);
+      color: #FFFDF9;
+      font-weight: 700;
+      box-shadow: 0 12px 26px -12px rgba(74, 55, 40, 0.42);
+      letter-spacing: 0.03em;
+    }
+    .fmt-9x16 .live-pill { font-size: 28px; }
+    .fmt-16x9 .live-pill { font-size: 26px; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="bgRoom" class="bg-room-wash"></div>
+    <div class="bg-sunray"></div>
+    <div class="bg-dots"></div>
+    <div id="bokehLayer" class="bokeh-layer"></div>
+
+    <!-- Dynamic scene containers populated by JS based on format -->
+    <div id="scene1" class="scene"></div>
+    <div id="scene2" class="scene"></div>
+    <div id="scene3" class="scene"></div>
+    <div id="scene4" class="scene"></div>
+    <div id="scene5" class="scene"></div>
+    <div id="scene6" class="scene"></div>
+    <div id="scene7" class="scene"></div>
+
+    <div id="timelineBar" class="timeline-bar"></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const FORMAT = params.get('format') === '16x9' ? '16x9' : '9x16';
+    const IS_WIDE = FORMAT === '16x9';
+    document.body.classList.add(IS_WIDE ? 'fmt-16x9' : 'fmt-9x16');
+
+    const FPS = 30;
+    const TOTAL_DUR = 54.0;
+
+    // Frame counts discovered via /meta.json (generated before rendering)
+    let CLIP_COUNTS = {
+      mobile_pet: 260,
+      mobile_play: 260,
+      mobile_dress: 260,
+      mobile_world: 260,
+      mobile_social: 280,
+      desktop_play: 260,
+      desktop_world: 260,
+    };
+
+    const SCENES = [
+      { id: 'scene1', start: 0.0,  end: 4.5  },
+      { id: 'scene2', start: 4.5,  end: 12.5 },
+      { id: 'scene3', start: 12.5, end: 20.5 },
+      { id: 'scene4', start: 20.5, end: 28.0 },
+      { id: 'scene5', start: 28.0, end: 36.5 },
+      { id: 'scene6', start: 36.5, end: 45.5 },
+      { id: 'scene7', start: 45.5, end: 54.0 },
+    ];
+
+    function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+    function easeOutCubic(x) { return 1 - Math.pow(1 - clamp01(x), 3); }
+    function easeOutBack(x) {
+      const c = clamp01(x);
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+    }
+
+    function pad4(n) { return String(n).padStart(4, '0'); }
+
+    function clipFrameUrl(clipId, localT, clipSpan) {
+      const count = Math.max(1, CLIP_COUNTS[clipId] || 1);
+      const p = clamp01(localT / Math.max(0.1, clipSpan));
+      const idx = Math.min(count, Math.max(1, Math.floor(p * (count - 1)) + 1));
+      return `/tmp/frames/${clipId}/${pad4(idx)}.jpg`;
+    }
+
+    // Build bokeh particles deterministically
+    const bokehLayer = document.getElementById('bokehLayer');
+    const bokehData = [];
+    const bCount = 22;
+    const W = IS_WIDE ? 1920 : 1080;
+    const H = IS_WIDE ? 1080 : 1920;
+    for (let i = 0; i < bCount; i++) {
+      const el = document.createElement('div');
+      el.className = 'bokeh';
+      const size = 60 + ((i * 53) % 170);
+      const bx = ((i * 197 + 80) % W);
+      const by = ((i * 293 + 50) % H);
+      const speed = 10 + (i % 5) * 6;
+      const phase = i * 1.1;
+      el.style.width = `${size}px`;
+      el.style.height = `${size}px`;
+      el.style.left = `${bx}px`;
+      el.style.top = `${by}px`;
+      bokehLayer.appendChild(el);
+      bokehData.push({ el, speed, phase });
+    }
+
+    function phoneMarkup(imgId) {
+      return `
+        <div class="phone-frame">
+          <div class="phone-notch"></div>
+          <div class="phone-screen">
+            <img id="${imgId}" alt="" />
+            <div class="phone-gloss"></div>
+          </div>
+        </div>`;
+    }
+
+    function desktopMarkup(imgId, badgeText) {
+      return `
+        <div class="desktop-frame">
+          <div class="desktop-chrome">
+            <span class="win-dot" style="background:#E58C7E"></span>
+            <span class="win-dot" style="background:#EBC46B"></span>
+            <span class="win-dot" style="background:#8EB784"></span>
+            <div class="win-url">https://famidoc.github.io/neko-biyori/</div>
+            ${badgeText ? `<span style="font-size:16px;font-weight:900;color:#B55C19;padding-right:6px;">${badgeText}</span>` : ''}
+          </div>
+          <div class="desktop-screen">
+            <img id="${imgId}" alt="" />
+          </div>
+        </div>`;
+    }
+
+    function buildScenes() {
+      const s1 = document.getElementById('scene1');
+      if (!IS_WIDE) {
+        s1.innerHTML = `
+          <div class="intro-card" id="s1Card">
+            <img class="app-icon" id="s1Icon" src="/dist/icons/icon-512.png" alt="icon" />
+            <span class="badge">🐾 療癒系 PWA 網頁小遊戲</span>
+            <h1 class="intro-title">寵貓的日子</h1>
+            <div class="intro-en">Neko Biyori</div>
+            <p class="intro-sub">零壓力療癒繪本風養貓小屋<br/>把陽光與呼嚕聲放進日常</p>
+            <div class="chip-row intro-chips" style="justify-content:center;margin-top:8px;">
+              <span class="chip accent">✨ 免下載・打開即玩</span>
+              <span class="chip">📱 手機電腦同步</span>
+            </div>
+          </div>`;
+      } else {
+        s1.innerHTML = `
+          <div class="intro-card" id="s1Card">
+            <img class="app-icon" id="s1Icon" src="/dist/icons/icon-512.png" alt="icon" />
+            <div class="intro-text-col">
+              <span class="badge">🐾 療癒系 PWA 網頁小遊戲</span>
+              <h1 class="intro-title">寵貓的日子</h1>
+              <div class="intro-en">Neko Biyori</div>
+              <p class="intro-sub">零壓力療癒繪本風養貓小屋・把陽光與呼嚕聲放進日常</p>
+              <div class="chip-row intro-chips" style="margin-top:8px;">
+                <span class="chip accent">✨ 免下載・打開瀏覽器即玩</span>
+                <span class="chip">📱 手機電腦即時同步</span>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      // S2: Petting & Care
+      const s2 = document.getElementById('scene2');
+      if (!IS_WIDE) {
+        s2.innerHTML = `
+          <div class="feat-layout">
+            <div class="feat-head">
+              <span class="badge">01 · 分區嚕貓互動</span>
+              <h2 class="feat-title">輕輕一摸，聽見幸福呼嚕</h2>
+              <p class="feat-sub">頭頂、背部、肚肚都有專屬可愛反應</p>
+            </div>
+            ${phoneMarkup('imgS2')}
+            <div class="feat-foot">
+              <div class="chip-row">
+                <span class="chip accent">💖 滿屏愛心呼嚕</span>
+                <span class="chip">🐱 多貓同堂日常</span>
+              </div>
+            </div>
+          </div>`;
+      } else {
+        s2.innerHTML = `
+          <div class="feat-layout">
+            ${phoneMarkup('imgS2')}
+            <div class="feat-copy">
+              <span class="badge">01 · 分區嚕貓與日常照護</span>
+              <h2 class="feat-title">輕輕一摸<br/>聽見幸福呼嚕聲</h2>
+              <p class="feat-sub">零壓力溫柔陪伴，不生病也不死亡。<br/>親密度升級後，連肚肚都會翻給你摸。</p>
+              <div class="feat-cards">
+                <div class="feat-item"><span class="emoji">💖</span><span>分區嚕貓手感・愛心與呼嚕泡泡</span></div>
+                <div class="feat-item"><span class="emoji">🥣</span><span>餵乾乾、換山泉水、梳毛與清貓砂</span></div>
+                <div class="feat-item"><span class="emoji">🐾</span><span>支援多貓同堂，一起在陽光下打盹</span></div>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      // S3: Toy Minigame + Yarn Ball
+      const s3 = document.getElementById('scene3');
+      if (!IS_WIDE) {
+        s3.innerHTML = `
+          <div class="feat-layout">
+            <div class="feat-head">
+              <span class="badge">02 · 趣味互動小遊戲</span>
+              <h2 class="feat-title">羽毛逗貓棒 × 丟毛線球</h2>
+              <p class="feat-sub">30 秒輕快追逐，陪主子大玩一場</p>
+            </div>
+            ${phoneMarkup('imgS3')}
+            <div class="feat-foot">
+              <div class="chip-row">
+                <span class="chip accent">🔥 連擊 Combo 火花</span>
+                <span class="chip">🐟 賺取小魚乾</span>
+              </div>
+            </div>
+          </div>`;
+      } else {
+        s3.innerHTML = `
+          <div class="feat-layout wide-mode">
+            <div class="wide-head">
+              <div class="wide-title-group">
+                <h2 class="wide-title">羽毛逗貓棒 × 丟毛線球追逐賽</h2>
+                <p class="wide-sub">滑鼠或觸控拖曳互動・累積連擊 Combo 賺取滿滿小魚乾</p>
+              </div>
+              <span class="badge">02 · 趣味互動小遊戲</span>
+            </div>
+            ${desktopMarkup('imgS3', '🔥 實機互動')}
+            <div class="chip-row">
+              <span class="chip accent">🎀 逗貓棒羽毛模式</span>
+              <span class="chip">🔴 雷射小紅點</span>
+              <span class="chip">🧶 房間拋球互動</span>
+            </div>
+          </div>`;
+      }
+
+      // S4: Dress-up & Breeds
+      const s4 = document.getElementById('scene4');
+      if (!IS_WIDE) {
+        s4.innerHTML = `
+          <div class="feat-layout">
+            <div class="feat-head">
+              <span class="badge">03 · 精品衣櫥穿搭</span>
+              <h2 class="feat-title">7 種花色 × 百變時尚主子</h2>
+              <p class="feat-sub">即時試衣鏡預覽，自由混搭超可愛</p>
+            </div>
+            ${phoneMarkup('imgS4')}
+            <div class="feat-foot">
+              <div class="chip-row">
+                <span class="chip accent">👒 頭飾・頸飾・眼鏡</span>
+                <span class="chip">🍼 幼貓到成貓</span>
+              </div>
+            </div>
+          </div>`;
+      } else {
+        s4.innerHTML = `
+          <div class="feat-layout">
+            ${phoneMarkup('imgS4')}
+            <div class="feat-copy">
+              <span class="badge">03 · 7 種米克斯花色 × 精品衣櫥</span>
+              <h2 class="feat-title">從軟萌小奶貓<br/>變成百變時尚主子</h2>
+              <p class="feat-sub">虎斑、橘貓、三花、玳瑁、賓士、純白與黑貓，<br/>每種花色都有專屬個性與可愛彩蛋。</p>
+              <div class="feat-cards">
+                <div class="feat-item"><span class="emoji">👒</span><span>頭飾・頸飾・眼鏡三大部位自由混搭</span></div>
+                <div class="feat-item"><span class="emoji">✨</span><span>內建即時試衣鏡，所見即所得</span></div>
+                <div class="feat-item"><span class="emoji">🌿</span><span>還能購買傢俱自由拖曳佈置小屋</span></div>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      // S5: 4 Rooms & Weather
+      const s5 = document.getElementById('scene5');
+      if (!IS_WIDE) {
+        s5.innerHTML = `
+          <div class="feat-layout">
+            <div class="feat-head">
+              <span class="badge">04 · 四大主題小屋</span>
+              <h2 class="feat-title">同步真實光影 × 窗外微天氣</h2>
+              <p class="feat-sub">清晨暖陽、細雨、落櫻與深夜流螢</p>
+            </div>
+            ${phoneMarkup('imgS5')}
+            <div class="feat-foot">
+              <span id="worldPill" class="live-pill">☀️ 暖木和風・清晨晴朗</span>
+            </div>
+          </div>`;
+      } else {
+        s5.innerHTML = `
+          <div class="feat-layout wide-mode">
+            <div class="wide-head">
+              <div class="wide-title-group">
+                <h2 class="wide-title">四大主題小屋 × 同步真實時間光影</h2>
+                <p class="wide-sub">搭配八音盒與窗邊細雨白噪音，打造最安穩的療癒角落</p>
+              </div>
+              <span id="worldPill" class="live-pill">☀️ 暖木和風・清晨晴朗</span>
+            </div>
+            ${desktopMarkup('imgS5', '☀️ 四時段實景')}
+            <div class="chip-row">
+              <span class="chip">🏡 暖木和風</span>
+              <span class="chip">🏮 台灣花磚老宅</span>
+              <span class="chip">☕ 午後貓咪咖啡廳</span>
+              <span class="chip">🌿 森林玻璃陽光房</span>
+            </div>
+          </div>`;
+      }
+
+      // S6: Polaroid & Social Visiting
+      const s6 = document.getElementById('scene6');
+      if (!IS_WIDE) {
+        s6.innerHTML = `
+          <div class="feat-layout">
+            <div class="feat-head">
+              <span class="badge">05 · 拍立得與串門子</span>
+              <h2 class="feat-title">定格每一刻 × 貓友串門子</h2>
+              <p class="feat-sub">拍下實景拍立得，帶愛貓去鄰居家作客</p>
+            </div>
+            ${phoneMarkup('imgS6')}
+            <div class="feat-foot">
+              <span id="socialPill" class="live-pill">📸 一鍵拍下實景拍立得</span>
+            </div>
+          </div>`;
+      } else {
+        s6.innerHTML = `
+          <div class="feat-layout">
+            ${phoneMarkup('imgS6')}
+            <div class="feat-copy">
+              <span class="badge">05 · 實景拍立得 × 貓友串門子</span>
+              <h2 class="feat-title">定格溫馨每一刻<br/>帶著愛貓去拜訪</h2>
+              <p class="feat-sub">一鍵生成拍立得收藏進相簿，也能輸入門牌或<br/>掃描 QR Code 拜訪親友小屋、留下貓掌印祝福。</p>
+              <span id="socialPill" class="live-pill">📸 一鍵拍下實景拍立得</span>
+              <div class="feat-cards">
+                <div class="feat-item"><span class="emoji">📷</span><span>實景拍立得即時預覽與圖檔下載</span></div>
+                <div class="feat-item"><span class="emoji">🚪</span><span>送零食留貓掌印祝福，領伴手禮小魚乾</span></div>
+                <div class="feat-item"><span class="emoji">☁️</span><span>支援離線遊玩與 Google 雲端跨裝置同步</span></div>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      // S7: End Card CTA
+      const s7 = document.getElementById('scene7');
+      if (!IS_WIDE) {
+        s7.innerHTML = `
+          <div class="end-card" id="s7Card">
+            <img class="app-icon" src="/dist/icons/icon-512.png" alt="icon" />
+            <h1 class="end-title">寵貓的日子</h1>
+            <div class="end-en">Neko Biyori</div>
+            <p class="end-slogan">不用下載，打開瀏覽器就能養貓</p>
+            <p class="end-slogan-sub">今天，也來窗邊摸摸貓咪吧 🐾</p>
+            <div class="qr-box">
+              <img src="/tmp/qr-official.png" alt="QR Code" />
+            </div>
+            <div class="url-pill">🔗 https://famidoc.github.io/neko-biyori/</div>
+            <p class="end-meta">手機掃碼立即開啟・電腦手機即時同步</p>
+            <p class="end-credit">@2026 by Famidoc Chang &amp; Antigravity</p>
+          </div>`;
+      } else {
+        s7.innerHTML = `
+          <div class="end-card" id="s7Card">
+            <div class="end-left">
+              <div class="end-brand">
+                <img class="app-icon" src="/dist/icons/icon-512.png" alt="icon" />
+                <div>
+                  <h1 class="end-title">寵貓的日子</h1>
+                  <div class="end-en">Neko Biyori</div>
+                </div>
+              </div>
+              <p class="end-slogan">不用下載，打開瀏覽器就能養貓</p>
+              <p class="end-slogan-sub">今天，也來窗邊摸摸貓咪吧 🐾</p>
+              <div class="url-pill">🔗 https://famidoc.github.io/neko-biyori/</div>
+              <p class="end-meta">支援離線遊玩・Google 跨裝置同步・零壓力療癒體驗</p>
+              <p class="end-credit">@2026 by Famidoc Chang &amp; Antigravity</p>
+            </div>
+            <div class="end-right">
+              <div class="qr-box">
+                <img src="/tmp/qr-official.png" alt="QR Code" />
+              </div>
+              <span class="qr-hint">📱 手機掃碼立即開啟</span>
+            </div>
+          </div>`;
+      }
+    }
+
+    buildScenes();
+
+    async function loadImageTo(imgEl, src) {
+      if (!imgEl || imgEl.dataset.curSrc === src) return;
+      imgEl.dataset.curSrc = src;
+      imgEl.src = src;
+      try {
+        await imgEl.decode();
+      } catch {
+        // Fallback if already decoded or cached
+        await new Promise((r) => {
+          if (imgEl.complete) return r();
+          imgEl.addEventListener('load', r, { once: true });
+          imgEl.addEventListener('error', r, { once: true });
+        });
+      }
+    }
+
+    function applySceneVisibility(scene, t) {
+      const el = document.getElementById(scene.id);
+      const fade = 0.42;
+      const inStart = scene.start - (scene.start > 0 ? fade * 0.5 : 0);
+      const outEnd = scene.end + (scene.end < TOTAL_DUR ? fade * 0.5 : 0);
+
+      if (t < inStart || t > outEnd) {
+        el.style.opacity = '0';
+        el.style.visibility = 'hidden';
+        return false;
+      }
+
+      let alpha = 1;
+      let ty = 0;
+      let scale = 1;
+
+      if (scene.start > 0 && t < scene.start + fade * 0.5) {
+        const p = (t - inStart) / fade;
+        alpha = easeOutCubic(p);
+        ty = (1 - alpha) * 26;
+        scale = 0.985 + 0.015 * alpha;
+      } else if (scene.end < TOTAL_DUR && t > scene.end - fade * 0.5) {
+        const p = (outEnd - t) / fade;
+        alpha = easeOutCubic(p);
+        ty = -(1 - alpha) * 18;
+        scale = 1 + (1 - alpha) * 0.012;
+      }
+
+      el.style.visibility = 'visible';
+      el.style.opacity = alpha.toFixed(4);
+      el.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+      return true;
+    }
+
+    window.renderAt = async function (t) {
+      const time = Math.max(0, Math.min(TOTAL_DUR, t));
+
+      // Ambient drifting backdrop + bokeh
+      const bg = document.getElementById('bgRoom');
+      const bgScale = 1.03 + 0.03 * Math.sin(time * 0.14);
+      const bgX = Math.sin(time * 0.18) * 12;
+      bg.style.transform = `translate3d(${bgX.toFixed(1)}px, 0, 0) scale(${bgScale.toFixed(4)})`;
+
+      for (const b of bokehData) {
+        const dy = -((time * b.speed) % 160) + 80;
+        const dx = Math.sin(time * 0.55 + b.phase) * 22;
+        const op = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(time * 0.9 + b.phase));
+        b.el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+        b.el.style.opacity = op.toFixed(3);
+      }
+
+      // Bottom subtle progress bar
+      document.getElementById('timelineBar').style.width = `${((time / TOTAL_DUR) * 100).toFixed(2)}%`;
+
+      const pending = [];
+
+      // S1 Intro animation
+      if (applySceneVisibility(SCENES[0], time)) {
+        const card = document.getElementById('s1Card');
+        const icon = document.getElementById('s1Icon');
+        const pCard = easeOutBack(time / 0.85);
+        card.style.transform = `scale(${(0.92 + 0.08 * pCard).toFixed(4)})`;
+        const floatY = Math.sin(time * 2.2) * 5;
+        icon.style.transform = `translate3d(0, ${floatY.toFixed(1)}px, 0)`;
+      }
+
+      // S2 Petting
+      if (applySceneVisibility(SCENES[1], time)) {
+        const local = time - SCENES[1].start;
+        pending.push(loadImageTo(document.getElementById('imgS2'), clipFrameUrl('mobile_pet', local, 8.0)));
+      }
+
+      // S3 Toy Minigame
+      if (applySceneVisibility(SCENES[2], time)) {
+        const local = time - SCENES[2].start;
+        const cid = IS_WIDE ? 'desktop_play' : 'mobile_play';
+        pending.push(loadImageTo(document.getElementById('imgS3'), clipFrameUrl(cid, local, 8.0)));
+      }
+
+      // S4 Dress-up
+      if (applySceneVisibility(SCENES[3], time)) {
+        const local = time - SCENES[3].start;
+        pending.push(loadImageTo(document.getElementById('imgS4'), clipFrameUrl('mobile_dress', local, 7.5)));
+      }
+
+      // S5 Four Rooms & Weather
+      if (applySceneVisibility(SCENES[4], time)) {
+        const local = time - SCENES[4].start;
+        const cid = IS_WIDE ? 'desktop_world' : 'mobile_world';
+        pending.push(loadImageTo(document.getElementById('imgS5'), clipFrameUrl(cid, local, 8.5)));
+        const pill = document.getElementById('worldPill');
+        if (pill) {
+          const labels = [
+            '☀️ 暖木和風・清晨晴朗',
+            '🌧️ 台灣花磚老宅・午後細雨',
+            '🌸 午後貓咪咖啡廳・黃昏落櫻',
+            '✨ 森林玻璃陽光房・深夜流螢',
+          ];
+          const seg = Math.min(3, Math.max(0, Math.floor((local / 8.5) * 4)));
+          pill.textContent = labels[seg];
+        }
+      }
+
+      // S6 Polaroid & Social Visiting
+      if (applySceneVisibility(SCENES[5], time)) {
+        const local = time - SCENES[5].start;
+        pending.push(loadImageTo(document.getElementById('imgS6'), clipFrameUrl('mobile_social', local, 9.0)));
+        const spill = document.getElementById('socialPill');
+        if (spill) {
+          spill.textContent = local < 3.9
+            ? '📸 一鍵拍下實景拍立得'
+            : '🐾 拜訪鄰居・留貓掌印祝福';
+        }
+      }
+
+      // S7 End Card CTA
+      if (applySceneVisibility(SCENES[6], time)) {
+        const local = time - SCENES[6].start;
+        const card = document.getElementById('s7Card');
+        const p = easeOutBack(Math.min(1, local / 0.75));
+        card.style.transform = `scale(${(0.93 + 0.07 * p).toFixed(4)})`;
+      }
+
+      await Promise.all(pending);
+      return true;
+    };
+
+    window.initComposer = async function () {
+      try {
+        const res = await fetch('/tmp/frames_meta.json');
+        if (res.ok) {
+          CLIP_COUNTS = await res.json();
+        }
+      } catch {}
+      await document.fonts.ready;
+      // Ensure every static image (app icon, QR code) is 100% loaded with non-zero dimensions
+      const staticImgs = Array.from(document.querySelectorAll('img[src]'));
+      for (const img of staticImgs) {
+        const origSrc = img.getAttribute('src');
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (img.complete && img.naturalWidth > 0) break;
+          await new Promise((r) => {
+            const done = () => r();
+            img.addEventListener('load', done, { once: true });
+            img.addEventListener('error', done, { once: true });
+            setTimeout(done, 1500);
+          });
+          if (!img.complete || img.naturalWidth === 0) {
+            img.src = origSrc + (origSrc.includes('?') ? '&' : '?') + 'r=' + attempt;
+          }
+        }
+        try { await img.decode(); } catch {}
+      }
+      await window.renderAt(0);
+      return true;
+    };
+  </script>
+</body>
+</html>
